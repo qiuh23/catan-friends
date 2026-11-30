@@ -576,9 +576,10 @@ function roomDeparture(){
 }
 function openSafeReturn(destination){
   if(!code)return exitView(destination);
-  const target=destination==='lobby'?'游戏大厅':'首页';
-  const description=state?safeReturnDescription({...roomDeparture(),target}):`取消连接并返回${target}。`;
-  openConfirmation({type:'safeReturn',destination},`返回${target}`,description,'暂离并返回');
+  const task={type:'safeReturn',destination};
+  if(destination==='lobby')return openConfirmation(task,'返回游戏大厅？',safeReturnDescription({target:'游戏大厅'}),'暂离并返回');
+  const description=state?safeReturnDescription(roomDeparture()):'取消连接并返回首页。';
+  openConfirmation(task,'返回首页',description,'暂离并返回');
 }
 function openLeaveRoom(){
   if(!state)return;

@@ -64,7 +64,19 @@ test('icons share one sizing/stroke owner and the design records retain 180ms mo
   });
   assert.match(read('src/icons.js'), /stroke-width="1\.65"/);
   const design = JSON.parse(read('.impeccable/design.json'));
-  for (const [name, value] of Object.entries(design.extensions.tokens)) assert.equal(values[name], value, name);
+  const cssTokens = rule => Object.fromEntries(rule.nodes.filter(d => d.prop?.startsWith('--')).map(d => [d.prop, d.value]));
+  const tokenRules = sheets.find(sheet => sheet.file === 'tokens.css').root.nodes;
+  const base = tokenRules.find(node => node.selector === ':root');
+  const reducedMotion = tokenRules.find(node => node.params === design.extensions.reducedMotion.query).first;
+  assert.deepEqual(design.extensions.tokens, cssTokens(base));
+  assert.deepEqual(design.extensions.reducedMotion.tokens, cssTokens(reducedMotion));
+  const markdown = read('DESIGN.md');
+  const theme = read('src/ui/theme.css');
+  for (const name of ['--ui-surface', '--ui-control-hover', '--ui-control-active', '--ui-focus']) {
+    const value = design.extensions.tokens[name];
+    assert.ok(markdown.includes('`' + name + '` | `' + value + '`'), name);
+    assert.ok(!theme.includes(name + ':'), name);
+  }
   assert.equal(values['--duration-2'], '180ms');
   assert.equal(design.extensions.motion[1].value, '180ms cubic-bezier(.2,.7,.3,1)');
   assert.match(read('DESIGN.md'), /120ms \/ 180ms \/ 240ms/);

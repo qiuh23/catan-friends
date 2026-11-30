@@ -123,6 +123,10 @@ components:
 | 强调、反白、焦点与边框 | `--accent` / `--on-accent` / `--focus` / `--line` | `#b65c35` / `#ffffff` / `#9a4c26` / `#d6ded3` |
 | 五资源 | `--wood` / `--brick` / `--sheep` / `--wheat` / `--ore` | `#397456` / `#ae674a` / `#66863e` / `#a28027` / `#637e8c` |
 | 行动反馈 | `--feedback-gain` / `--feedback-robber` / `--feedback-select` | `#c99b3f` / `#493e57` / `#c99b3f` |
+| UI 纸面 | `--ui-surface` | `color-mix(in srgb, var(--paper) 95%, transparent)` |
+| UI 控件悬停 | `--ui-control-hover` | `color-mix(in srgb, var(--ink) 10%, var(--surface-alt))` |
+| UI 控件激活 | `--ui-control-active` | `color-mix(in srgb, var(--wood) 10%, var(--paper))` |
+| UI 焦点 | `--ui-focus` | `var(--focus)`，解析为 `#9a4c26` |
 | 字阶 | `--font-size-{值}` | `11 / 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32px` |
 | 字重 | `--font-weight-{值}` | `400 / 500 / 600 / 700 / 800` |
 | 图标 | `--icon-inline` / `--icon-button` / `--icon-toolbar` / `--icon-empty` / `--icon-stroke` | `16 / 20 / 24 / 40px` / `1.65` |
@@ -133,11 +137,12 @@ components:
 | 动效 | `--duration-1` / `--duration-2` / `--duration-3` / `--ease` | `120ms / 180ms / 240ms` / `cubic-bezier(.2,.7,.3,1)` |
 | 触控目标 | `--touch-size` | `44px`（全站交互命中热区 `≥ 44×44px`） |
 
-- **焦点环**：全站 `:focus-visible` 统一 `3px solid var(--focus)` 与 `outline-offset: 3px`。
+- **焦点环**：通用控件与二维棋盘的 `:focus-visible` 使用 `3px solid var(--ui-focus)` 和 `outline-offset: 3px`。
 - **减动效**：`@media (prefers-reduced-motion: reduce)` 在 `src/tokens.css` 中将 `--duration-1/2/3` 统一置为 `0ms`；站内减动效开关同步抑制回合脉冲与 3D 展示/镜头动画。
 
 ## Components & Craft
 
+- **首页主标题（`#home-welcome h1`）** 使用 `--ink` 与 90% 不透明度的 `--paper` 胶囊底板，昼夜切换时文字对比度至少为 `7:1`。
 - **「一起玩」左上归航芯片（`.lobby-return-button`）**：固定位于左上角（`44×44px`，品牌前），显示 `←` 图标与右上角倾斜四格家族微徽记（`#b65c35`/`#397456`/`#a28027`/`#173b3d`），`aria-label` 与 `title` 严格为「返回游戏大厅」。全站唯一入口，设置/玩家面板/结算窗不重复放返回大厅链接。
 - **归航保席协议红线**：候场与对局中点击归航芯片弹出确认窗，确认后**一律只安全断开当前连接，不发送 `leave` 也不清除本地恢复凭据**，房主与非房主均保留原席位并可通过首页「继续」或原链接回到同一座位。主动腾位仅走独立的「退出房间」，房主「解散房间」独立带二次确认。
 - **实体牌券感房间码芯片（`.room-code-chip`）**：候场与局内顶栏共享，带虚线票根内边与复制图标（`aria-label="复制房间码"`）。点击复制带站点前缀（`A-`/`C-`）的公开码并经系统 Toast 频道提示「已复制房间码」；剪贴板不可用时平滑降级为支持遮罩 / `×` / `Esc` 三关闭的手动复制窗（`#copy-dialog`）。
@@ -150,8 +155,8 @@ components:
 - **两级操作防误触**：掷骰子、结束回合、接受报价等明确单步动作直达提交并在等待服务端确认期间锁定防双击；建造（道路/村庄/城市）与移动强盗采用先选模式/高亮合法落点、再点棋盘落点提交的两段式交互，点空白处或 `Esc` 可取消预选。
 - **强制决策窗暂收与恢复**：7 点弃牌与强盗选目标为规则强制决策，禁止误触遮罩跳过，但提供「暂收看盘面」按钮收起查看棋盘，并在顶部回合横幅保留「继续弃牌 / 继续选择」一键重开。
 - **双频道通知引擎与地图避让**：
-  - **频道 A（系统 Toast，`#toast`，`z-index: 60`）**：负责复制房间码、邀请成功、重连与操作校验提示。
-  - **频道 B（局内公开行动播报，`#action-feedback`，`z-index: 30`）**：基于 `NoticeQueue` 与 `ActionFeedbackCursor` 按服务端事件 ID 去重、重连不重播历史、突发合并摘要、弹窗打开时暂停队列，并通过 `placeMapBubble()` 避让数字标、手牌、玩家轨与底部操作坞。
+  - **频道 A（系统 Toast，`#toast`）** 使用 `var(--z-toast)`（`60`）与原生 popover 顶层，负责复制房间码、邀请成功、重连与操作校验提示。
+  - **频道 B（局内公开行动播报，`#action-feedback`）** 使用 `var(--z-banner)`（`30`），引线使用 `calc(var(--z-banner) - 1)`（`29`）。`NoticeQueue` 与 `ActionFeedbackCursor` 按服务端事件 ID 去重、重连不重播历史、突发合并摘要、弹窗打开时暂停队列，并通过 `placeMapBubble()` 避让数字标、手牌、玩家轨与底部操作坞。
 
 ## Do's and Don'ts
 

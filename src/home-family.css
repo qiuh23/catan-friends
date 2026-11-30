@@ -11,13 +11,20 @@
   pointer-events: none;
 }
 .at-home #home-welcome h1 {
+  display: inline-block;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-4);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: blur(6px);
   font-family: var(--font-display);
   font-size: 32px;
   font-weight: 700;
   font-size-adjust: from-font;
   line-height: 1.45;
   letter-spacing: .03em;
-  text-shadow: 0 1px 12px color-mix(in srgb, var(--paper) 65%, transparent);
 }
 body:not(.at-home) #home-welcome { display: none; }
 #home-dock {

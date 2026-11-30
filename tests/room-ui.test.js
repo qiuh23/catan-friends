@@ -28,7 +28,7 @@ test('rules and leaving describe actual seat and room semantics',()=>{
   assert.match(rulesLabel({playerExpansion:'five-six-2025'}),/5–6 人扩充/);
   assert.match(leaveDescription({lobby:true,host:false}),/释放席位/);
   assert.match(leaveDescription({lobby:false,host:true}),/清除本机快捷恢复记录/);
-  assert.match(safeReturnDescription({lobby:true,host:false,target:'游戏大厅'}),/返回游戏大厅，当前房间与座位保留/);
+  assert.equal(safeReturnDescription({lobby:true,host:true,target:'游戏大厅'}),'仅暂时返回游戏大厅，当前房间与座位保留，稍后可通过首页继续或原链接回来；若要放弃座位请使用「退出房间」。');
   assert.match(safeReturnDescription({lobby:false,host:true,paused:true}),/重连不延长/);
   assert.match(leaveDescription({lobby:false,host:true,practice:true}),/10 分钟/);
 });

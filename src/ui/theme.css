@@ -4,14 +4,10 @@
   --ui-font: var(--font);
   --ui-text: var(--ink);
   --ui-text-muted: var(--muted);
-  --ui-surface: color-mix(in srgb, var(--paper) 95%, transparent);
   --ui-control: var(--surface-alt);
-  --ui-control-hover: color-mix(in srgb, var(--ink) 10%, var(--surface-alt));
-  --ui-control-active: color-mix(in srgb, var(--wood) 10%, var(--paper));
   --ui-border: var(--line);
   --ui-control-border: var(--line);
   --ui-accent: var(--accent);
-  --ui-focus: var(--focus);
   --ui-radius: var(--radius-lg);
   --ui-space: var(--space-1);
   --ui-space-2: var(--space-2);
@@ -39,7 +35,7 @@ button {
     box-shadow var(--ui-duration) var(--ease);
 }
 :is(button, a, input, select, summary):focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 3px solid var(--ui-focus);
   outline-offset: 3px;
 }
 button:active:not(:disabled) {
@@ -438,7 +434,8 @@ button .icon {
     #practice-feedback:not(:empty) { grid-column: 1/-1; }
   }
   /* map-first.css: compact layout */
-  #player-orbit { top: calc(10px + env(safe-area-inset-top)); left: 50%; right: auto; transform: translateX(-50%); gap: 4px; }
+  .at-table .playing { --player-orbit-top: calc(10px + env(safe-area-inset-top)); }
+  #player-orbit { top: var(--player-orbit-top); left: 50%; right: auto; transform: translateX(-50%); gap: 4px; }
   .player-circle { width: 40px; height: 40px; min-height: 40px; }
   .playing #camera-toolbar { display: none; }
   .playing .stage-utilities { gap: 0; }
@@ -510,8 +507,11 @@ button .icon {
     width: max-content;
     right: auto;
   }
+  .at-table .playing.compact-hud {
+    --player-orbit-top: calc(var(--touch-size) + 12px + env(safe-area-inset-top) + var(--stage-tools-extra, 0px));
+  }
   .at-table .playing.compact-hud #player-orbit {
-    top: calc(var(--touch-size) + 12px + env(safe-area-inset-top) + var(--stage-tools-extra, 0px));
+    top: var(--player-orbit-top);
     left: max(156px, calc(env(safe-area-inset-left) + 148px));
     right: auto;
     transform: none;
@@ -535,6 +535,12 @@ button .icon {
   .at-table .stage-utilities { flex-wrap: nowrap; align-self: start; padding: 0; gap: 0; }
   @media (max-width: 950px) {
     .at-table #player-orbit { left: calc(max(8px, env(safe-area-inset-left)) + 148px); right: auto; transform: none; gap: 2px; }
+    @media (width > 640px) {
+      .at-table .playing:not(.waiting) .board-top {
+        /* 5px top padding, 5px badge overhang and 6px of clear space. */
+        top: max(calc(var(--touch-size) + 10px + env(safe-area-inset-top) + var(--stage-tools-extra, 0px)), calc(var(--player-orbit-top) + var(--touch-size) + 16px));
+      }
+    }
   }
   .at-table .playing.waiting .board-top { top: calc(var(--touch-size) + 16px + env(safe-area-inset-top) + var(--stage-tools-extra, 0px)); }
   .at-table .waiting-banner { width: 170px; max-width: 170px; }
