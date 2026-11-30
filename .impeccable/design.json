@@ -1,23 +1,43 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-05T17:23:42.8271221+08:00",
-  "title": "卡坦岛 · 海岸桌面",
+  "generatedAt": "2026-11-30T14:40:00+08:00",
+  "title": "卡坦岛 · 海岸实体桌",
   "extensions": {
+    "fonts": [
+      {
+        "family": "Noto Serif SC",
+        "weight": 600,
+        "path": "/fonts/noto-serif-sc-display-600.woff",
+        "display": "swap"
+      },
+      {
+        "family": "Noto Serif SC",
+        "weight": 700,
+        "path": "/fonts/noto-serif-sc-display-700.woff",
+        "display": "swap"
+      }
+    ],
+    "focus": {
+      "width": "3px",
+      "style": "solid",
+      "color": "var(--focus)",
+      "offset": "3px"
+    },
     "shadows": [
       {
         "name": "shadow-1",
         "value": "0 3px 14px #173b3b14",
-        "purpose": "静置卡片"
+        "purpose": "静置卡片、顶栏胶囊、归航芯片与房间码芯片"
       },
       {
         "name": "shadow-2",
         "value": "0 7px 24px #21483b12",
-        "purpose": "浮动面板、下拉与回合横幅"
+        "purpose": "浮动面板、浮岛动作坞、下拉与回合横幅"
       },
       {
         "name": "shadow-3",
         "value": "0 16px 44px #173b3b26",
-        "purpose": "弹窗"
+        "purpose": "原生 top-layer 弹窗"
       }
     ],
     "motion": [
@@ -60,6 +80,7 @@
       "--ocean": "#b8d8d2",
       "--surface-alt": "#e9ede3",
       "--accent": "#b65c35",
+      "--on-accent": "#ffffff",
       "--focus": "#9a4c26",
       "--wood": "#397456",
       "--brick": "#ae674a",
@@ -151,16 +172,44 @@
   },
   "components": [
     {
+      "name": "lobby-return-chip",
+      "size": "44px",
+      "surface": "paper",
+      "radius": "radius-md",
+      "shadow": "shadow-1",
+      "familyMark": "2x2 tilted tiles using accent/wood/wheat/ink",
+      "protocol": "safe temporary disconnect only; never sends leave or revokes seat"
+    },
+    {
+      "name": "room-code-chip",
+      "surface": "paper 96% alpha",
+      "radius": "radius-md",
+      "shadow": "shadow-1",
+      "ticketBorder": "inset 3px 1px dashed accent 28% alpha",
+      "action": "copies public prefixed code via Clipboard API with manual copy modal fallback"
+    },
+    {
       "name": "home-dock",
       "surface": "paper 95% alpha",
       "shadow": "shadow-2",
       "radius": "radius-panel",
+      "maxWidth": "440px",
+      "identity": "top compact nickname row (CN random dice / Global editable input)",
+      "actions": "strict 3-column grid: 创建房间 / 加入房间 / 单人练习",
       "primary": {
         "background": "accent",
-        "text": "white",
+        "text": "on-accent",
         "hover": "focus"
       },
-      "secondary": "surface-alt"
+      "secondary": "surface-alt",
+      "demotedStrip": "single-line resume link (conditional) + default-collapsed public rooms disclosure"
+    },
+    {
+      "name": "play-dock-turn-cue",
+      "radius": "radius-lg",
+      "activeBorder": "accent 55% alpha",
+      "pulse": "single 900ms breathing ring pulse; static highlight under reduced-motion",
+      "audio": "lightweight Web Audio woodblock turn/dice/place cues, toggleable and deduplicated"
     },
     {
       "name": "turn-banner",
@@ -205,27 +254,35 @@
     }
   ],
   "narrative": {
-    "northStar": "海岸桌面",
-    "overview": "海水与低多边形实体棋盘构成主视野，暖白色侧栏承载房间、玩家和操作。",
+    "northStar": "海岸实体桌",
+    "overview": "全屏海面与活体 3D 海岸岛屿构成主视野，暖纸浮岛动作坞与 top-layer 原生弹窗承载房间、玩家与操作，承接「一起玩」家族器物工艺与空间操作文法。",
     "keyCharacteristics": [
-      "棋盘主导",
-      "资源颜色一致",
-      "同源实时房间"
+      "棋盘主导与活体 3D 海岸舞台",
+      "资源颜色与实体地形一致",
+      "双频道 NoticeQueue 与地图避让气泡",
+      "家族三件套：唯一左上归航芯片、可复制房间码芯片与木质回合提示"
     ],
     "rules": [
       {
         "name": "可读棋盘",
-        "body": "数字标记不受光照影响，合法交点优先可见。",
+        "body": "数字标记不受光照影响，合法交点优先可见，气泡与 HUD 严格避让。",
+        "section": "components"
+      },
+      {
+        "name": "归航永不释位",
+        "body": "返回游戏大厅仅安全暂离并保留原席位与恢复凭据，主动腾位只走独立的退出房间。",
         "section": "components"
       }
     ],
     "dos": [
-      "保留二维备用与键盘操作",
-      "手机按棋盘、操作、记录顺序排列"
+      "保留二维备用棋盘与完整键盘/三关闭弹窗可访问性",
+      "手机竖屏首页零滚动，短横屏保持棋盘、手牌与操作坞同屏可达",
+      "保持国内站与海外站双站构建与独立业务策略"
     ],
     "donts": [
-      "不把模型当成规则状态来源",
-      "不在公共玩家面板展示隐藏手牌"
+      "不把 3D 模型当成规则状态来源",
+      "不在公共玩家面板展示隐藏手牌",
+      "不把返回大厅与退出房间合并或给顶栏图标添加汉字标签"
     ]
   }
 }

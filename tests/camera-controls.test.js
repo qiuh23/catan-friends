@@ -19,6 +19,6 @@ test('camera states always use a camera pictogram and short visible labels',()=>
 test('match pause and resume remain independent of camera follow',()=>{
  for(const paused of [false,true])for(const autoFollow of [false,true]){
   const html=renderToStaticMarkup(createElement(StageTools,{model:{isHost:true,state:{board:{},phase:'action',room:{paused}},autoFollow,followPaused:false,status:'connected',unreadChat:0}}));
-  assert.ok(html.includes(`data-action="${paused?'resumeGame':'pauseGame'}"`));assert.ok(html.includes(`aria-label="${paused?'恢复对局':'暂停对局'}"`));assert.ok(html.includes(`data-follow-state="${autoFollow?'following':'off'}"`));
+  assert.ok(html.includes(`data-action="${paused?'resumeGame':'pauseGame'}"`));assert.ok(html.includes(`aria-label="${paused?'继续对局':'暂停对局'}"`));assert.ok(html.includes(`data-follow-state="${autoFollow?'following':'off'}"`));
  }
 });

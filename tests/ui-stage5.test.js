@@ -22,11 +22,11 @@ test('home dock uses the paper surface, accent/white contrast and panel tokens',
   assert.equal(dock.background,'color-mix(in srgb, var(--paper) 95%, transparent)');
   assert.equal(dock['box-shadow'],'var(--shadow-2)');
   assert.equal(dock['border-radius'],'var(--radius-panel)');
-  const primary = rule('home-family.css','#home-dock .primary');
-  assert.equal(primary.background,'var(--accent)'); assert.equal(primary.color,'white');
+  const primary = rule('home-family.css','.home-actions .primary');
+  assert.equal(primary.background,'var(--accent)'); assert.equal(primary.color,'var(--on-accent)');
   const linear = n => (n /= 255) <= .04045 ? n/12.92 : ((n+.055)/1.055)**2.4;
   const luminance = hex => [.2126,.7152,.0722].reduce((sum,k,i) => sum+k*linear(parseInt(hex.slice(i*2,i*2+2),16)),0);
-  assert.ok(1.05/(luminance('b65c35')+.05)>4.5,'small white text meets 4.5:1 on accent');
+  assert.ok((luminance(rule('tokens.css',':root')['--on-accent'].slice(1))+.05)/(luminance('b65c35')+.05)>4.5,'small white text meets 4.5:1 on accent');
 });
 
 test('turn identity, unavailable cards and semantic trade states use existing tokens', () => {

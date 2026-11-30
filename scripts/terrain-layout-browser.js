@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createGame, addPlayer, act, botAction, viewFor, RESOURCES } from '../shared/game.js';
-import { boardCamera, toggleBoard, openStagePanel, closeStagePanel, openEntry } from './browser-stage-helpers.js';
+import { boardCamera, toggleBoard, openStagePanel, closeStagePanel, openCreateDialog } from './browser-stage-helpers.js';
 
 // These loopback-only fixtures exercise rare UI states without changing a live
 // game or exposing another player's hand. Actual room flows have separate tests.
@@ -45,7 +45,7 @@ async function open(count,viewport,{touch=true,setup=false}={}) {
       }catch(error){ws.send(JSON.stringify({type:'error',id:m.id,message:error.message}));}
     });
   });
-  await page.goto(url);await openEntry(page);await page.locator('#nickname').fill('海风');await page.getByRole('button',{name:'创建好友房间'}).click();
+  await page.goto(url);await openCreateDialog(page,'海风');await page.locator('#create-room').click();
   await page.locator('.playing #board canvas[data-render-stats]').waitFor();
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#board canvas').dataset.renderStats).pieceBuilds>0);
   return {context,page,actions,get game(){return game;},setGame(next){game=next;publish();},publish,chat(text){chat=[...chat,{id:`peer-${revision}`,name:'松林',text}];publish();}};
@@ -196,7 +196,7 @@ try {
   await gesture.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:150,y:230,id:0},{x:210,y:230,id:1}]});
   await gesture.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   assert.equal(touch.actions.length,0,'pinch placed a piece');
-  await openStagePanel(touch.page,'openSettings');await touch.page.getByRole('button',{name:'复位棋盘视角'}).click();await closeStagePanel(touch.page);await settled(touch.page);
+  await openStagePanel(touch.page,'openSettings');await touch.page.locator('#stage-dialog [data-action="reset"]').click();await closeStagePanel(touch.page);await settled(touch.page);
   await ready(touch);
   const site=touch.game.board.vertices[viewFor(touch.game,'p0').legal.settlement[0]],p=await point(touch.page,site);
   await touch.page.touchscreen.tap(p.x,p.y);await touch.page.waitForFunction(()=>document.querySelector('.turn-banner')?.textContent.includes('铺设起始道路'));

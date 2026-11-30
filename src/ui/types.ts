@@ -139,6 +139,10 @@ export interface UIModel {
   tradePage: string;
   draft: Map<string, string | boolean>;
   flat: boolean;
+  soundEnabled: boolean;
+  codeCopied: boolean;
+  turnPulse: boolean;
+  manualCopy: { title: string; description: string; value: string } | null;
   graphicsQuality: "high" | "low";
   qualityHint: boolean;
   autoFollow: boolean;

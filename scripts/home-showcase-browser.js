@@ -1,6 +1,8 @@
 import { chromium, webkit } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
+import {openCreateDialog, joinInvitedRoom} from './browser-stage-helpers.js';
+import {returnFromRoom} from './room-departure-browser-helpers.js';
 
 // Local Vite server only. Instrument the constructor in the response, never in
 // shipped code, to inspect actual pooled geometry and take repeatable bearings.
@@ -38,8 +40,8 @@ async function auditOrbit(page) {
     const b=qaBoard,V=b.camera.position.constructor,M=b.camera.matrixWorld.constructor,position=new V(),local=new M(),matrix=new M();
     const frame=JSON.parse(document.querySelector('#board').dataset.homePadding),w=innerWidth,h=innerHeight;
     const visible=e=>e.getClientRects().length&&getComputedStyle(e).display!=='none';
-    const ui=[...document.querySelectorAll('.topbar .brand,.topbar nav,.entry-server,#home-welcome,#home-dock,.board-controls')].filter(visible).map(e=>({name:e.id||e.className,rect:e.getBoundingClientRect().toJSON()}));
-    const buttons=[...document.querySelectorAll('.topbar a,.topbar button,#home-dock button,.board-controls button')].filter(visible).map(e=>({name:e.getAttribute('aria-label')||e.textContent,rect:e.getBoundingClientRect().toJSON()}));
+    const ui=[...document.querySelectorAll('.topbar-left,.topbar nav,#home-welcome,#home-dock,.board-controls')].filter(visible).map(e=>({name:e.id||e.className,rect:e.getBoundingClientRect().toJSON()}));
+    const buttons=[...document.querySelectorAll('.topbar a,.topbar button,#home-dock button,#home-rooms-details > summary,.board-controls button')].filter(visible).map(e=>({name:e.getAttribute('aria-label')||e.textContent,rect:e.getBoundingClientRect().toJSON()}));
     const failures=[];let points=0,minGap=Infinity,label;
     const project=point=>{
       const p=point.clone().project(b.camera),x=(p.x+1)*w/2,y=(1-p.y)*h/2;points++;
@@ -118,9 +120,14 @@ for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]) {
         await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         assert.equal(await page.locator('canvas').getAttribute('data-ambient'),'stopped');
       }
-      if(name==='portrait'||name==='short-landscape')for(const backendId of ['aliyun','cloudflare']){
-        await page.route('**/api/deployment',route=>route.fulfill({json:{game:'catan-friends',backendId,publicOrigin:new URL(base).origin}}));
-        await page.reload();await page.locator('canvas[data-camera]').waitFor();await page.waitForTimeout(100);const size=page.viewportSize();checkUI(await auditOrbit(page),size.width,size.height);
+      if(name==='portrait'||name==='short-landscape'){
+        const siteEdition=await page.locator('#home-dock #fixed-nickname').count()?'cn':'global';
+        const backendId=siteEdition==='cn'?'aliyun':'cloudflare';
+        await page.route('**/api/deployment',route=>route.fulfill({json:{game:'catan-friends',siteEdition,backendId,publicOrigin:new URL(base).origin}}));
+        await page.reload();
+        await page.locator('.brand .entry-server').waitFor();
+        assert.equal(await page.locator('.brand .entry-server').innerText(),siteEdition==='cn'?'国内站':'海外站');
+        await page.locator('canvas[data-camera]').waitFor();await page.waitForTimeout(100);const size=page.viewportSize();checkUI(await auditOrbit(page),size.width,size.height);
       }
       await page.evaluate(()=>window.addEventListener('pagehide',()=>sessionStorage.setItem('qa:cleanup',JSON.stringify({disposed:qaBoard.disposed,demo:qaBoard.demoLayer,timer:qaBoard.ambientTimer})),{once:true}));
       await page.goto(`${base}/?qa=page-change`);await page.locator('canvas[data-camera]').waitFor();assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa:cleanup'))),{disposed:true,demo:null,timer:0});
@@ -146,13 +153,17 @@ try {
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await instrument(context);
   const page=await context.newPage();await page.goto(base);await page.locator('canvas[data-camera]').waitFor();
   await page.mouse.click(200,400);await page.mouse.wheel(0,-100);
-  await page.locator('[data-action="openEntry"]').click();await page.locator('#nickname').fill('展示隔离房主');await page.locator('#create-room').click();await page.locator('.waiting-banner').waitFor();
+  await openCreateDialog(page,'展示隔离房主');await page.locator('#create-room').click();await page.locator('.waiting-banner').waitFor();
   assert.equal(await page.evaluate(()=>qaBoard.homeShowcase||Boolean(qaBoard.demoLayer)||Boolean(qaBoard.ambientTimer)),false);assert.equal(await page.locator('#home-motion').isVisible(),false);
   const waiting=await page.evaluate(()=>({eye:qaBoard.camera.position.toArray(),target:qaBoard.controls.target.toArray()}));await page.waitForTimeout(200);assert.deepEqual(await page.evaluate(()=>qaBoard.camera.position.toArray()),waiting.eye);assert.deepEqual(waiting.target,[0,0,0]);
-  const guestContext=await browser.newContext({viewport:{width:667,height:320}});await instrument(guestContext);const guest=await guestContext.newPage();await guest.goto(page.url());await guest.locator('[data-action="openEntry"]').click();await guest.locator('#nickname').fill('展示隔离朋友');await guest.locator('#entry-form button[type=submit]').click();await guest.locator('.waiting-banner').waitFor();await guest.locator('[data-action="ready"]').click();
+  const guestContext=await browser.newContext({viewport:{width:667,height:320}});await instrument(guestContext);
+  const guest=await guestContext.newPage(),invitation=page.url();
+  await guest.goto(invitation);
+  await joinInvitedRoom(guest,'展示隔离朋友',new URL(invitation).searchParams.get('room'));
+  await guest.locator('.waiting-banner').waitFor();await guest.getByRole('button',{name:'准备',exact:true}).click();
   await page.locator('[data-action="addBot"]').click();await page.locator('[data-action="start"]').click();await page.waitForFunction(()=>!document.querySelector('#table').classList.contains('waiting'));
   assert.equal(await page.evaluate(()=>qaBoard.homeShowcase||Boolean(qaBoard.demoLayer)||Boolean(qaBoard.ambientTimer)),false);assert.equal(await page.locator('#action-feedback').isVisible(),false);assert.ok(await page.locator('#board canvas').getAttribute('data-site-shape'));
-  await page.locator('[data-action="openSettings"]').click();await page.locator('#stage-dialog [data-action="home"]').click();await page.locator('[data-action="confirmRoomDialog"]').click();await page.locator('#home-dock').waitFor({state:'visible'});assert.equal(await page.evaluate(()=>qaBoard.homeShowcase),true);
+  await returnFromRoom(page);assert.equal(await page.evaluate(()=>qaBoard.homeShowcase),true);
   await page.locator('[data-action="homePractice"]').click();await page.locator('#practice-count-3').check();await page.locator('#practice-start').click();await page.waitForFunction(()=>document.querySelector('#table').classList.contains('playing'));
   assert.equal(await page.evaluate(()=>qaBoard.homeShowcase||Boolean(qaBoard.demoLayer)||Boolean(qaBoard.ambientTimer)),false);
   results.push({realNodeHumanCreateJoinAndStart:true,waitingCameraReset:true,realNodePractice:true,returnHome:true,homeFeedback:false});

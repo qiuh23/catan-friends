@@ -22,7 +22,7 @@
 /* SVG sites already show the selected double ring/rails on keyboard focus. */
 #board [data-id]:focus { outline:none; }
 @media(max-width: 640px) {
-  .waiting #player-orbit { top:calc(152px + env(safe-area-inset-top)); gap:8px; }
+  .waiting #player-orbit { top:calc(152px + env(safe-area-inset-top) + var(--stage-tools-extra, 0px)); gap:8px; }
   .table.waiting { --board-pad-top:218px; --board-pad-bottom:84px; }
   .waiting-actions { gap:3px; }
   .waiting-actions button { padding:7px 10px; gap:4px; font-size:11px; }

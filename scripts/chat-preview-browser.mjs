@@ -4,7 +4,7 @@ import { mkdtemp,mkdir,rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/index.js';
-import { openEntry } from './browser-stage-helpers.js';
+import { openCreateDialog, joinInvitedRoom } from './browser-stage-helpers.js';
 const before=process.argv.includes('--before'),edition=process.env.SITE_EDITION||'global';
 const out='docs/qa/chat-polish';await mkdir(out,{recursive:true});
 const dataDir=await mkdtemp(path.join(os.tmpdir(),'catan-chat-preview-'));
@@ -17,11 +17,11 @@ const base=`http://127.0.0.1:${app.port}`;
 const shot=async name=>a.screenshot({path:`${out}/${before?'before':'after'}-${edition}-${name}.png`});
 async function send(text){await b.locator('#chat-message').fill(text);await b.locator('#chat-form button').click();await b.getByText(text,{exact:true}).waitFor();}
 try{
-  await a.goto(base);if(edition==='cn')await a.locator('[data-action=openEntry]').click();else await openEntry(a);if(edition==='global')await a.locator('#nickname').fill('岛主');if(edition==='cn')assert.equal(await a.locator('#nickname').count(),0);await a.locator('#create-room').click();await a.locator('.waiting-banner').waitFor();
+  await a.goto(base);await openCreateDialog(a,'岛主');if(edition==='cn')assert.equal(await a.locator('#home-dock #nickname').count(),0);await a.locator('#create-room').click();await a.locator('.waiting-banner').waitFor();
   const code=new URL(a.url()).searchParams.get('room');
-  await b.goto(`${base}/?room=${code}`);if(edition==='cn')await b.locator('[data-action=openEntry]').click();else await openEntry(b);if(edition==='global')await b.locator('#nickname').fill('远航好友');await b.getByRole('button',{name:'加入房间',exact:true}).click();await b.locator('.waiting-banner').waitFor();
+  await b.goto(`${base}/?room=${code}`);await joinInvitedRoom(b,'远航好友',code);await b.locator('.waiting-banner').waitFor();
   if(!before&&edition==='global'){await b.locator('[data-action=openChat]').click();await send('候场一起打个招呼');await a.locator('.chat-preview button').waitFor();await shot('lobby-preview');await b.locator('[data-action=closeStagePanel]').click();}
-  await b.locator('[data-action=ready]').click();await a.locator('[data-action="addBot"]').click();await a.getByRole('button',{name:'开始探索'}).click();await a.locator('.turn-banner').waitFor();
+  await b.locator('[data-action=ready]').click();await a.locator('[data-action="addBot"]').click();await a.getByRole('button',{name:'开始游戏',exact:true}).click();await a.locator('.turn-banner').waitFor();
   if(edition==='global')await b.locator('[data-action="openChat"]').click();
   for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:844,height:390}]){
     await a.setViewportSize(viewport);
@@ -42,9 +42,9 @@ try{
     assert.deepEqual((await a.locator('#chat-messages [data-message-id]').evaluateAll(nodes=>nodes.map(n=>n.dataset.messageId))).slice(0,ids.length),ids);
     if(!before){
       await a.locator('[data-action=closeStagePanel]').click();
-      await a.context().setOffline(true);await a.evaluate(()=>window.__chatReviewSocket.close());await a.locator('.connection.reconnecting').waitFor({state:'attached'});
+      await a.context().setOffline(true);await a.evaluate(()=>window.__chatReviewSocket.close());await a.locator('.turn-description.connection-warning').filter({hasText:'正在重连'}).waitFor();
       await new Promise(resolve=>setTimeout(resolve,2100));await send('重连期间历史不弹出');
-      await a.context().setOffline(false);await a.locator('.connection.connected').waitFor({state:'attached'});
+      await a.context().setOffline(false);await a.locator('.turn-banner .turn-description:not(.connection-warning)').waitFor();
       assert.equal(await a.locator('.chat-preview').isVisible(),false);
       await a.locator('[data-action=openChat]').click();await a.getByText('重连期间历史不弹出',{exact:true}).waitFor();await a.locator('[data-action=closeStagePanel]').click();
       await new Promise(resolve=>setTimeout(resolve,2100));await send('重连后的新消息');await a.locator('.chat-preview button').waitFor();assert.match(await a.locator('.chat-preview').innerText(),/重连后的新消息/);

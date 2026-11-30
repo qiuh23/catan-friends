@@ -4,7 +4,7 @@ import { COSTS, DEV_NAMES } from "../../shared/game.js";
 import { buildAvailability } from "../commerce.js";
 import { portOwners } from "../ports.js";
 import { rulesLabel, remainingTime } from "../room-ui.js";
-import { Icon, Button, ResourceArt, Die, playerStyle } from "./primitives";
+import { Icon, Button, ResourceArt, Die, playerStyle, LobbyReturnChip, RoomCodeChip, SoundToggle } from "./primitives";
 import {
   ownPlayer,
   type Build,
@@ -61,15 +61,8 @@ export function StageTools({ model: m }: { model: RoomModel }) {
   return (
     <>
       <div className="stage-primary">
-        <a
-          className="stage-brand"
-          data-home-link=""
-          href="/"
-          aria-label="卡坦岛好友桌首页"
-          title="卡坦岛"
-        >
-          <Icon name="island" />
-        </a>
+        <LobbyReturnChip lobbyURL={m.lobbyURL} inRoom />
+        {!m.state.room?.practice && m.publicCode && <RoomCodeChip code={m.publicCode} copied={m.codeCopied} />}
         <div
           id="camera-toolbar"
           role="group"
@@ -82,12 +75,13 @@ export function StageTools({ model: m }: { model: RoomModel }) {
         </div>
       </div>
       <div className="stage-utilities">
+        <SoundToggle enabled={m.soundEnabled} />
         {canPause && (
           <Button
             action={m.state.room?.paused ? "resumeGame" : "pauseGame"}
             className={`pause-control ${m.state.room?.paused ? "is-paused" : ""}`}
-            aria-label={m.state.room?.paused ? "恢复对局" : "暂停对局"}
-            title={m.state.room?.paused ? "恢复对局" : "暂停对局"}
+            aria-label={m.state.room?.paused ? "继续对局" : "暂停对局"}
+            title={m.state.room?.paused ? "继续对局" : "暂停对局"}
             disabled={m.busy || m.status !== "connected"}
           >
             <Icon name={m.state.room?.paused ? "play" : "pause"} />
@@ -181,13 +175,8 @@ export function Banner({ model: m }: { model: RoomModel }) {
     return (
       <div className="waiting-banner">
         <strong>
-          房间 {m.publicCode}{" "}
-          <small>{s.room?.visibility === "private" ? "私密" : "公开"}</small>
+          {s.room?.visibility === "private" ? "私密房间" : "公开房间"} · {s.players.length} / 6 人
         </strong>
-        <span>
-          {s.players.length} / 6 人 ·{" "}
-          {s.players.length > 4 ? "5–6 人扩充 · 配对建设" : "基础版 · 3–4 人"}
-        </span>
         <small>
           {s.players.length < 3
             ? `再来 ${3 - s.players.length} 人即可开局`
@@ -281,11 +270,11 @@ export function Banner({ model: m }: { model: RoomModel }) {
           className="task-shortcut"
           disabled={m.busy || m.status !== "connected"}
         >
-          恢复
+          继续对局
         </Button>
       ) : task ? (
         <Button action="focusTask" className="task-shortcut">
-          去处理
+          {s.phase === "discard" ? "继续弃牌" : "继续选择"}
         </Button>
       ) : s.phase === "finished" ? (
         <Button action="openResult" className="task-shortcut">
@@ -378,14 +367,14 @@ export function ActionPanel({ model: m }: { model: RoomModel }) {
     return (
       <section className="choice-panel">
         <h2>对局已暂停</h2>
-        <p>等待房主恢复对局。</p>
+        <p>等待房主继续对局。</p>
         {m.isHost && (
           <Button
             action="resumeGame"
             className="primary"
             disabled={m.busy || m.status !== "connected"}
           >
-            恢复对局
+            继续对局
           </Button>
         )}
       </section>
@@ -414,6 +403,7 @@ export function ActionPanel({ model: m }: { model: RoomModel }) {
             </button>
           </div>
         </form>
+        <Button action="closeStagePanel" className="secondary decision-dismiss">暂收看盘面</Button>
       </section>
     );
   if (s.phase === "steal" && m.myTurn)
@@ -426,6 +416,7 @@ export function ActionPanel({ model: m }: { model: RoomModel }) {
             {s.players.find((p) => p.id === id)?.name} <Icon name="arrow" />
           </button>
         ))}
+        <Button action="closeStagePanel" className="secondary decision-dismiss">暂收看盘面</Button>
       </section>
     );
   if (m.panel === "trade") return <TradePanel model={m} />;
@@ -691,14 +682,13 @@ function RoomNavigation({ model: m }: { model: RoomModel }) {
     <div className="room-navigation">
       {m.isHost &&
         s.phase !== "lobby" &&
-        s.phase !== "finished" &&
-        !s.room?.paused && (
+        s.phase !== "finished" && (
           <Button
-            action="pauseGame"
+            action={s.room?.paused ? "resumeGame" : "pauseGame"}
             className="secondary"
             disabled={m.busy || m.status !== "connected"}
           >
-            暂停对局
+            {s.room?.paused ? "继续对局" : "暂停对局"}
           </Button>
         )}
       {m.isHost &&
@@ -713,8 +703,8 @@ function RoomNavigation({ model: m }: { model: RoomModel }) {
             转交房主
           </Button>
         )}
-      <Button action="home" className="text-button" disabled={m.busy}>
-        {s.phase === "lobby" && !m.isHost ? "退出座位" : "暂离房间"}
+      <Button action="leaveRoom" className="text-button" disabled={m.busy}>
+        <Icon name="exit" />退出房间
       </Button>
       {m.isHost && (
         <Button
@@ -767,13 +757,17 @@ function PortDetail({ model: m }: { model: RoomModel }) {
     </section>
   );
 }
+function SoundPreference({ enabled }: { enabled: boolean }) {
+  return (
+    <label>
+      <input id="sound-enabled" type="checkbox" defaultChecked={enabled} />
+      <Icon name="volume" />
+      局内提示音
+    </label>
+  );
+}
 export function StageContent({ model: m }: { model: RoomModel }) {
   const s = m.state;
-  const lobbyLink = m.lobbyURL && (
-    <a className="settings-lobby" data-lobby-link="" href={m.lobbyURL}>
-      返回游戏大厅 <Icon name="arrow" />
-    </a>
-  );
   if (m.stagePanel === "chat" && !m.domestic) return <ChatPanel model={m} />;
   if (m.stagePanel === "players")
     return s.phase === "lobby" ? (
@@ -799,8 +793,11 @@ export function StageContent({ model: m }: { model: RoomModel }) {
       <>
         <RoomSettings model={m} />
         <Retention model={m} />
+        <fieldset className="action-preferences">
+          <legend>音效</legend>
+          <SoundPreference enabled={m.soundEnabled} />
+        </fieldset>
         <RoomNavigation model={m} />
-        {lobbyLink}
       </>
     );
   if (m.stagePanel === "settings")
@@ -811,7 +808,6 @@ export function StageContent({ model: m }: { model: RoomModel }) {
             <i />
             {m.statusText}
           </span>
-          房间 {m.publicCode}
         </p>
         <Retention model={m} />
         <p className="rules-summary">
@@ -820,6 +816,7 @@ export function StageContent({ model: m }: { model: RoomModel }) {
         <QualityChoice model={m} id="table-graphics-quality" />
         <fieldset className="action-preferences">
           <legend>行动与镜头</legend>
+          <SoundPreference enabled={m.soundEnabled} />
           <label>
             <input
               id="auto-follow"
@@ -851,8 +848,8 @@ export function StageContent({ model: m }: { model: RoomModel }) {
             ["minus", "zoomOut", "缩小"],
             ["reset", "reset", "复位"],
             ["", "toggleFlat", m.flat ? "3D 三维棋盘" : "2D 二维棋盘"],
-            ["book", "rules", "玩法指南"],
-            ["link", "invite", "邀请好友"],
+            ["book", "rules", "玩法规则"],
+            ["link", "invite", "邀请朋友"],
           ].map(([glyph, action, label]) => (
             <Button
               key={action}
@@ -876,11 +873,6 @@ export function StageContent({ model: m }: { model: RoomModel }) {
           </Button>
         )}
         <RoomNavigation model={m} />
-        {m.lobbyURL && (
-          <a className="settings-lobby" data-lobby-link="" href={m.lobbyURL}>
-            返回游戏大厅 <Icon name="arrow" />
-          </a>
-        )}
       </>
     );
   if (m.stagePanel === "hand") return <DevelopmentPanel model={m} />;

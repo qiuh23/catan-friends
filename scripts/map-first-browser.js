@@ -3,8 +3,8 @@ import {PerspectiveCamera,Vector3} from 'three';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {createBoard} from '../shared/board.js';
-import {openFixture,testURL,entry,names} from './map-first-fixture.js';
-import {openStagePanel,closeStagePanel,toggleBoard} from './browser-stage-helpers.js';
+import {openFixture,testURL,names} from './map-first-fixture.js';
+import {openCreateDialog,openStagePanel,closeStagePanel,toggleBoard} from './browser-stage-helpers.js';
 
 // UI fixtures use the real rules and private-player projection over loopback.
 // Actual room persistence and network behavior are covered by multiplayer smoke.
@@ -22,7 +22,7 @@ async function layout(page,{home=false}={}){
   assert.ok(metrics.scrollHeight<=metrics.height+1&&metrics.scrollWidth<=metrics.width+1&&metrics.scrollY===0,`whole page scroll: ${JSON.stringify(metrics)}`);
   assert.ok(metrics.board.x<=1&&metrics.board.y<=1&&metrics.board.width>=metrics.width-2&&metrics.board.height>=metrics.height-2,`board is not the viewport: ${JSON.stringify(metrics)}`);
   assert.ok(metrics.panels.every(p=>p.display==='none'||p.rect.width===0||p.rect.height===0),'persistent side columns remain');
-  const selector=home?'#home-dock button,.home .topbar button,.home .board-controls button,.topbar button': '#play-dock button,#stage-tools button,#stage-tools .stage-brand,#player-orbit button,#hand button';
+  const selector=home?'#home-dock button,.topbar button,.topbar .lobby-return-button,.home .board-controls button': '#play-dock button,#stage-tools button,#stage-tools .lobby-return-button,#player-orbit button,#hand button';
   const controls=await page.locator(selector).evaluateAll(nodes=>nodes.filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden').map(el=>({name:el.getAttribute('aria-label')||el.textContent,box:el.getBoundingClientRect().toJSON()})));
   for(const {name,box}of controls)assert.ok(box.x>=-1&&box.y>=-1&&box.right<=metrics.width+1&&box.bottom<=metrics.height+1,`control outside viewport ${name} ${JSON.stringify(box)}`);
   for(let i=0;i<controls.length;i++)for(let j=i+1;j<controls.length;j++)assert.ok(overlap(controls[i].box,controls[j].box)<2,`overlapping controls ${controls[i].name}/${controls[j].name}`);
@@ -60,7 +60,7 @@ for(const[engine,type]of [['chromium',chromium],['webkit',webkit]]){
       const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch}),page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
       await page.goto(testURL);await page.locator('#board canvas[data-camera]').waitFor();await page.waitForTimeout(180);
       await shot(page,`${engine}-home-${name}`,{home:true,review:engine==='chromium'&&['desktop1920','portrait'].includes(name)});await mapFit(page,preview);
-      await entry(page);await page.locator('#nickname').fill('保留的入口昵称');await page.keyboard.press('Escape');await entry(page);assert.equal(await page.locator('#nickname').inputValue(),'保留的入口昵称','closing entry lost nickname');await context.close();
+      await openCreateDialog(page,'保留的入口昵称');await page.keyboard.press('Escape');await page.locator('#create-dialog').waitFor({state:'hidden'});assert.equal(await page.locator('#home-dock #nickname').inputValue(),'保留的入口昵称','closing creation lost nickname');await context.close();
       for(const count of [3,6]){
         const client=await openFixture(browser,{count,viewport,touch,errors}),{page}=client;
         await shot(page,`${engine}-${count}-${name}`,{review:engine==='chromium'&&count===6});await mapFit(page,client.game.board);

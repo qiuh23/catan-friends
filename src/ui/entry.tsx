@@ -83,118 +83,131 @@ export function OptionsFields({
   );
 }
 
-export function HomePanel({ model }: { model: UIModel }) {
-  const disabled = model.busy || Boolean(model.entryError);
+export function HomeDock({ model: m }: { model: UIModel }) {
+  const disabled = m.busy || Boolean(m.entryError);
   return (
-    <>
-      {model.entryError && (
+    <section id="home-dock" aria-label="开始游戏" hidden={Boolean(m.state)}>
+      {m.entryError && (
         <p className="entry-error" role="alert">
-          {model.entryError} <a href="/">返回当前服务器首页</a>
+          {m.entryError} <a href="/">返回当前服务器首页</a>
         </p>
       )}
-      {model.terminalMessage && (
-        <p className="room-outcome" role="status">
-          {model.terminalMessage}
-        </p>
+      {m.terminalMessage && <p className="room-outcome" role="status">{m.terminalMessage}</p>}
+      {m.code && !m.state && (
+        <div className="home-connection">
+          <span className={`connection ${m.status}`} role="status"><i />{m.statusText}</span>
+          <Button action="home" className="text-button">取消连接</Button>
+        </div>
       )}
-      <div className="home-intro">
-        <h1>一起，开拓这座岛。</h1>
-        <p>收获 · 交易 · 建设</p>
-      </div>
-      <form id="entry-form">
-        {model.domestic ? (
+      <div className="home-identity">
+        {m.domestic ? (
           <>
-            <label>你的随机昵称</label>
-            <div className="fixed-nickname">
-              <strong id="fixed-nickname">{model.nickname?.name}</strong>
-              <Button
-                action="newNickname"
-                disabled={Boolean(model.code) || disabled}
-                className="secondary"
-              >
-                换一个
-              </Button>
-            </div>
+            <span className="identity-label">昵称</span>
+            <strong id="fixed-nickname">{m.nickname?.name}</strong>
+            <Button
+              action="newNickname"
+              className="square"
+              disabled={Boolean(m.code) || disabled}
+              aria-label="随机换一个昵称"
+              title="随机换一个昵称"
+            >
+              <Icon name="dice" />
+            </Button>
           </>
         ) : (
           <>
-            <label htmlFor="nickname">你的昵称</label>
+            <label className="identity-label" htmlFor="nickname">昵称</label>
             <input
               id="nickname"
               data-persist=""
               autoComplete="nickname"
               maxLength={16}
-              placeholder="怎么称呼你"
-              defaultValue={model.name}
+              placeholder="输入你的昵称"
+              defaultValue={m.name}
               required
             />
           </>
         )}
-        <div className="join-row">
+      </div>
+      <div className="home-actions">
+        <Button action="openCreate" className="primary" disabled={disabled}>
+          <Icon name="island" /><span>创建房间</span>
+        </Button>
+        <Button action="openJoin" disabled={disabled}>
+          <Icon name="enter" /><span>加入房间</span>
+        </Button>
+        <Button action="homePractice" disabled={disabled}>
+          <Icon name="bot" /><span>单人练习</span>
+        </Button>
+      </div>
+      <div className="home-meta-strip">
+        {m.last && (
+          <Button action="resume" disabled={disabled} className="text-button home-resume-link">
+            继续 {displayCode(m, m.last.code)}
+          </Button>
+        )}
+        <details id="home-rooms-details" className="home-rooms-disclosure">
+          <summary>
+            在线房间
+            <span>{m.roomList.status === "loading" ? "加载中" : `${m.roomList.rooms.length} 间`}</span>
+            <Icon name="chevronDown" />
+          </summary>
+          <div className="home-rooms-panel"><PublicRooms model={m} /></div>
+        </details>
+      </div>
+    </section>
+  );
+}
+
+export function EntryDialogs({ model: m }: { model: UIModel }) {
+  const disabled = m.busy || Boolean(m.entryError);
+  return (
+    <>
+      <dialog id="create-dialog" aria-labelledby="create-title" closedby="any">
+        <div className="dialog-heading">
+          <h2 id="create-title">创建房间</h2>
+          <Button action="closeCreate" className="square" aria-label="关闭创建房间">×</Button>
+        </div>
+        <form id="create-form">
+          <div className="create-heading">
+            <label htmlFor="create-visibility">房间可见性</label>
+            <select id="create-visibility" data-persist="" defaultValue="public">
+              <option value="public">公开房</option>
+              <option value="private">私密房</option>
+            </select>
+          </div>
+          <OptionsFields prefix="create" />
+          <button type="submit" id="create-room" className="primary" disabled={disabled}>
+            {m.busy ? "正在准备岛屿…" : "创建房间"}
+          </button>
+          <div className="home-bottom">
+            <a href="https://github.com/Jack15678/catan-friends" target="_blank" rel="noopener noreferrer">
+              原作 Jack15678 · 个人非商业娱乐
+            </a>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="join-dialog" aria-labelledby="join-title" closedby="any">
+        <div className="dialog-heading">
+          <h2 id="join-title">加入房间</h2>
+          <Button action="closeJoin" className="square" aria-label="关闭加入房间">×</Button>
+        </div>
+        <form id="join-form">
+          <label htmlFor="join-code">房间码</label>
           <input
             id="join-code"
             data-persist=""
-            aria-label="6 位房间码或带本站前缀的邀请码"
             autoComplete="off"
-            maxLength={8}
-            placeholder={
-              model.backendId === "aliyun"
-                ? "房间码 / A-前缀"
-                : model.backendId === "cloudflare"
-                  ? "房间码 / C-前缀"
-                  : "6 位房间码"
-            }
-            defaultValue={model.invite ? displayCode(model, model.invite) : ""}
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={12}
+            placeholder={m.backendId === "aliyun" ? "房间码 / A- 前缀" : m.backendId === "cloudflare" ? "房间码 / C- 前缀" : "6 位房间码"}
+            aria-describedby="join-feedback"
           />
-          <button type="submit" disabled={disabled}>
-            加入房间
-          </button>
-        </div>
-        <div className="create-heading">
-          <h2>开一桌</h2>
-          <select
-            id="create-visibility"
-            data-persist=""
-            aria-label="房间可见性"
-            defaultValue="public"
-          >
-            <option value="public">公开房</option>
-            <option value="private">私密房</option>
-          </select>
-        </div>
-        <section className="create-options" aria-label="人数与拓展规则">
-          <OptionsFields prefix="create" />
-        </section>
-        <button
-          type="button"
-          id="create-room"
-          className="primary large"
-          disabled={disabled}
-        >
-          {model.busy ? "正在准备岛屿…" : "创建好友房间"}
-          <Icon name="arrow" />
-        </button>
-      </form>
-      <div className="practice-entry">
-        <Button action="practice" disabled={disabled} className="secondary">
-          <Icon name="bot" />
-          人机练习
-        </Button>
-      </div>
-      {model.last && (
-        <Button action="resume" disabled={disabled} className="resume-button">
-          原身份返回 {displayCode(model, model.last.code)} <Icon name="arrow" />
-        </Button>
-      )}
-      <div className="home-bottom">
-        <a
-          href="https://github.com/Jack15678/catan-friends"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          原作 Jack15678 · 个人非商业娱乐
-        </a>
-      </div>
+          <p id="join-feedback" role="alert" />
+          <button type="submit" className="primary" disabled={disabled}>加入房间</button>
+        </form>
+      </dialog>
     </>
   );
 }
@@ -202,9 +215,8 @@ export function HomePanel({ model }: { model: UIModel }) {
 export function PublicRooms({ model }: { model: UIModel }) {
   const list = model.roomList;
   return (
-    <section className="public-rooms" aria-labelledby="public-rooms-title">
+    <section className="public-rooms" aria-label="公开房间列表">
       <div className="panel-heading">
-        <h2 id="public-rooms-title">在线房间</h2>
         <Button
           className="square"
           action="refreshRooms"
@@ -306,7 +318,7 @@ export function PublicRooms({ model }: { model: UIModel }) {
                   disabled={availability.disabled || Boolean(model.entryError)}
                 >
                   {availability.label === "加入房间"
-                    ? "加入"
+                    ? "加入房间"
                     : availability.label}
                 </button>
               </article>
@@ -344,7 +356,7 @@ export function RoomSettings({ model }: { model: RoomModel }) {
         <h2>{model.isHost ? "房间设置" : "本桌规则"}</h2>
         <Button action="rules" className="text-button">
           <Icon name="book" />
-          规则
+          玩法规则
         </Button>
       </div>
       {model.isHost ? (
@@ -404,7 +416,7 @@ export function PlayerList({ model }: { model: RoomModel }) {
                 {p.bot
                   ? "电脑已准备"
                   : p.id === hostId
-                    ? "主持开局"
+                    ? "房主"
                     : p.ready
                       ? "已准备"
                       : "未准备"}
@@ -504,7 +516,7 @@ export function LobbyControls({ model }: { model: RoomModel }) {
     <div className="waiting-actions">
       <Button action="invite" className="secondary">
         <Icon name="link" />
-        <span>邀请</span>
+        <span>邀请朋友</span>
       </Button>
       {model.isHost && (
         <Button
@@ -518,7 +530,7 @@ export function LobbyControls({ model }: { model: RoomModel }) {
       )}
       <Button action="openSettings" className="secondary">
         <Icon name="settings" />
-        <span>玩法</span>
+        <span>设置</span>
       </Button>
       {model.isHost ? (
         <Button
@@ -526,17 +538,17 @@ export function LobbyControls({ model }: { model: RoomModel }) {
           disabled={disabled || s.players.length < 3 || unready}
           className="primary"
         >
-          开始探索 <Icon name="arrow" />
+          开始游戏
         </Button>
       ) : (
         <Button action="ready" disabled={disabled} className="primary">
           {ownPlayer(s).ready ? (
             <>
               <Icon name="check" />
-              已准备
+              取消准备
             </>
           ) : (
-            "准备好了"
+            "准备"
           )}
         </Button>
       )}
@@ -552,7 +564,7 @@ export function PlayerOrbit({ model }: { model: RoomModel }) {
       {s.players.map((p, i) => {
         const active = s.phase !== "lobby" && i === s.turn;
         const ready = p.bot || p.ready || p.id === hostId;
-        const description = `${p.name}${p.nicknameBadge ? `，编号${p.nicknameBadge}` : ""}${model.domestic && p.bot ? "，电脑" : ""}${p.id === s.me ? "，你" : ""}，${s.phase === "lobby" ? (p.id === hostId ? "房主" : p.bot || p.ready ? "已准备" : "等待准备") : `${p.points} 分`}${active ? "，当前行动者" : ""}${!p.online ? "，离线" : ""}`;
+        const description = `${p.name}${p.nicknameBadge ? `，编号${p.nicknameBadge}` : ""}${model.domestic && p.bot ? "，电脑" : ""}${p.id === s.me ? "，你" : ""}，${s.phase === "lobby" ? (p.id === hostId ? "房主" : p.bot || p.ready ? "已准备" : "未准备") : `${p.points} 分`}${active ? "，当前行动者" : ""}${!p.online ? "，离线" : ""}`;
         return (
           <button
             key={p.id}
@@ -700,14 +712,9 @@ export function ResultPanel({ model }: { model: RoomModel }) {
             再来一局
           </Button>
         )}
-        <Button action="home" className="secondary">
-          返回首页
+        <Button action="leaveRoom" className="secondary" disabled={model.busy}>
+          <Icon name="exit" />退出房间
         </Button>
-        {model.lobbyURL && (
-          <a className="secondary" data-lobby-link="" href={model.lobbyURL}>
-            返回游戏大厅
-          </a>
-        )}
       </div>
       <ol className="result-ranking" aria-label="本局最终成绩">
         {ranked.map((p) => (

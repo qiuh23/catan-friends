@@ -1,5 +1,6 @@
 import {withStartingRolls} from '../tests/fixtures/starting-rolls.js';
 import assert from 'node:assert/strict';
+import {openCreateDialog} from './browser-stage-helpers.js';
 import { createGame, addPlayer, act, botAction, legal, viewFor, RESOURCES } from '../shared/game.js';
 
 export const testURL=process.env.TEST_URL||'http://127.0.0.1:5187';
@@ -16,12 +17,6 @@ export function fixture(count=6,{setup=false,turn=0}={}) {
     for(const r of RESOURCES)game.bank[r]=(count>4?24:19)-game.players.reduce((sum,p)=>sum+p.hand[r],0);
   }
   return game;
-}
-export async function entry(page){
-  const trigger=page.locator('[data-action="openEntry"]');
-  await page.locator('#nickname').waitFor({state:'attached'});
-  if(!await page.locator('#nickname').isVisible())await trigger.click();
-  await page.locator('#nickname').waitFor({state:'visible'});
 }
 export async function openFixture(browser,{count=6,viewport={width:1366,height:768},touch=false,reducedMotion='no-preference',setup=false,turn=0,errors=[],insets=null}={}) {
   const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,reducedMotion});
@@ -47,7 +42,7 @@ export async function openFixture(browser,{count=6,viewport={width:1366,height:7
       }catch(error){ws.send(JSON.stringify({type:'error',id:envelope.id,message:error.message}));}
     });
   });
-  await page.goto(testURL);await page.locator('[data-action="openEntry"]').click();if(await page.locator('#nickname').count())await page.locator('#nickname').fill(names[0]);await page.locator('#create-room').click();
+  await page.goto(testURL);await openCreateDialog(page,names[0]);await page.locator('#create-room').click();
   await page.locator('.playing #board canvas[data-camera]').waitFor();
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#board canvas').dataset.renderStats||'{}').pieceBuilds>0);
   await page.waitForTimeout(200);

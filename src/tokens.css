@@ -1,3 +1,19 @@
+@font-face {
+  font-family: "Noto Serif SC";
+  src: url("/fonts/noto-serif-sc-display-600.woff") format("woff");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Serif SC";
+  src: url("/fonts/noto-serif-sc-display-700.woff") format("woff");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
   --font: "Segoe UI","Microsoft YaHei",system-ui,sans-serif;
@@ -8,6 +24,7 @@
   --ocean: #b8d8d2;
   --surface-alt: #e9ede3;
   --accent: #b65c35;
+  --on-accent: #ffffff;
   --focus: #9a4c26;
   --wood: #397456;
   --brick: #ae674a;

@@ -1,5 +1,6 @@
 import {withStartingRolls} from '../tests/fixtures/starting-rolls.js';
 import assert from 'node:assert/strict';
+import {openCreateDialog} from './browser-stage-helpers.js';
 import {createGame,addPlayer,act,botAction,legal,viewFor,RESOURCES} from '../shared/game.js';
 
 export const polishURL=process.env.TEST_URL||'http://127.0.0.1:5175';
@@ -48,7 +49,7 @@ export async function openPolishFixture(browser,{count=6,phase='action',viewport
       }catch(error){ws.send(JSON.stringify({type:'error',id:envelope.id,message:error.message}));}
     });
   });
-  await page.goto(polishURL);await page.locator('[data-action="openEntry"]').click();await page.locator('#nickname').fill('海风玩家1');await page.locator('#create-room').click();
+  await page.goto(polishURL);await openCreateDialog(page,'海风玩家1');await page.locator('#create-room').click();
   await page.locator('.in-room #board canvas[data-camera]').waitFor();await page.waitForTimeout(150);
   return {page,context,actions,publish,get game(){return game;},get paused(){return paused;},get state(){return project();},legal:(actor='p0')=>legal(game,actor),
     set(next){game=next;publish();},setPaused(value){paused=value;publish();},

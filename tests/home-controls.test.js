@@ -48,12 +48,14 @@ test('home has only 2D/3D while connection, room, and practice retain their cont
       assert.match(buttons(html)[2],/id="flat-toggle"/);
     }
     for (const domestic of [false,true]) for (const status of ['connected','reconnecting']) for (const paused of [false,true]) {
-      const model = {...base,domestic,status,isHost:true,autoFollow:true,followPaused:false,busy:false,unreadChat:0,state:{phase:'action',board:{},room:{paused}}};
+      const model = {...base,domestic,status,isHost:true,autoFollow:true,followPaused:false,busy:false,unreadChat:0,soundEnabled:true,publicCode:'C-ABC234',lobbyURL:'https://example.test/',state:{phase:'action',board:{},room:{paused}}};
       const html = renderToStaticMarkup(React.createElement(StageTools,{model}));
       assert.deepEqual(buttons(html).map(button=>button.match(/data-action="([^"]+)"/)[1]),[
-        'overview','toggleFollow',paused?'resumeGame':'pauseGame',...(!domestic?['openChat']:[]),'openLog','openSettings',
+        'copyRoomCode','overview','toggleFollow','toggleSound',paused?'resumeGame':'pauseGame',...(!domestic?['openChat']:[]),'openLog','openSettings',
       ]);
-      assert.equal(buttons(html)[2].includes('disabled'),status!=='connected');
+      assert.match(html,/class="lobby-return-button" data-lobby-link/);
+      assert.match(html,/aria-label="静音"/);
+      assert.equal(buttons(html).find(button=>button.includes('pause-control')).includes('disabled'),status!=='connected');
     }
     assert.equal(buttons(render(base)).length,1,'returning home restores the single-toggle control');
   } finally { await server.close(); }

@@ -2,6 +2,11 @@
 // history entry lets the system Back button dismiss only the topmost window.
 export function installDialogDismissal({beforeClose=()=>{},onStageClose=()=>{},onChange=()=>{},canDismiss=()=>true}={}) {
   const dialogs=[...document.querySelectorAll('dialog')],order=[];
+  let clickedTrigger;
+  document.addEventListener('click',event=>{
+    clickedTrigger=event.target.closest('button, a, summary');
+    queueMicrotask(()=>{clickedTrigger=null;});
+  },true);
   const marker=`catan-overlay-${Date.now()}`;let ownBack=false,scheduled=false,routeURL=location.href;
   const top=()=>order.filter(dialog=>dialog.open).at(-1);
   function sync(){
@@ -13,13 +18,32 @@ export function installDialogDismissal({beforeClose=()=>{},onStageClose=()=>{},o
   function dismiss(dialog){beforeClose();if(dialog.id==='stage-dialog')onStageClose();else dialog.close();}
   for(const dialog of dialogs){
     const show=dialog.showModal.bind(dialog);
-    dialog.showModal=()=>{if(dialog.open)return;show();const index=order.indexOf(dialog);if(index>=0)order.splice(index,1);order.push(dialog);schedule();};
+    let opener,previousFocus;
+    dialog.showModal=(trigger)=>{
+      if(dialog.open)return;
+      previousFocus=document.activeElement;
+      opener=trigger||clickedTrigger||previousFocus;
+      show();
+      const index=order.indexOf(dialog);
+      if(index>=0)order.splice(index,1);
+      order.push(dialog);
+      if(dialog.id==='join-dialog')dialog.querySelector('#join-code')?.focus();
+      schedule();
+    };
     let startedOutside=false;
     const outside=event=>{const r=dialog.getBoundingClientRect();return event.target===dialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom);};
     dialog.addEventListener('pointerdown',event=>{startedOutside=outside(event);});
-    dialog.addEventListener('click',event=>{if(startedOutside&&outside(event)&&top()===dialog&&canDismiss(dialog))dismiss(dialog);startedOutside=false;});
+    dialog.addEventListener('click',event=>{if(dialog.closedBy!=='any'&&startedOutside&&outside(event)&&top()===dialog&&canDismiss(dialog))dismiss(dialog);startedOutside=false;});
     dialog.addEventListener('cancel',beforeClose);
-    dialog.addEventListener('close',()=>{beforeClose();schedule();});
+    dialog.addEventListener('close',()=>{
+      if(dialog.open)return;
+      beforeClose();
+      const focused=document.activeElement,remaining=top();
+      if(opener?.isConnected&&opener!==focused&&(!remaining||remaining.contains(opener))&&
+        (focused===previousFocus||focused===document.body||dialog.contains(focused)))opener.focus({preventScroll:true});
+      opener=previousFocus=null;
+      schedule();
+    });
   }
   window.addEventListener('popstate',()=>{
     if(ownBack){ownBack=false;history.replaceState(history.state,'',routeURL);schedule();return;}

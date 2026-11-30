@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import { Vector3 } from 'three';
 import assert from 'node:assert/strict';
-import { boardCamera, toggleBoard, openStagePanel, closeStagePanel, openEntry } from './browser-stage-helpers.js';
+import { boardCamera, toggleBoard, openStagePanel, closeStagePanel, openCreateDialog, joinInvitedRoom } from './browser-stage-helpers.js';
 const url=process.env.TEST_URL||'http://127.0.0.1:5175',browser=await chromium.launch({headless:true});
 const errors=[];
 async function open(context){
@@ -12,23 +12,26 @@ async function open(context){
 try{
   const contexts=await Promise.all([0,1,2].map(()=>browser.newContext({viewport:{width:1440,height:960}}))),clients=[];
   for(const context of contexts)clients.push(await open(context));
-  const [a,b,c]=clients;await a.page.goto(url);await openEntry(a.page);await a.page.locator('#nickname').fill('房主');await a.page.getByRole('button',{name:'创建好友房间'}).click();await a.wait(s=>s.phase==='lobby');const room=new URL(a.page.url()).searchParams.get('room');
-  for(const [i,client] of [b,c].entries()){await client.page.goto(`${url}/?room=${room}`);await openEntry(client.page);await client.page.locator('#nickname').fill(`朋友${i+1}`);await client.page.getByRole('button',{name:'加入房间',exact:true}).click();await client.wait(s=>s.players.length>=2);await client.page.locator('[data-action=ready]').click();await client.wait(s=>s.players.find(p=>p.id===s.me).ready);}
-  await a.wait(s=>s.players.length===3&&s.players.slice(1).every(p=>p.ready));await a.page.getByRole('button',{name:'开始探索'}).click();await a.wait(s=>s.phase==='setup-settlement');
+  const [a,b,c]=clients;await a.page.goto(url);await openCreateDialog(a.page,'房主');await a.page.locator('#create-room').click();await a.wait(s=>s.phase==='lobby');const room=new URL(a.page.url()).searchParams.get('room');
+  for(const [i,client] of [b,c].entries()){await client.page.goto(`${url}/?room=${room}`);await joinInvitedRoom(client.page,`朋友${i+1}`,room);await client.wait(s=>s.players.length>=2);await client.page.locator('[data-action=ready]').click();await client.wait(s=>s.players.find(p=>p.id===s.me).ready);}
+  await a.wait(s=>s.players.length===3&&s.players.slice(1).every(p=>p.ready));await a.page.getByRole('button',{name:'开始游戏',exact:true}).click();await a.wait(s=>s.phase==='setup-settlement');
   // Project a legal intersection into the real 3D canvas, then click through the raycaster.
-  await a.page.locator('#board canvas[data-site-shape=settlement]').waitFor();
-  const bounds=await a.page.locator('#board canvas').boundingBox();
-  const camera=await boardCamera(a.page,bounds,100);
+  const starterId=a.state.players[a.state.turn].id;
+  const starter=clients.find(client=>client.state.me===starterId);
+  await starter.wait(s=>s.phase==='setup-settlement');
+  await starter.page.locator('#board canvas[data-site-shape=settlement]').waitFor();
+  const bounds=await starter.page.locator('#board canvas').boundingBox();
+  const camera=await boardCamera(starter.page,bounds,100);
   let placed=false;
   // Random terrain or a port label can occlude the first legal vertex. Hover
   // actual projected inlays and click one the real hit tester marks visible.
-  for(const id of a.state.legal.settlement){
-    const v=a.state.board.vertices[id],point=new Vector3(v.x,.298,v.z).project(camera);
+  for(const id of starter.state.legal.settlement){
+    const v=starter.state.board.vertices[id],point=new Vector3(v.x,.298,v.z).project(camera);
     const x=bounds.x+(point.x+1)*bounds.width/2,y=bounds.y+(1-point.y)*bounds.height/2;
     if(x<0||x>bounds.width||y<0||y>bounds.height)continue;
-    await a.page.mouse.move(x,y);await a.page.waitForTimeout(20);
-    if(await a.page.locator('#board canvas').getAttribute('data-selected-site')!==`vertex:${id}`)continue;
-    await a.page.mouse.click(x,y);await a.wait(s=>s.phase==='setup-road');placed=true;break;
+    await starter.page.mouse.move(x,y);await starter.page.waitForTimeout(20);
+    if(await starter.page.locator('#board canvas').getAttribute('data-selected-site')!==`vertex:${id}`)continue;
+    await starter.page.mouse.click(x,y);await a.wait(s=>s.phase==='setup-road');placed=true;break;
   }
   assert.ok(placed,'no visible legal 3D placement found');
   for(const client of clients)await toggleBoard(client.page,'切换二维棋盘');

@@ -11,25 +11,26 @@ import './home-family.css';
 import './home-showcase.css';
 import './visual-first.css';
 import './commerce.css';
+import './notices.css';
+import './graphics-quality.css';
 import {buildAvailability,normalizeTradeDraft} from './commerce.js';
 import {installOutsideCostDismissal} from './cost-dismissal.js';
 import {renderUI} from './ui/root';
 import { Board, FlatBoard } from './board.js';
 import { Connection } from './connection.js';
 import { newId } from './id.js';
-import { readRoom, readInvitation, invitationURL, lobbyOrigins } from './invitation.js';
+import { readRoom, readInvitation, invitationURL } from './invitation.js';
 import { createBoard, RESOURCES } from '../shared/board.js';
 import { DEV_NAMES } from '../shared/game.js';
-import { variantOptions, remainingTime, gameLobbyURL, leaveDescription, mergeRoomPages, expansionForCount } from './room-ui.js';
+import { variantOptions, remainingTime, gameLobbyURL, safeReturnDescription, leaveDescription, mergeRoomPages, expansionForCount } from './room-ui.js';
 import { requiredTask } from './table-layout.js';
 import { NoticeQueue } from './notice-queue.js';
 import { ActionFeedbackCursor, mergeFeedbackEvents } from './action-feedback.js';
 import { installDialogDismissal } from './dialogs.js';
 import { placeMapBubble, BubbleVisibility } from './map-bubble.js';
 import { createHomeExample, homePadding } from './home-showcase.js';
-import './notices.css';
-import './graphics-quality.css';
 import {createQualityPreference} from './graphics-quality.js';
+import {createSoundPlayer, evaluateAudioCues, isPlayableTurn} from './sound-cues.js';
 
 const $=s=>document.querySelector(s);
 let qualityStorage;try{qualityStorage=localStorage;}catch{}
@@ -37,6 +38,10 @@ const graphicsQuality=createQualityPreference(qualityStorage);
 let qualityHint=false,qualityHintTimer=0;
 const storage={get(key){try{return JSON.parse(localStorage.getItem(`catan:${key}`));}catch{return null;}},set(key,value){try{localStorage.setItem(`catan:${key}`,JSON.stringify(value));}catch{}}};
 let state=null,connection=null,code='',status='idle',busy=false,selectedBuild='',panel='',cardId='',flat=false,board;
+let soundEnabled = storage.get('sound') !== false;
+const soundPlayer = createSoundPlayer();
+let audioKeys = {}, audioSnapshot = null, turnPulse = false, turnPulseTimer = 0;
+let codeCopied = false, copiedTimer = 0, manualCopy = null, copyAttempt = 0;
 let seenChatIds=new Set(),chatBusy=false,chatAttempt=null,reportInfo=null,reportContext='';
 const chatPreview=DOMESTIC?null:new ChatPreview(()=>openStagePanel('chat'),chatMapObstacles);
 let roomList={status:'loading',rooms:[],error:'',nextCursor:null,moreStatus:'idle',moreError:''},listRequest=0,terminalMessage='',receivedAt=Date.now(),confirmation=null;
@@ -71,7 +76,7 @@ try {
   if(deployment.siteEdition!==SITE_EDITION||deployment.game!=='catan-friends'||!['local','aliyun','cloudflare'].includes(deployment.backendId)||deployment.publicOrigin&&deployment.publicOrigin!==location.origin)throw new Error('服务器配置与当前入口不一致，请联系维护者。');
   backendId=deployment.backendId;invite=readInvitation(location.search,backendId);
 }catch(error){entryError=error.message;roomList={...roomList,status:'error',error:'入口校验未通过，无法读取当前服务器房间列表。'};}
-const displayCode=value=>backendId==='aliyun'?`A-${value}`:backendId==='cloudflare'?`C-${value}`:value;
+const displayCode=value=>!value?'':backendId==='aliyun'?`A-${value}`:backendId==='cloudflare'?`C-${value}`:value;
 const mine=()=>state?.players.find(p=>p.id===state.me);
 const myTurn=()=>state && state.players[state.turn]?.id===state.me;
 
@@ -192,25 +197,143 @@ async function send(action){
   if(busy)return;$('#stage-feedback').textContent='';busy=true;render();
   try{await connection.action(action);if(['buildRoad','buildCity','buildSettlement','buyDevelopment','playDevelopment'].includes(action.type)){inspectedBuild='';selectedBuild='';panel='';cardId='';stagePanel='';$('#stage-dialog').close();}if(action.type==='offerTrade')tradePage='offers';if(action.type==='bankTrade')toast('兑换完成');if(['discard','offerTrade','playDevelopment'].includes(action.type)){const prefix={discard:'discard',offerTrade:'give',playDevelopment:'plenty'}[action.type];for(const key of inputDrafts.keys())if(key.startsWith(prefix+'-')||action.type==='offerTrade'&&key.startsWith('want-'))inputDrafts.delete(key);for(const el of document.querySelectorAll(`[id^="${prefix}-"]${action.type==='offerTrade'?', [id^="want-"]':''}`))if(el.matches('input'))el.value='0';}return true;}catch(error){toast(error.message);if(['offerTrade','acceptTrade','cancelTrade','bankTrade'].includes(action.type))connection.sync();return false;}finally{busy=false;render();}
 }
+function setSoundEnabled(enabled){
+  soundEnabled=enabled;
+  storage.set('sound',soundEnabled);
+  if(soundEnabled)soundPlayer.unlock();
+  render();
+}
+function clearTurnPulse(){
+  clearTimeout(turnPulseTimer);
+  turnPulse=false;
+}
+function receiveAudioCues(next){
+  const cues=evaluateAudioCues(audioSnapshot,next,{
+    ...audioKeys,roomKey:code,connected:status==='connected',hidden:document.hidden,soundEnabled,
+  });
+  audioSnapshot=next;
+  const {lastTurnKey,lastDiceKey,lastBuildKey}=cues;
+  audioKeys={lastTurnKey,lastDiceKey,lastBuildKey};
+  if(cues.turn)soundPlayer.playTurn();
+  if(cues.dice)soundPlayer.playDice();
+  if(cues.place)soundPlayer.playPlace();
+  if(cues.pulse){
+    clearTurnPulse();
+    turnPulse=true;
+    turnPulseTimer=setTimeout(()=>{clearTurnPulse();renderUI(uiModel());},900);
+  }else if(!isPlayableTurn(next))clearTurnPulse();
+}
+function resetRoomCues(){
+  audioSnapshot=null;
+  audioKeys={};
+  clearTurnPulse();
+  clearTimeout(copiedTimer);
+  codeCopied=false;
+  copyAttempt++;
+  $('#copy-dialog').close();
+  manualCopy=null;
+}
+async function copyRoomValue(title,value,message,from){
+  if(!code)return;
+  const attempt=++copyAttempt;
+  try{
+    await navigator.clipboard.writeText(value);
+    if(attempt!==copyAttempt)return;
+    if(from.dataset.action==='copyRoomCode'){
+      clearTimeout(copiedTimer);
+      codeCopied=true;
+      copiedTimer=setTimeout(()=>{codeCopied=false;renderUI(uiModel());},2000);
+      renderUI(uiModel());
+    }
+    toast(message);
+  }catch{
+    if(attempt!==copyAttempt)return;
+    manualCopy={title,description:'无法访问剪贴板，请手动复制下方内容。',value};
+    renderUI(uiModel());
+    $('#copy-dialog').showModal(from);
+    const input=$('#copy-manual-value');
+    input.focus();
+    input.select();
+  }
+}
+function closeEntryDialogs(){
+  for(const id of ['create','join','practice'])$(`#${id}-dialog`).close();
+}
+function requireNickname(){
+  const name=entryNickname();
+  if(name)return name;
+  $('#join-dialog').close();
+  toast('先给自己起个昵称。');
+  $('#nickname')?.focus({preventScroll:true});
+  return '';
+}
+function openJoin(prefill,trigger){
+  if(prefill){
+    $('#join-code').value=displayCode(prefill);
+    saveDrafts();
+  }
+  $('#join-feedback').textContent='';
+  $('#join-dialog').showModal(trigger);
+}
 function connect(room,token,name){
   if(entryError)return toast(entryError);
   try {room=readRoom(room,backendId);}catch(error){return toast(error.message);}
   showcaseInterrupted=false;savedBoardViews.clear();toastQueue.clear();
-  connection?.close();clearActionFeedback();feedbackEpoch='';followPaused=false;code=room;state=null;seenChatIds=new Set();chatBusy=false;stagePanel='';lastTaskKey='';status='connecting';
-  $('#entry-dialog').close();$('#rooms-dialog').close();
+  connection?.close();resetRoomCues();clearActionFeedback();feedbackEpoch='';followPaused=false;code=room;state=null;seenChatIds=new Set();chatBusy=false;stagePanel='';lastTaskKey='';status='connecting';
+  closeEntryDialogs();
   terminalMessage='';if(!DOMESTIC)storage.set('name',name);replaceViewURL(invitationURL(location.origin,code,backendId));
-  connection=new Connection(code,token,name,(next)=>{const old=state;receivedAt=Date.now();if(next.room?.closed)return terminal({type:'closed',message:next.room.closeReason||'房间已关闭。'});if(!old)for(const chat of next.chat)seenChatIds.add(chat.id);if(DOMESTIC){next.chat=[];const me=next.players.find(p=>p.id===next.me);selectedNickname=NICKNAMES.find(n=>n.id===me?.nicknameId)||selectedNickname;storage.set('nicknameId',selectedNickname.id);}state=next;storage.set('last',{code,token,...(DOMESTIC?{nicknameId:selectedNickname.id}:{name})});storage.set(`token:${code}`,token);if(old?.turnNo!==next.turnNo||old?.turn!==next.turn||old?.phase!==next.phase){selectedBuild='';inspectedBuild='';if(panel!=='trade')panel='';cardId='';}if(old&&next.offer&&next.offer.from!==next.me&&old.offer?.id!==next.offer.id)toast('收到新报价 · 点交易查看');render();if(!old)restoreBoardView();receiveActionFeedback(next);},s=>{status=s;if(s!=='connected'){feedbackCursor.consume(state,{connected:false,roomKey:code});clearActionFeedback();}render();},toast,terminal);
+  connection=new Connection(code,token,name,next=>{
+    const old=state;
+    receivedAt=Date.now();
+    if(next.room?.closed)return terminal({type:'closed',message:next.room.closeReason||'房间已关闭。'});
+    if(!old)for(const chat of next.chat)seenChatIds.add(chat.id);
+    if(DOMESTIC){
+      next.chat=[];
+      const me=next.players.find(p=>p.id===next.me);
+      selectedNickname=NICKNAMES.find(n=>n.id===me?.nicknameId)||selectedNickname;
+      storage.set('nicknameId',selectedNickname.id);
+    }
+    state=next;
+    storage.set('last',{code,token,...(DOMESTIC?{nicknameId:selectedNickname.id}:{name})});
+    storage.set(`token:${code}`,token);
+    if(old?.turnNo!==next.turnNo||old?.turn!==next.turn||old?.phase!==next.phase){
+      selectedBuild='';inspectedBuild='';if(panel!=='trade')panel='';cardId='';
+    }
+    if(old&&next.offer&&next.offer.from!==next.me&&old.offer?.id!==next.offer.id)toast('收到新报价 · 点交易查看');
+    receiveAudioCues(next);
+    render();
+    if(!old)restoreBoardView();
+    receiveActionFeedback(next);
+  },s=>{
+    status=s;
+    if(s!=='connected'){
+      audioSnapshot=null;
+      clearTurnPulse();
+      feedbackCursor.consume(state,{connected:false,roomKey:code});
+      clearActionFeedback();
+    }
+    render();
+  },toast,terminal);
   render();
 }
 async function create(practice=false){
   if(entryError)return toast(entryError);
-  const name=entryNickname();if(!name)return toast('先给自己起个昵称。');
+  const name=requireNickname();if(!name)return;
   const prefix=practice?'practice':'create',playerCount=practice?readCount(prefix):undefined,visibility=$('#create-visibility')?.value||'public',options=readOptions(prefix);
   if(practice&&!playerCount)return toast('请选择练习人数。');
   busy=true;render();const token=newId();
-  try{const response=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({... (DOMESTIC?{nicknameId:name}:{name}),token,practice,playerCount,visibility:practice?'private':visibility,options})});const data=await response.json();if(!response.ok)throw new Error(data.error);$('#practice-dialog').close();connect(data.code,token,name);}catch(error){if(practice)$('#practice-feedback').textContent=error.message;else toast(error.message);}finally{busy=false;render();}
+  try{const response=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({... (DOMESTIC?{nicknameId:name}:{name}),token,practice,playerCount,visibility:practice?'private':visibility,options})});const data=await response.json();if(!response.ok)throw new Error(data.error);connect(data.code,token,name);}catch(error){if(practice)$('#practice-feedback').textContent=error.message;else toast(error.message);}finally{busy=false;render();}
 }
-function join(){if(entryError)return toast(entryError);const name=entryNickname();if(!name)return toast('先给自己起个昵称。');let room;try{room=readRoom($('#join-code').value,backendId);}catch(error){return toast(error.message);}connect(room,storage.get(`token:${room}`)||newId(),name);}
+function join(){
+  if(entryError)return toast(entryError);
+  const feedback=$('#join-feedback');
+  feedback.textContent='';
+  let room;
+  try{room=readRoom($('#join-code').value,backendId);}
+  catch(error){feedback.textContent=error.message;$('#join-code').focus();return;}
+  const name=requireNickname();
+  if(name)connect(room,storage.get(`token:${room}`)||newId(),name);
+}
 const statusText=()=>({idle:'',connecting:'正在连接',connected:'已连接',reconnecting:'正在重连',failed:'连接失败',replaced:'座位已在其他页面打开'})[status];
 const isHost=()=>state?.me===(state?.room?.hostId||state?.players[0]?.id);
 const readCount=prefix=>Number(document.querySelector(`input[name="${prefix}-count"]:checked`)?.value);
@@ -231,7 +354,6 @@ function updateRuleSummaries(){
 }
 function openPractice(){
   if(entryError)return toast(entryError);
-  const name=entryNickname();if(!name){toast('先给自己起个昵称。');$('#nickname')?.focus();return;}
   saveDrafts();practiceOptions=readOptions('create');practiceCount=readCount('practice')||4;
   render();
   for(const [id,value]of inputDrafts){const el=document.getElementById(id);if(el?.closest('#practice-dialog')){if(['checkbox','radio'].includes(el.type))el.checked=value;else el.value=value;}}
@@ -262,7 +384,16 @@ function chatMapObstacles(){
 }
 function unreadChat(){return state?.chat.filter(c=>!seenChatIds.has(c.id)).length||0;}
 function restoreDrafts(){try{const saved=JSON.parse(sessionStorage.getItem(`catan:drafts:${draftScope}`)||'[]');for(const [id,value]of saved)if(typeof id==='string'&&['string','boolean'].includes(typeof value))inputDrafts.set(id,value);}catch{}}
-function saveDrafts(){const selector=draftScope==='home'?'#entry-content [data-persist],#practice-dialog [data-persist]':'#left-panel [data-persist],#stage-dialog-content [data-persist]';for(const el of document.querySelectorAll(selector))inputDrafts.set(el.id,['checkbox','radio'].includes(el.type)?el.checked:el.value);try{sessionStorage.setItem(`catan:drafts:${draftScope}`,JSON.stringify([...inputDrafts]));}catch{}}
+function applyDrafts(activeElement){
+  for(const [id,value] of inputDrafts){
+    const el=document.getElementById(id);
+    if(el&&el!==activeElement){
+      if(['checkbox','radio'].includes(el.type))el.checked=value;
+      else el.value=value;
+    }
+  }
+}
+function saveDrafts(){const selector=draftScope==='home'?'#home-dock [data-persist],#create-form [data-persist],#join-form [data-persist],#practice-form [data-persist]':'#left-panel [data-persist],#stage-dialog-content [data-persist]';for(const el of document.querySelectorAll(selector))inputDrafts.set(el.id,['checkbox','radio'].includes(el.type)?el.checked:el.value);try{sessionStorage.setItem(`catan:drafts:${draftScope}`,JSON.stringify([...inputDrafts]));}catch{}}
 function openStagePanel(next){if(DOMESTIC&&next==='chat')return;saveDrafts();if(stagePanel)panelScroll.set(stagePanel,$('#stage-dialog-content').scrollTop);stagePanel=next;$('#stage-feedback').textContent='';render();}
 function closeStagePanel(){saveDrafts();if(stagePanel)panelScroll.set(stagePanel,$('#stage-dialog-content').scrollTop);stagePanel='';$('#stage-dialog').close();render();}
 function prepareStage(task){
@@ -270,13 +401,13 @@ function prepareStage(task){
   if(state.phase==='lobby'&&stagePhase&&stagePhase!=='lobby'){stagePanel='';lastTaskKey='';}
   const taskKey=task?.key||'';
   if(taskKey!==lastTaskKey){lastTaskKey=taskKey;if(task){stagePanel='decision';$('#stage-feedback').textContent='';panelScroll.set('decision',0);}else if(stagePanel==='decision')stagePanel='';}
-  if(state.phase==='finished'&&stagePhase!=='finished')stagePanel='result';
+  if(state.phase==='finished'&&stagePhase!=='finished')stagePanel='';
   stagePhase=state.phase;
 }
 function stageTitle(){return !state?'':({chat:'围桌聊聊',players:`本桌玩家 · ${state.players.length} 人`,log:'岛屿记事',settings:'对局设置',hand:'你的手牌',port:'海岸港口',result:'本局结算',decision:requiredTask(state)?.title||(panel==='development'?DEV_NAMES[mine().dev.find(c=>c.id===cardId)?.type]||'发展卡':panel==='trade'?'交换资源':'交换与行动')})[stagePanel]||'';}
 function uiModel(){
   const last=storage.get('last');
-  return {state,domestic:DOMESTIC,backendId,code,publicCode:displayCode(code),status,statusText:statusText(),busy,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,inspectedBuild,panel,cardId,stagePanel,stageTitle:stageTitle(),focusedPlayer,selectedPort,tradeView,tradePage,draft:inputDrafts,flat,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:lobbyOrigins[backendId]||null,roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,homeMotion:{hidden:Boolean(state||code),disabled:flat||reducedMotion(),label:(flat||reducedMotion()?'静态展示':showcaseInterrupted?'恢复展示':'暂停展示')+'首页岛屿',glyph:flat||reducedMotion()?'island':showcaseInterrupted?'play':'pause',playing:!state&&!code&&!flat&&!reducedMotion()&&!pageAway&&!document.hidden&&!document.querySelector('dialog[open]')&&!showcaseInterrupted},practiceOptions,practiceCount};
+  return {state,domestic:DOMESTIC,backendId,code,publicCode:displayCode(code),status,statusText:statusText(),busy,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,inspectedBuild,panel,cardId,stagePanel,stageTitle:stageTitle(),focusedPlayer,selectedPort,tradeView,tradePage,draft:inputDrafts,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,homeMotion:{hidden:Boolean(state||code),disabled:flat||reducedMotion(),label:(flat||reducedMotion()?'静态展示':showcaseInterrupted?'恢复展示':'暂停展示')+'首页岛屿',glyph:flat||reducedMotion()?'island':showcaseInterrupted?'play':'pause',playing:!state&&!code&&!flat&&!reducedMotion()&&!pageAway&&!document.hidden&&!document.querySelector('dialog[open]')&&!showcaseInterrupted},practiceOptions,practiceCount};
 }
 function syncStage(previousPanel,previousScroll){
   const dialog=$('#stage-dialog'),scroller=$('#stage-dialog-content');
@@ -285,7 +416,7 @@ function syncStage(previousPanel,previousScroll){
   scroller.scrollTop=previousPanel===stagePanel?previousScroll:panelScroll.get(stagePanel)||0;
   if(!state||!stagePanel){dialog.close();return;}
   if(stagePanel==='chat')for(const chat of state.chat)seenChatIds.add(chat.id);
-  if(!dialog.open&&!$('#room-dialog').open&&!$('#rules-dialog').open){dialog.showModal();}
+  if(!dialog.open&&!$('#room-dialog').open&&!$('#rules-dialog').open&&!$('#copy-dialog').open){dialog.showModal();}
 }
 function render(){
   const oldChat=$('#chat-messages'),chatScroll=oldChat?.scrollTop||0,followChat=!oldChat||oldChat.scrollHeight-oldChat.clientHeight-chatScroll<32;
@@ -303,9 +434,9 @@ function render(){
   document.body.classList.toggle('reduced-action-motion',reducedMotion());
   document.body.dataset.gameTheme='catan';
   renderUI(uiModel());
-  if(state){$('#entry-dialog').close();$('#rooms-dialog').close();}
+  if($('#sound-enabled'))$('#sound-enabled').checked=soundEnabled;
   syncStage(previousPanel,previousScroll);
-  for(const [id,value] of inputDrafts){const el=document.getElementById(id);if(el&&el!==activeElement){if(['checkbox','radio'].includes(el.type))el.checked=value;else el.value=value;}}
+  applyDrafts(activeElement);
   updateRuleSummaries();
   for(const [id,open] of detailsState){const el=document.getElementById(id);if(el)el.open=open;}
   if(active){const el=document.getElementById(active);if(el&&el!==activeElement){el.focus({preventScroll:true});if(start!=null && ['text','search'].includes(el.type))try{el.setSelectionRange(start,start);}catch{}}}
@@ -342,7 +473,8 @@ function bindQuantityForms(){
 function bindForms(){
   $('#practice-form').onsubmit=e=>{e.preventDefault();if(!busy)create(true);};
   if($('#room-settings-form'))$('#room-settings-form').onsubmit=e=>{e.preventDefault();const options=readOptions('room');send({type:'configure',visibility:$('#room-visibility').value,options});};
-  if($('#entry-form'))$('#entry-form').onsubmit=e=>{e.preventDefault();join();};if($('#create-room'))$('#create-room').onclick=()=>create();
+  $('#create-form').onsubmit=e=>{e.preventDefault();if(!busy)create();};
+  $('#join-form').onsubmit=e=>{e.preventDefault();if(!busy)join();};
   if($('#discard-form'))$('#discard-form').onsubmit=e=>{e.preventDefault();send({type:'discard',cards:formBundle('discard')});};
   if(!DOMESTIC&&$('#chat-form'))$('#chat-form').onsubmit=sendChat;
   if($('#development-form'))$('#development-form').onsubmit=e=>{e.preventDefault();send({type:'playDevelopment',cardId,cards:formBundle('plenty'),resource:$('#monopoly-resource')?.value});};
@@ -350,7 +482,7 @@ function bindForms(){
 }
 installOutsideCostDismissal(document,dismissCost);
 document.addEventListener('click',async e=>{
-  const nav=e.target.closest('a[data-lobby-link],a[data-home-link]');if(nav&&code){e.preventDefault();openLeave(nav.hasAttribute('data-lobby-link')?'lobby':'home');return;}
+  const nav=e.target.closest('a[data-lobby-link],a[data-home-link]');if(nav&&code){e.preventDefault();openSafeReturn(nav.hasAttribute('data-lobby-link')?'lobby':'home');return;}
   const b=e.target.closest('button');
   if(!b||b.disabled)return;
   if(b.dataset.player){focusedPlayer=b.dataset.player;return openStagePanel('players');}
@@ -362,7 +494,14 @@ document.addEventListener('click',async e=>{
   if(b.dataset.side){const side=b.dataset.side,r=b.dataset.resource,key=side+'-'+r,other=(side==='give'?'want':'give')+'-'+r,max=side==='give'?mine().hand[r]:state.profile?.resourceCount||19;
     if(Number(b.dataset.delta)>0&&Number(inputDrafts.get(other)))return;
     inputDrafts.set(key,String(Math.max(0,Math.min(max,(Number(inputDrafts.get(key))||0)+Number(b.dataset.delta)))));saveDrafts();return render();}
-  if(b.dataset.listRoom){const room=b.dataset.listRoom,name=entryNickname()||(!DOMESTIC&&storage.get('name'));if(!name){$('#rooms-dialog').close();$('#entry-dialog').showModal();$('#join-code').value=displayCode(room);saveDrafts();$('#nickname')?.focus({preventScroll:true});toast('填写昵称后即可加入已选房间。');return;}return connect(room,storage.get(`token:${room}`)||newId(),name);}
+  if(b.dataset.listRoom){
+    const room=b.dataset.listRoom;
+    $('#join-code').value=displayCode(room);
+    saveDrafts();
+    const name=requireNickname();
+    if(name)connect(room,storage.get(`token:${room}`)||newId(),name);
+    return;
+  }
   if(b.dataset.kick)return openConfirmation({type:'kick',playerId:b.dataset.kick},'移出玩家',`将 ${state.players.find(p=>p.id===b.dataset.kick)?.name||'该玩家'} 移出等待房间？对方席位及原身份将失效。`,'确认移出');
   if(b.dataset.transfer)return openConfirmation({type:'transferHost',playerId:b.dataset.transfer},'转交房主',`将房主权限交给 ${state.players.find(p=>p.id===b.dataset.transfer)?.name||'该玩家'}？你的座位保留，解散与房间设置权限会立即转移。`,'确认转交');
   if(b.dataset.removeBot)return send({type:'removeBot',playerId:b.dataset.removeBot});
@@ -376,14 +515,16 @@ document.addEventListener('click',async e=>{
     if(!showcaseInterrupted)board.resumeShowcase?.();
     updateAmbient();return;
   }
-  if(action==='openEntry'){saveDrafts();$('#entry-dialog').showModal();return;}
-  if(action==='closeEntry'){$('#entry-dialog').close();return;}
-  if(action==='openRooms'){$('#rooms-dialog').showModal();return;}
-  if(action==='closeRooms'){$('#rooms-dialog').close();return;}
-  if(action==='homePractice'){
-    if(!entryNickname()){$('#entry-dialog').showModal();$('#nickname').focus({preventScroll:true});return toast('填写昵称后，点「人机练习」选择人数。');}
-    return openPractice();
+  if(['openCreate','openJoin','homePractice'].includes(action)){
+    if(!requireNickname())return;
+    if(action==='openJoin')return openJoin();
+    if(action==='homePractice')return openPractice();
+    return $('#create-dialog').showModal();
   }
+  if(action==='closeCreate')return $('#create-dialog').close();
+  if(action==='closeJoin')return $('#join-dialog').close();
+  if(action==='closeCopy')return $('#copy-dialog').close();
+  if(action==='toggleSound')return setSoundEnabled(!soundEnabled);
   if(action==='allPlayers'){focusedPlayer='';return render();}
   if(action==='report')return openReport();
   if(action==='closeReport')return $('#report-dialog').close();
@@ -416,21 +557,55 @@ document.addEventListener('click',async e=>{
   if(action==='rules'){saveDrafts();return $('#rules-dialog').showModal();}if(action==='closeRules'){ $('#rules-dialog').close();return render();}
   if(action==='reset'){if(!state&&!code){board.reset({defaultOrientation:true});return;}pauseFollowing();return board.reset();}
   if(action==='zoomIn'||action==='zoomOut')return board.zoomBy(action==='zoomIn'?1.25:.8);
-  if(action==='practice')return openPractice();
   if(action==='closePractice')return $('#practice-dialog').close();
   if(action==='trade'){panel='trade';selectedBuild='';inspectedBuild='';if(state.offer){tradePage='offers';tradeView='players';}return openStagePanel('decision');}
   if(action==='closePanel')return closeStagePanel();
   if(action==='resume'){const last=storage.get('last');if(last)connect(last.code,last.token,DOMESTIC?(last.nicknameId||selectedNickname.id):last.name);return;}
-  if(action==='home')return openLeave('home');
-  if(action==='invite'){const link=invitationURL(location.origin,code,backendId);try{await navigator.clipboard.writeText(link);toast('邀请链接已复制，发给朋友即可加入。');}catch{toast(`房间码：${displayCode(code)}。将当前页面地址发给朋友即可。`);}return;}
+  if(action==='home')return openSafeReturn('home');
+  if(action==='leaveRoom')return openLeaveRoom();
+  if(action==='copyRoomCode')return copyRoomValue('复制房间码',displayCode(code),'已复制房间码',b);
+  if(action==='invite'&&code)return copyRoomValue('邀请朋友',invitationURL(location.origin,code,backendId),'已复制邀请链接',b);
   if(b.id==='flat-toggle'||action==='toggleFlat'){saveBoardView();flat=!flat;makeBoard();render();saveBoardView();}
 });
 function forgetIdentity(room){storage.set(`token:${room}`,null);if(storage.get('last')?.code===room)storage.set('last',null);}
-function terminal(message){const current=code;forgetIdentity(current);terminalMessage=message.message||(message.type==='removed'?'你已被移出房间，原身份已失效。':'房间已关闭，旧链接不能恢复。');connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';selectedBuild='';inspectedBuild='';invite='';replaceViewURL('/');$('#room-dialog').close();confirmation=null;render();refreshRooms();}
-function exitView(destination){saveBoardView();connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';selectedBuild='';inspectedBuild='';panel='';invite='';replaceViewURL('/');if(destination==='lobby'){const target=gameLobbyURL(backendId);if(target){location.assign(target);return;}}render();refreshRooms();}
+function terminal(message){const current=code;resetRoomCues();forgetIdentity(current);terminalMessage=message.message||(message.type==='removed'?'你已被移出房间，原身份已失效。':'房间已关闭，旧链接不能恢复。');connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';selectedBuild='';inspectedBuild='';invite='';replaceViewURL('/');$('#room-dialog').close();confirmation=null;render();refreshRooms();}
+function exitView(destination){saveBoardView();resetRoomCues();connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';selectedBuild='';inspectedBuild='';panel='';invite='';replaceViewURL('/');if(destination==='lobby'){const target=gameLobbyURL(backendId);if(target){location.assign(target);return;}}render();refreshRooms();}
 function openConfirmation(task,title,description,confirmText='确认'){confirmation=task;confirmationCopy={title,description,confirmText,chooseTransfer:task.type==='chooseTransfer'};render();$('#room-dialog').showModal();}
-function openLeave(destination){if(!code)return exitView(destination);const description=state?leaveDescription({lobby:state.phase==='lobby',host:isHost(),practice:state.room?.practice,paused:state.room?.paused,target:destination==='lobby'?'游戏大厅':'首页'}):`取消连接并返回${destination==='lobby'?'当前服务器游戏大厅':'首页'}。`;openConfirmation({type:'navigate',destination},state?.phase==='lobby'&&!isHost()?'退出座位':'暂离房间',description,state?.phase==='lobby'&&!isHost()?'退出并返回':'暂离并返回');}
-async function confirmRoomDialog(){let task=confirmation;if(task?.type==='chooseTransfer')task={type:'transferHost',playerId:$('#transfer-choice')?.value};if(!task||busy)return;$('#room-dialog').close();confirmation=null;if(task.type==='navigate'){const release=state?.phase==='lobby'&&!isHost(),current=code;if(state&&!(state.phase==='lobby'&&isHost())&&!(await send({type:'leave'})))return;if(release)forgetIdentity(current);return exitView(task.destination);}await send(task);}
+function roomDeparture(){
+  return {lobby:state.phase==='lobby',host:isHost(),practice:state.room?.practice,paused:state.room?.paused};
+}
+function openSafeReturn(destination){
+  if(!code)return exitView(destination);
+  const target=destination==='lobby'?'游戏大厅':'首页';
+  const description=state?safeReturnDescription({...roomDeparture(),target}):`取消连接并返回${target}。`;
+  openConfirmation({type:'safeReturn',destination},`返回${target}`,description,'暂离并返回');
+}
+function openLeaveRoom(){
+  if(!state)return;
+  const departure=roomDeparture();
+  if(departure.lobby&&departure.host){
+    const onlinePlayers=state.players.some(p=>p.id!==state.me&&!p.bot&&p.online);
+    return toast(onlinePlayers?'请先转交房主，或使用「解散房间」。':'如需结束整间房，请使用「解散房间」。仅暂离请点左上返回按钮。');
+  }
+  openConfirmation({type:'leaveRoom'},'退出房间',leaveDescription(departure),'确认退出');
+}
+async function confirmRoomDialog(){
+  let task=confirmation;
+  if(task?.type==='chooseTransfer')task={type:'transferHost',playerId:$('#transfer-choice')?.value};
+  if(!task||busy)return;
+  $('#room-dialog').close();
+  confirmation=null;
+  if(task.type==='safeReturn')return exitView(task.destination);
+  if(task.type==='leaveRoom'){
+    const current=code,owner=connection;
+    if(await send({type:'leave'}) && owner===connection){
+      forgetIdentity(current);
+      exitView('home');
+    }
+    return;
+  }
+  await send(task);
+}
 setInterval(()=>{const el=$('#room-retention'),room=state?.room;if(el&&Number.isFinite(room?.expiresAt)){const remaining=remainingTime(room.expiresAt,room.serverNow,receivedAt);el.textContent=`${room.practice?'练习房离线保留':room.retentionReason==='paused'?'本次暂停固定期限':'房主离线保留'} · 剩余 ${remaining}，到期后房间关闭并清理。`;}},1000);
 function syncViewport(){
   const viewport=window.visualViewport;
@@ -443,13 +618,16 @@ function syncViewport(){
   if(state){
     const table=$('#table'),css=getComputedStyle(table),usableWidth=innerWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
     table.classList.toggle('compact-hud',usableWidth<630);table.classList.toggle('stacked-hud',usableWidth<548);
+    table.style.setProperty('--stage-tools-extra',`${Math.max(0,$('#stage-tools').offsetHeight-52)}px`);
     const top=Math.max(hintBottom,...['#stage-tools','#turn-banner','#player-orbit'].map(selector=>{const el=$(selector);return el&&!el.hidden&&el.getClientRects().length?el.getBoundingClientRect().bottom+10:0;}));
     const bottom=Math.max(...['#hand .hand-tray','#play-dock'].map(selector=>{const el=$(selector);return el&&el.getClientRects().length?innerHeight-el.getBoundingClientRect().top+10:0;}));
     board?.setViewportPadding?.({top:Math.max(top,(parseFloat(css.getPropertyValue('--board-pad-top'))||0)+(parseFloat(css.paddingTop)||0)),bottom:Math.max(bottom,(parseFloat(css.getPropertyValue('--board-pad-bottom'))||0)+(parseFloat(css.paddingBottom)||0)),left:12+(parseFloat(css.paddingLeft)||0),right:12+(parseFloat(css.paddingRight)||0)},{preserveView:Boolean(actionFeedback)});
   }else if(!state){
     const rect=selector=>{const el=$(selector);return el?.getClientRects().length&&getComputedStyle(el).display!=='none'?el.getBoundingClientRect():null;};
+    const controls=rect('.board-controls'),header=rect('.topbar');
+    const controlsAtTop=controls&&controls.top<innerHeight/2;
     const safeCSS=getComputedStyle($('#home-safe-area')),safe=Object.fromEntries(['top','right','bottom','left'].map(side=>[side,parseFloat(safeCSS.getPropertyValue(`padding-${side}`))||0]));
-    const padding=homePadding(innerWidth,innerHeight,{header:rect('.topbar'),brand:rect('.topbar .brand'),nav:rect('.topbar nav'),welcome:rect('#home-welcome'),server:rect('.entry-server'),dock:rect('#home-dock'),controls:rect('.board-controls'),safe,sideControls:matchMedia('(orientation:landscape) and (max-height:600px)').matches});
+    const padding=homePadding(innerWidth,innerHeight,{header:controlsAtTop?{bottom:Math.max(header?.bottom||0,controls.bottom)}:header,brand:rect('.topbar-left'),nav:rect('.topbar nav'),welcome:rect('#home-welcome'),server:rect('.entry-server'),dock:rect('#home-dock'),controls:controlsAtTop?null:controls,safe,sideControls:matchMedia('(orientation:landscape) and (max-height:600px)').matches});
     if(hintBottom)padding.top=Math.max(padding.top,hintBottom);
     $('#board').dataset.homePadding=JSON.stringify(padding);board?.setViewportPadding?.(padding);
   }
@@ -462,23 +640,44 @@ document.addEventListener('pointerdown',e=>{feedbackCanFollow=false;if(!e.target
 document.addEventListener('change',e=>{
   if(e.target.matches('[data-graphics-quality]'))chooseGraphicsQuality(e.target.value);
   if(e.target.closest('.count-options,.rules-options')){saveDrafts();updateRuleSummaries();}
+  if(e.target.id==='sound-enabled')setSoundEnabled(e.target.checked);
   if(e.target.id==='auto-follow'){autoFollow=e.target.checked;followPaused=false;storage.set('auto-follow',autoFollow);board?.cancelFocus?.();paintCameraControls();}
   if(e.target.id==='reduce-motion'){motionPreference=e.target.checked;storage.set('reduce-motion',motionPreference);document.body.classList.toggle('reduced-action-motion',reducedMotion());board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();}
 });
 motionQuery.addEventListener('change',()=>{document.body.classList.toggle('reduced-action-motion',reducedMotion());board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();});
-document.addEventListener('visibilitychange',()=>{toastQueue.pause(document.hidden);if(document.hidden){clearActionFeedback();board?.cancelFocus?.();}updateAmbient();});
+document.addEventListener('visibilitychange',()=>{toastQueue.pause(document.hidden);if(document.hidden){clearTurnPulse();clearActionFeedback();board?.cancelFocus?.();}updateAmbient();});
 $('#rules-dialog').addEventListener('close',()=>{if(stagePanel)render();else paintActionFeedback();});
-$('#room-dialog').addEventListener('close',()=>{if(stagePanel)render();else paintActionFeedback();});
+$('#room-dialog').addEventListener('close',()=>{if($('#room-dialog').open)return;confirmation=null;if(stagePanel)render();else paintActionFeedback();});
+$('#copy-dialog').addEventListener('close',()=>{if(!$('#copy-dialog').open){manualCopy=null;if(stagePanel)render();else renderUI(uiModel());}});
 $('#stage-dialog').addEventListener('cancel',e=>{e.preventDefault();closeStagePanel();});
 replaceViewURL=installDialogDismissal({beforeClose:saveDrafts,onStageClose:closeStagePanel,onChange:()=>{updateAmbient();feedbackQueue.pause(Boolean(document.querySelector('dialog[open]')));paintActionFeedback();},canDismiss:dialog=>dialog.id!=='stage-dialog'||stagePanel!=='decision'||!requiredTask(state)||state.room?.paused}).replaceURL;
-restoreDrafts();makeBoard();render();syncViewport();
-document.addEventListener('input',event=>{if(event.target.matches('[data-persist]'))saveDrafts();});
+restoreDrafts();applyDrafts();makeBoard();render();syncViewport();
+document.addEventListener('input',event=>{
+  if(event.target.id==='join-code'){
+    const input=event.target,original=input.value;
+    const normalize=value=>value.replace(/\s/g,'').toUpperCase();
+    const start=input.selectionStart,end=input.selectionEnd;
+    input.value=normalize(original);
+    input.setSelectionRange(normalize(original.slice(0,start)).length,normalize(original.slice(0,end)).length);
+    $('#join-feedback').textContent='';
+  }
+  if(event.target.matches('[data-persist]'))saveDrafts();
+});
+$('#play-dock').addEventListener('animationend',event=>{
+  if(event.target===$('#play-dock')&&event.animationName==='dock-turn-pulse'){
+    clearTurnPulse();
+    renderUI(uiModel());
+  }
+});
+for(const event of ['click','keydown','pointerup']){
+  document.addEventListener(event,e=>{if(e.isTrusted&&soundEnabled)soundPlayer.unlock();},{capture:true});
+}
 document.addEventListener('change',event=>{if(event.target.matches('[data-persist]'))saveDrafts();});
-const hudObserver=new ResizeObserver(syncViewport);for(const selector of ['#stage-tools','#turn-banner','#player-orbit','#home-dock','#hand','#play-dock','#home-welcome','.topbar','.entry-server','.board-controls'])hudObserver.observe($(selector));
+const hudObserver=new ResizeObserver(syncViewport);for(const selector of ['#stage-tools','#turn-banner','#player-orbit','#home-dock','#hand','#play-dock','#home-welcome','.topbar','.board-controls'])hudObserver.observe($(selector));
 document.fonts.ready.then(syncViewport);
 window.addEventListener('pagehide',()=>{pageAway=true;saveDrafts();saveBoardView();clearActionFeedback();toastQueue.clear();clearTimeout(viewSaveTimer);viewSaveTimer=0;updateAmbient();board?.dispose();});
 window.addEventListener('pageshow',event=>{pageAway=false;if(event.persisted){makeBoard();render();syncViewport();}});
 if(!entryError)refreshRooms();
 const last=storage.get('last');if(!entryError&&invite&&last?.code===invite)connect(last.code,last.token,DOMESTIC?(last.nicknameId||selectedNickname.id):last.name);
+else if(!entryError&&invite)openJoin(invite,$('#nickname')||$('[data-action=openJoin]'));
 window.addEventListener('online',()=>{if(connection&&!connection.stopped&&connection.ws.readyState>1){clearTimeout(connection.reconnectTimer);connection.connect();}});
-
