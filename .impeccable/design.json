@@ -20,7 +20,7 @@
     "focus": {
       "width": "3px",
       "style": "solid",
-      "color": "var(--focus)",
+      "color": "var(--ui-focus)",
       "offset": "3px"
     },
     "shadows": [
@@ -91,6 +91,10 @@
       "--feedback-gain": "#c99b3f",
       "--feedback-robber": "#493e57",
       "--feedback-select": "#c99b3f",
+      "--ui-surface": "color-mix(in srgb, var(--paper) 95%, transparent)",
+      "--ui-control-hover": "color-mix(in srgb, var(--ink) 10%, var(--surface-alt))",
+      "--ui-control-active": "color-mix(in srgb, var(--wood) 10%, var(--paper))",
+      "--ui-focus": "var(--focus)",
       "--font-size-11": "11px",
       "--font-size-12": "12px",
       "--font-size-13": "13px",

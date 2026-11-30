@@ -2,6 +2,7 @@
    map actions; modal controls retain their existing 44px touch targets. */
 #toast, .at-table #toast {
   position: fixed;
+  z-index: var(--z-toast);
   inset: auto auto max(24px, env(safe-area-inset-bottom)) 50%;
   margin: 0;
   width: max-content;
@@ -54,10 +55,10 @@ dialog .dialog-heading .square:hover { background: var(--surface-alt); }
 }
 
 /* Public feedback and its map leader: layout, hidden state and sea-glass appearance. */
-#action-feedback { position: absolute; z-index: 3; top: 0; left: 0; display: flex; align-items: center; gap: 0; transform: none; width: min(264px, calc(100vw - 32px)); max-width: min(264px, calc(100vw - 32px)); min-height: 56px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--line) 18.039%, transparent); border-radius: 14px; background: linear-gradient(145deg, color-mix(in srgb, var(--ink) 96.863%, transparent), color-mix(in srgb, var(--ink) 96.863%, transparent)); color: var(--paper); box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 16.863%, transparent), inset 0 1px color-mix(in srgb, var(--paper) 7.843%, transparent); pointer-events: none; transition: none; }
+#action-feedback { position: absolute; z-index: var(--z-banner); top: 0; left: 0; display: flex; align-items: center; gap: 0; transform: none; width: min(264px, calc(100vw - 32px)); max-width: min(264px, calc(100vw - 32px)); min-height: 56px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--line) 18.039%, transparent); border-radius: 14px; background: linear-gradient(145deg, color-mix(in srgb, var(--ink) 96.863%, transparent), color-mix(in srgb, var(--ink) 96.863%, transparent)); color: var(--paper); box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 16.863%, transparent), inset 0 1px color-mix(in srgb, var(--paper) 7.843%, transparent); pointer-events: none; transition: none; }
 #action-feedback[hidden] { display: none; }
 #action-feedback p { min-width: 0; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; font-weight: 500; line-height: 1.55; -webkit-line-clamp: 3; }
-#action-feedback-leader { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: hidden; }
+#action-feedback-leader { position: absolute; inset: 0; width: 100%; height: 100%; z-index: calc(var(--z-banner) - 1); pointer-events: none; overflow: hidden; }
 #action-feedback-leader[hidden] { display: none; }
 #action-feedback-leader path { fill: none; stroke-linecap: round; stroke: var(--ink); stroke-width: 1.4; opacity: .65; }
 @media (max-width: 640px) {

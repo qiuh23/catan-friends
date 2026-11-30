@@ -19,8 +19,13 @@
 #rules-dialog .rules-copy { padding:0 20px 20px; }
 #practice-dialog,#report-dialog { overflow-y:auto; }
 #practice-dialog .dialog-heading,#report-dialog .dialog-heading { position:sticky; top:0; z-index:2; background:var(--paper); }
-/* SVG sites already show the selected double ring/rails on keyboard focus. */
-#board [data-id]:focus { outline:none; }
+#board [data-id]:focus:not(:focus-visible) { outline: none; }
+#board [data-id]:focus-visible,
+#board > svg[tabindex]:focus-visible,
+#board svg [tabindex]:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}
 @media(max-width: 640px) {
   .waiting #player-orbit { top:calc(152px + env(safe-area-inset-top) + var(--stage-tools-extra, 0px)); gap:8px; }
   .table.waiting { --board-pad-top:218px; --board-pad-bottom:84px; }

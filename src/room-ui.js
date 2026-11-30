@@ -32,6 +32,7 @@ export function remainingTime(expiresAt,serverNow,receivedAt,now=Date.now()) {
 export function gameLobbyURL(backendId) {return lobbyOrigins[backendId]||null;}
 export function mergeRoomPages(current,next) {return [...new Map([...current,...next].map(room=>[room.code,room])).values()];}
 export function safeReturnDescription({lobby,host,practice=false,paused=false,target='首页'}) {
+  if(target==='游戏大厅')return '仅暂时返回游戏大厅，当前房间与座位保留，稍后可通过首页继续或原链接回来；若要放弃座位请使用「退出房间」。';
   const retention=practice?'练习房离线后保留 10 分钟。':paused?'本次暂停首次离线起固定保留最多 4 小时，重连不延长截止时间。':host?'你是房主。最后一个连接离线后，房间保留 30 分钟。':'房主最后一个连接离线后，房间保留 30 分钟。';
   const seatHint=lobby&&host?'若要放弃座位，请先转交房主，再使用「退出房间」。':'若要放弃座位，请使用「退出房间」。';
   return `仅暂时返回${target}，当前房间与座位保留，稍后可通过首页「继续」或原链接回来。${seatHint}${retention}`;

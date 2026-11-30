@@ -9,7 +9,8 @@ body.at-table { position:fixed; inset:0; overflow:hidden; overscroll-behavior:no
 .at-table #app { height:100%; min-height:0; overflow:hidden; }
 .table.playing { --board-pad-top:80px; --board-pad-bottom:132px; position:fixed; inset:0; display:block; width:100%; height:100dvh; min-height:0; overflow:hidden; background:var(--ocean); padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .table.playing .board-area { position:absolute; inset:0; width:100%; height:100%; min-height:0; max-height:none; }
-.table.playing #board { inset:0; }
+/* The canvas includes the sun and moon. Keep the entire scene below the HUD. */
+.table.playing #board { inset:0; z-index:var(--z-base); }
 .playing #island-caption, .playing .board-controls, .playing .tile-hint { display:none; }
 #stage-tools { position:absolute; z-index:4; top:max(12px,env(safe-area-inset-top)); left:max(12px,env(safe-area-inset-left)); right:max(12px,env(safe-area-inset-right)); display:flex; align-items:flex-start; justify-content:space-between; pointer-events:none; }
 .stage-utilities { display:flex; flex-wrap:nowrap; align-items:center; align-self:start; justify-content:flex-end; min-width:0; gap:6px; padding:3px; background:color-mix(in srgb, var(--paper) 93.725%, transparent); border:1px solid color-mix(in srgb, var(--paper) 60%, transparent); border-radius:13px; box-shadow:0 3px 14px color-mix(in srgb, var(--ink) 7.843%, transparent); pointer-events:auto; }
@@ -66,7 +67,7 @@ dialog { max-height:calc(var(--visual-height) - 24px); overscroll-behavior:conta
 .bank-stock .icon { color:var(--resource); }
 #stage-dialog-content .room-navigation { display:flex; flex-wrap:wrap; flex-direction:row; }
 #stage-dialog-content .room-navigation button { flex:1; min-width:120px; }
-.at-table #toast { bottom:max(145px,env(safe-area-inset-bottom)); z-index:30; }
+.at-table #toast { bottom:max(145px,env(safe-area-inset-bottom)); }
 @media (max-width: 640px) {
   .table.playing { --board-pad-top:116px; --board-pad-bottom:128px; }
   #stage-tools { top:max(8px,env(safe-area-inset-top)); left:max(8px,env(safe-area-inset-left)); right:max(8px,env(safe-area-inset-right)); }
@@ -233,7 +234,7 @@ dialog { max-height:calc(var(--visual-height) - 24px); overscroll-behavior:conta
 .topbar { padding-top: env(safe-area-inset-top); height: calc(76px + env(safe-area-inset-top)); }
 .at-table .topbar { display: none; }
 .playing .board-top { position: absolute; z-index: 3; top: max(12px,env(safe-area-inset-top)); right: 240px; pointer-events: none; }
-.playing .turn-banner { max-width: 350px; min-height: 50px; padding: 7px 12px; gap: 9px; background: color-mix(in srgb, var(--paper) 94.902%, transparent); border: 1px solid color-mix(in srgb, var(--paper) 53.333%, transparent); }
+.playing .turn-banner { max-width: 350px; min-height: 50px; padding: 7px 12px; gap: 9px; background: var(--paper); border: 1px solid color-mix(in srgb, var(--paper) 53.333%, transparent); }
 .playing .turn-banner strong { font-size: 13px; line-height: 1.4; }
 .playing .turn-banner span:not(.turn-dot) { font-size: 11px; line-height: 1.5; }
 .playing .dice-pair span { width: 27px; height: 27px; }
