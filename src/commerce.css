@@ -1,5 +1,5 @@
 .exchange { display:flex; flex-direction:column; gap:12px; }
-.exchange-tabs { display:flex; gap:4px; padding:4px; border-radius:10px; background:var(--surface-alt); flex-shrink:0; }
+.exchange-tabs { display:flex; gap:4px; padding:4px; border-radius:var(--radius-sm); background:var(--surface-alt); flex-shrink:0; }
 .exchange-tabs button { flex:1; min-height:44px; padding:6px; border:0; background:transparent; color:var(--muted); font-size:14px; }
 .exchange-tabs button[aria-pressed=true] { background:var(--paper); color:var(--ink); box-shadow:inset 0 -2px var(--accent); font-weight:700; }
 .exchange h3 { display:flex; align-items:center; justify-content:space-between; margin:6px 0 8px; font-size:14px; }

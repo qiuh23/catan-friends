@@ -1,16 +1,47 @@
+import assert from 'node:assert/strict';
 import { PerspectiveCamera } from 'three';
 
-export async function openEntry(page) {
-  const trigger=page.locator('[data-action="openEntry"]');
-  await page.locator('#nickname').waitFor({state:'attached'});
-  if(!await page.locator('#nickname').isVisible())await trigger.click();
-  await page.locator('#nickname').waitFor({state:'visible'});
+export async function fillHomeNickname(page, name) {
+  const dock = page.locator('#home-dock');
+  await dock.locator('#nickname, #fixed-nickname').waitFor();
+  const nickname = dock.locator('#nickname');
+  if (await nickname.count()) await nickname.fill(name);
+}
+
+export async function openCreateDialog(page, name) {
+  await fillHomeNickname(page, name);
+  await page.locator('#home-dock [data-action="openCreate"]').click();
+  await page.locator('#create-dialog[open]').waitFor();
+}
+
+export async function joinInvitedRoom(page, name, code) {
+  const dialog = page.locator('#join-dialog');
+  const input = dialog.locator('#join-code');
+  await dialog.waitFor();
+  assert.equal(await input.inputValue(), code, 'the invitation did not prefill the room code');
+  if (await page.locator('#home-dock #nickname').count()) {
+    await dialog.locator('[data-action="closeJoin"]').click();
+    await dialog.waitFor({state:'hidden'});
+    await fillHomeNickname(page, name);
+    await page.locator('#home-dock [data-action="openJoin"]').click();
+    await dialog.waitFor();
+    assert.equal(await input.inputValue(), code, 'entering a nickname lost the invitation code');
+  }
+  await dialog.locator('#join-form').getByRole('button', {name:'加入房间', exact:true}).click();
+}
+
+export async function expandPublicRooms(page) {
+  const disclosure = page.locator('#home-rooms-details');
+  await disclosure.waitFor();
+  if (!await disclosure.evaluate(el => el.open)) await disclosure.locator('summary').click();
+  await disclosure.locator('.home-rooms-panel').waitFor();
+  return disclosure;
 }
 
 // Exercise the same visible controls as players, including the settings drawer.
 export async function closeStagePanel(page) {
   if (await page.locator('#stage-dialog[open]').count()) {
-    await page.locator('[data-action="closeStagePanel"]').click();
+    await page.locator('#stage-dialog .dialog-heading [data-action="closeStagePanel"]').click();
     await page.locator('#stage-dialog[open]').waitFor({state:'hidden'});
   }
 }

@@ -92,9 +92,10 @@ test('entry, dock, hand, trade and feedback keep their desktop/portrait/landscap
   const desktop = [1440,900], phone = [390,844], landscape = [844,390];
   assert.equal(declarations('.at-home #home-welcome h1', desktop)['font-size'], '32px');
   assert.equal(declarations('.at-home #home-welcome h1', landscape)['font-size'], '24px');
-  assert.equal(declarations('.home #home-dock', landscape)['flex-direction'], 'column');
-  assert.equal(declarations('#entry-content #entry-form', landscape)['grid-template-columns'], '1fr 1fr');
-  assert.equal(declarations('#entry-content #entry-form', phone)['grid-template-columns'], undefined);
+  assert.equal(declarations('#home-dock', landscape)['flex-direction'], 'column');
+  assert.equal(declarations('#home-dock', landscape).width, 'min(260px, calc(42vw))');
+  assert.equal(declarations('#home-dock', phone).width, 'min(440px, calc(100vw - 24px))');
+  assert.equal(declarations('.home-actions', phone)['grid-template-columns'], 'repeat(3, minmax(0, 1fr))');
   assert.equal(declarations('.at-table #play-dock', phone)['max-width'], 'calc(100% - 16px)');
   assert.match(declarations('.at-table .hand-tray', phone).bottom, /75px/);
   assert.match(declarations('.at-table .hand-tray', landscape).bottom, /15px/);

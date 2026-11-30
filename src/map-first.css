@@ -7,33 +7,14 @@ body.at-home { position:fixed; inset:0; overflow:hidden; overscroll-behavior:non
 .home #island-caption,.home .tile-hint { display:none; }
 .home .board-controls { position:absolute; z-index:4; top:auto; bottom:max(14px,env(safe-area-inset-bottom)); right:max(14px,env(safe-area-inset-right)); display:flex; margin:0; padding:3px; border-radius:12px; background:color-mix(in srgb, var(--paper) 92.941%, transparent); }
 .home .board-controls button { width:44px; min-height:44px; background:transparent; }
-#home-dock { position:absolute; z-index:4; bottom:max(14px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); display:flex; gap:6px; width:max-content; max-width:calc(100% - 24px); padding:5px; border-radius:14px; border:1px solid color-mix(in srgb, var(--paper) 60%, transparent); background:color-mix(in srgb, var(--paper) 92.941%, transparent); box-shadow:0 4px 24px color-mix(in srgb, var(--ink) 12.549%, transparent); }
-#home-dock button { min-height:48px; padding:10px 16px; white-space:nowrap; font-size:13px; }
-#home-dock[hidden],#player-orbit:empty { display:none; }
-#entry-dialog,#rooms-dialog { position:fixed; top:calc(var(--visual-top) + var(--visual-height)/2); transform:translateY(-50%); margin:0 auto; width:min(460px,calc(100vw - 24px)); max-height:calc(var(--visual-height) - 24px); padding:0; overflow:hidden; }
-#entry-dialog[open],#rooms-dialog[open] { display:flex; flex-direction:column; }
-#entry-dialog>.dialog-heading,#rooms-dialog>.dialog-heading { flex:none; padding:12px 18px; margin:0; border-bottom:1px solid var(--line); }
-#entry-dialog .dialog-heading h2,#rooms-dialog .dialog-heading h2 { font-size:18px; }
-#entry-dialog .square,#rooms-dialog .square { width:44px; min-height:44px; }
-#entry-content,#rooms-content { padding:18px 22px; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
-#entry-content .home-intro { display:none; }
-#entry-content .home-bottom { margin-top:15px; padding-top:8px; font-size:11px; }
-#entry-content .create-heading { margin-top:16px; }
-#entry-content .create-heading select { margin:0; }
-#entry-content #create-room { width:100%; min-height:44px; margin-top:14px; }
-#entry-content input,#entry-content select { font-size:16px; min-height:44px; }
-#entry-content .join-row { margin-top:9px; }
-#entry-content .practice-entry { margin-top:10px; }
-#rooms-content .public-rooms>.panel-heading h2 { display:none; }
-#rooms-content .public-rooms>.panel-heading { justify-content:flex-end; margin:0; }
 
 /* Six public player entries remain a row of small rings, with a shape marker. */
 #player-orbit { position:absolute; z-index:4; top:max(78px,calc(66px + env(safe-area-inset-top))); right:max(14px,env(safe-area-inset-right)); display:flex; align-items:center; gap:8px; padding:5px 3px 9px; pointer-events:none; }
 .player-circle { position:relative; width:44px; height:44px; min-height:44px; flex:none; display:grid; place-items:center; padding:3px; border:3px solid var(--player); border-radius:50%; background:var(--paper); box-shadow:0 2px 9px color-mix(in srgb, var(--ink) 12.549%, transparent); pointer-events:auto; }
 .player-circle .circle-face { display:grid; place-items:center; font-size:18px; font-weight:700; color:var(--ink); }
-.circle-score { position:absolute; right:-5px; bottom:-5px; min-width:20px; height:20px; display:grid; place-items:center; padding:1px 4px; border:1px solid var(--line); border-radius:10px; background:var(--paper); color:var(--ink); font-size:11px; line-height:1; }
+.circle-score { position:absolute; right:-5px; bottom:-5px; min-width:20px; height:20px; display:grid; place-items:center; padding:1px 4px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--paper); color:var(--ink); font-size:11px; line-height:1; }
 .circle-turn { position:absolute; top:-14px; left:50%; transform:translateX(-50%) rotate(90deg); width:19px; height:19px; border-radius:50%; background:var(--ink); color:var(--paper); }
-.player-circle[aria-current=true] { outline:2px solid var(--paper); outline-offset:2px; }
+.player-circle[aria-current=true]:not(:focus-visible) { outline:2px solid var(--paper); outline-offset:2px; }
 .circle-self { position:absolute; left:-7px; bottom:-5px; display:grid; place-items:center; width:18px; height:18px; border-radius:50%; background:var(--ink); color:var(--paper); font-size:11px; }
 .circle-offline { position:absolute; top:-6px; right:-7px; width:18px; height:18px; border-radius:50%; background:var(--paper); color:var(--brick); }
 .player-detail { text-align:center; }
@@ -42,21 +23,19 @@ body.at-home { position:fixed; inset:0; overflow:hidden; overscroll-behavior:non
 .player-detail h3 small { font-size:12px; }
 .player-detail p { font-size:12px; margin-top:7px; }
 .public-stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:20px 0; }
-.public-stats>span { display:flex; align-items:center; justify-content:center; gap:5px; padding:10px; background:var(--surface-alt); border-radius:10px; font-size:12px; }
+.public-stats>span { display:flex; align-items:center; justify-content:center; gap:5px; padding:10px; background:var(--surface-alt); border-radius:var(--radius-sm); font-size:12px; }
 .public-stats b { font-size:20px; }
 
 /* The existing public stream/highlights now drive one bounded map bubble. */
 .playing .tile-hint { display:none; }
 
 @media(max-width: 640px) {
-  #home-dock { bottom:max(12px,env(safe-area-inset-bottom)); gap:3px; padding:4px; }
-  #home-dock button { font-size:12px; padding:8px 10px; gap:5px; }
   .home .board-controls { top:calc(76px + env(safe-area-inset-top)); bottom:auto; right:max(8px,env(safe-area-inset-right)); flex-direction:column; gap:0; padding:1px; }
-  #player-orbit { top:calc(66px + env(safe-area-inset-top)); right:0; left:0; justify-content:center; gap:8px; }
+  #player-orbit { top:calc(66px + env(safe-area-inset-top) + var(--stage-tools-extra, 0px)); right:0; left:0; justify-content:center; gap:8px; }
   .table.playing { --board-pad-top:186px; }
-  #entry-content,#rooms-content { padding:14px 18px; }
 }
 @media(max-width: 640px) {
-  #home-dock button { width:86px; padding:6px; font-size:11px; flex-direction:column; gap:2px; }
   #player-orbit { gap:6px; }
 }
+
+#player-orbit:empty { display:none; }

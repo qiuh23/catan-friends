@@ -31,7 +31,7 @@ try {
     assert.equal(await p.evaluate(()=>document.activeElement?.getAttribute('data-action')),focus);
     assert.equal(await p.locator('#toast').evaluate(n=>n.matches(':popover-open')),true);
     await p.screenshot({path:`${out}/${name}-${flat?'2d':'3d'}-dialog.png`});
-    const close=p.locator('[data-action="closeStagePanel"]');if(touch)await close.tap();else await close.click();
+    const close=p.locator('#stage-dialog .dialog-heading [data-action="closeStagePanel"]');if(touch)await close.tap();else await close.click();
     await p.locator('#stage-dialog').waitFor({state:'hidden'});assert.equal(await notice.isVisible(),true);
     await p.waitForFunction(()=>document.querySelector('#toast').textContent==='连接已恢复。',null,{timeout:7000});
     await p.waitForFunction(()=>document.querySelector('#action-feedback').hidden,null,{timeout:6500});
@@ -42,7 +42,7 @@ try {
     c.action('p1',{type:'buyDevelopment'});await p.waitForTimeout(250);
     await p.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});await p.waitForTimeout(250);
     assert.equal(await notice.isVisible(),false,'hidden-page actions replayed when returning');
-    await p.reload();await p.locator('.playing #board canvas').waitFor();await p.waitForTimeout(250);assert.equal(await notice.isVisible(),false);
+    await p.reload();await p.locator(flat?'.playing #board > svg':'.playing #board > canvas').waitFor();await p.waitForTimeout(250);assert.equal(await notice.isVisible(),false);
     results.push({name,flat,burst:true,dedup:true,modal:true,touch,escape:true,back:true,reload:true});await c.context.close();
   }
   assert.deepEqual(errors,[]);await writeFile(`${out}/results.json`,JSON.stringify({results,errors,scope:'Local Chromium fixtures, simulated touch; not physical-device acceptance'},null,2));

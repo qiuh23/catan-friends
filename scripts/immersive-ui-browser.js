@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { Vector3 } from 'three';
 import { createBoard } from '../shared/board.js';
-import { boardCamera, openStagePanel, closeStagePanel, toggleBoard, openEntry } from './browser-stage-helpers.js';
+import { boardCamera, openStagePanel, closeStagePanel, toggleBoard, openCreateDialog } from './browser-stage-helpers.js';
 
 const url=process.env.TEST_URL||'http://127.0.0.1:5185',results=[],errors=[];
 await mkdir('test-results/immersive',{recursive:true});
@@ -51,16 +51,19 @@ for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
     for(const count of [3,4,5,6]){
       const {context,page}=await open(browser,{width:390,height:844},true);let view;
       page.on('websocket',ws=>ws.on('framereceived',({payload})=>{try{const m=JSON.parse(payload);if(m.type==='state')view=m.state;}catch{}}));
-      await openEntry(page);await page.locator('#nickname').fill(`练习${count}`);
+      await openCreateDialog(page,`练习${count}`);
       await page.locator('#create-friendlyRobber').check();await page.locator('#create-harbormaster').check();
       assert.equal(await page.locator('input[name="create-count"]').count(),0,'friend rooms must not require predicting the player count');
-      assert.match(await page.locator('#create-rule-summary').innerText(),/3–6 人.*实际人数自动匹配/);
+      assert.match(await page.locator('#create-rule-summary').innerText(),/3–6 人.*自动匹配地图/);
       assert.ok(await page.locator('#create-friendlyRobber').isChecked());assert.ok(await page.locator('#create-harbormaster').isChecked());
-      await page.locator('#entry-dialog [data-action="practice"]').click();
+      await page.locator('#create-dialog [data-action="closeCreate"]').click();
+      await page.locator('#home-dock').getByRole('button',{name:'单人练习',exact:true}).click();
       assert.equal(view,undefined,'practice started before confirming count');
       await page.locator(`#practice-count-${count}`).check();
+      await page.locator('#practice-friendlyRobber').check();
+      await page.locator('#practice-harbormaster').check();
       assert.match(await page.locator('#practice-seats').innerText(),new RegExp(`电脑\\s*${count-1}`));
-      assert.match(await page.locator('#practice-rule-summary').innerText(),count>4?/5–6 人扩充/:/基础版/);
+      assert.match(await page.locator('#practice-rule-summary').innerText(),count>4?/大岛屿 · 配对建设/:/基础版/);
       assert.ok(await page.locator('#practice-friendlyRobber').isChecked());assert.ok(await page.locator('#practice-harbormaster').isChecked());
       await shot(page,`${engine}-practice-${count}`);
       if(count===6){
@@ -71,18 +74,21 @@ for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
         assert.ok(await page.locator('#practice-dialog').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'short landscape practice scrolls');
         await shot(page,`${engine}-practice-landscape`);await page.setViewportSize({width:390,height:844});
       }
-      await page.getByRole('button',{name:'开始练习',exact:false}).click();
+      await page.locator('#practice-dialog').getByRole('button',{name:'开始游戏',exact:true}).click();
       await page.locator('.playing #board canvas[data-render-stats]').waitFor();
       assert.equal(view.players.length,count);assert.equal(view.players.filter(p=>p.bot).length,count-1);
       assert.equal(view.options.playerExpansion,count>4?'five-six-2025':'base');assert.equal(view.targetPoints,11);
       const identity=view.me,room=page.url();await page.reload();await page.locator('.playing #board canvas[data-render-stats]').waitFor();
       assert.equal(view.me,identity);assert.equal(page.url(),room);assert.equal(view.players.length,count);
-      await toggleBoard(page,'切换二维棋盘');await page.locator('#board [data-id]').first().click();await page.getByText('铺设起始道路',{exact:true}).waitFor();
+      await toggleBoard(page,'切换二维棋盘');
+      await page.locator('#board [data-id]').first().click({timeout:25000});
+      await page.locator('.turn-banner.your-turn').getByText('铺设起始道路',{exact:true}).waitFor();
       await page.locator('#board [data-id]').first().click();
       // Let the existing bot scheduler finish the remaining setup placements.
       // Sending host commands during that burst correctly rejects a stale revision.
-      for(let i=0;i<1500&&!(view.phase==='setup-settlement'&&view.turn===0&&view.setupIndex===count*2-1);i++)await page.waitForTimeout(20);
-      assert.ok(view.phase==='setup-settlement'&&view.turn===0&&view.setupIndex===count*2-1,'bots did not return setup to the human');
+      const secondSettlement=()=>view.phase==='setup-settlement'&&view.players[view.turn].id===view.me&&view.setupIndex>=count;
+      for(let i=0;i<1500&&!secondSettlement();i++)await page.waitForTimeout(20);
+      assert.ok(secondSettlement(),'bots did not return setup to the human');
       await toggleBoard(page,'切换三维棋盘');
       await shot(page,`${engine}-game-${count}`);
       await openStagePanel(page,'openSettings');await page.getByRole('button',{name:'解散房间',exact:true}).click();await page.getByRole('button',{name:'确认解散',exact:true}).click();
@@ -92,25 +98,27 @@ for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
     // seated humans and bots; changing count must retain both chosen variants.
     const {context,page}=await open(browser,{width:940,height:700});
     let roomView;page.on('websocket',ws=>ws.on('framereceived',({payload})=>{try{const m=JSON.parse(payload);if(m.type==='state')roomView=m.state;}catch{}}));
-    await openEntry(page);await page.locator('#nickname').fill('规则检查');await page.locator('#create-friendlyRobber').check();await page.locator('#create-harbormaster').check();
-    await page.getByRole('button',{name:'创建好友房间',exact:false}).click();await page.locator('.table.waiting').waitFor();
+    await openCreateDialog(page,'规则检查');await page.locator('#create-friendlyRobber').check();await page.locator('#create-harbormaster').check();
+    await page.locator('#create-room').click();await page.locator('.table.waiting').waitFor();
     assert.ok(await page.locator('#play-dock [data-action="start"]').isDisabled(),'one person may not start');
     for(let count=2;count<=6;count++){
       await page.locator('#play-dock [data-action="addBot"]').click();await page.locator('#player-orbit [data-player]').nth(count-1).waitFor();
-      assert.match(await page.locator('.waiting-banner').innerText(),count>4?/5–6 人扩充/:/基础版/);
+      assert.equal(await page.locator('.waiting-banner > strong').innerText(),`公开房间 · ${count} / 6 人`);
+      assert.equal(roomView.options.playerExpansion,count>4?'five-six-2025':'base');
       assert.equal(roomView.players.length,count);assert.ok(roomView.options.friendlyRobber&&roomView.options.harbormaster,'changing occupancy erased variants');
       if(count===2)assert.ok(await page.locator('#play-dock [data-action="start"]').isDisabled(),'two people may not start');
       if([4,5,6].includes(count)){
         await page.locator('#play-dock [data-action="openSettings"]').click();await page.locator('#room-settings-form').waitFor();
         assert.equal(await page.locator('input[name="room-count"]').count(),0,'waiting rooms must derive the count from actual seats');
-        assert.match(await page.locator('#room-rule-summary').innerText(),count>4?/5–6 人扩充/:/基础版/);
+        assert.match(await page.locator('#room-rule-summary').innerText(),count>4?/大岛屿 · 配对建设/:/基础版/);
         assert.ok(await page.locator('#room-friendlyRobber').isChecked());assert.ok(await page.locator('#room-harbormaster').isChecked());
         assert.ok(await page.locator('#room-compatibility').isHidden(),'supported variants were declared incompatible');
         await page.getByRole('button',{name:'保存规则 · 重新准备'}).click();await page.waitForTimeout(100);await closeStagePanel(page);
       }
     }
     assert.ok(await page.locator('#play-dock [data-action="addBot"]').isDisabled(),'a seventh seat was offered');
-    await page.locator('#play-dock [data-action="start"]').click();await page.locator('canvas[data-site-shape="settlement"]').waitFor();
+    await page.locator('#play-dock').getByRole('button',{name:'开始游戏',exact:true}).click();
+    await page.locator('.playing:not(.waiting) .turn-banner').waitFor();
     assert.equal(roomView.options.playerExpansion,'five-six-2025');assert.equal(roomView.board.tiles.length,30);assert.equal(roomView.deckCount,34);assert.equal(roomView.bank.wood,24);
     assert.ok(roomView.options.friendlyRobber&&roomView.options.harbormaster);assert.equal(roomView.targetPoints,11);
     await openStagePanel(page,'openSettings');

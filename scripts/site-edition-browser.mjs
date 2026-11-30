@@ -5,6 +5,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createServer } from '../server/index.js';
 import { NICKNAMES } from '../shared/site-policy.js';
+import {fillHomeNickname} from './browser-stage-helpers.js';
 
 const edition=process.argv[2]||'cn',domestic=edition==='cn';
 const dataDir=await mkdtemp(path.join(os.tmpdir(),'catan-browser-'));
@@ -17,15 +18,16 @@ try{
     page.on('pageerror',error=>errors.push(error.message));
     await page.addInitScript(()=>{localStorage.setItem('catan:name',JSON.stringify('旧自由昵称'));localStorage.setItem('siteEdition','global');sessionStorage.setItem('catan:drafts:home',JSON.stringify([['nickname','旧昵称'],['chat-message','旧聊天']]));});
     await page.goto(`http://127.0.0.1:${app.port}/?edition=global&backend=cloudflare`);
-    await page.locator('[data-action="openEntry"]').click();
+    await page.locator('#home-dock').waitFor();
     if(domestic){
       assert.equal(await page.locator('#nickname').count(),0);assert.equal(await page.locator('[data-action="report"],#report-dialog').count(),0);
       const before=await page.locator('#fixed-nickname').textContent();assert.ok(NICKNAMES.some(n=>n.name===before));
       await page.locator('[data-action="newNickname"]').click();assert.notEqual(await page.locator('#fixed-nickname').textContent(),before);
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('catan:name'))),null);
-    }else await page.locator('#nickname').fill('海外自定义');
+    }else await fillHomeNickname(page,'海外自定义');
     await page.screenshot({path:`test-results/site-edition/${edition}-${viewport.width}-entry.png`});
-    await page.locator('#create-room').click();await page.locator('.waiting-banner').waitFor();
+    await page.locator('#home-dock [data-action="openCreate"]').click();
+    await page.locator('#create-dialog #create-room').click();await page.locator('.waiting-banner').waitFor();
     assert.equal(await page.locator('[data-action="openChat"]').count(),domestic?0:1);
     assert.equal(await page.locator('#chat-form,.chat-unread,#chat-messages').count(),0);
     if(domestic){assert.equal(await page.locator('[data-action="newNickname"]').isVisible(),false);assert.ok(NICKNAMES.map(n=>n.name).includes(await page.locator('.circle-face').textContent()));}

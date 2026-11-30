@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/google/fonts",
+  "commit": "cc39c4c2c304bc368c9b7c311ea2bcc6013299fe",
+  "source": "https://raw.githubusercontent.com/google/fonts/cc39c4c2c304bc368c9b7c311ea2bcc6013299fe/ofl/notoserifsc/NotoSerifSC%5Bwght%5D.ttf",
+  "upstream_sha256": "050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9",
+  "requested_characters": 660,
+  "covered_characters": 660,
+  "unsupported_characters": [],
+  "fonts": [
+    {
+      "file": "noto-serif-sc-display-600.woff",
+      "weight": 600,
+      "bytes": 181592,
+      "sha256": "65c3e5400b1268a2a944d513a159d19993c1c25c066c2d028e78343efba744aa",
+      "mapped_characters": 660,
+      "style": "SemiBold"
+    },
+    {
+      "file": "noto-serif-sc-display-700.woff",
+      "weight": 700,
+      "bytes": 183040,
+      "sha256": "a1e3ee55b93bd4e398b80d57e4ce797be0cff23e9f0e00f6852eea12c6f4eee5",
+      "mapped_characters": 660,
+      "style": "Bold"
+    }
+  ]
+}

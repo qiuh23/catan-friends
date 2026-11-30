@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createGame, addPlayer, act, botAction, viewFor, RESOURCES } from '../shared/game.js';
-import { openStagePanel, closeStagePanel, toggleBoard, openEntry } from './browser-stage-helpers.js';
+import { openStagePanel, closeStagePanel, toggleBoard, openCreateDialog } from './browser-stage-helpers.js';
 
 // Rare decision states are loopback-only protocol fixtures. The ordinary smoke
 // and multiplayer suites exercise the actual local Node room implementation.
@@ -47,7 +47,7 @@ async function open(count,viewport,{touch=true,insets=null}={}) {
       }catch(error){ws.send(JSON.stringify({type:'error',id:m.id,message:error.message}));}
     });
   });
-  await page.goto(url);await openEntry(page);await page.locator('#nickname').fill('海风');await page.getByRole('button',{name:'创建好友房间'}).click();
+  await page.goto(url);await openCreateDialog(page,'海风');await page.locator('#create-room').click();
   await page.locator('.playing #board canvas[data-render-stats]').waitFor();
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#board canvas').dataset.renderStats).pieceBuilds>0);
   return {context,page,actions,get game(){return game;},setGame(next){game=next;publish();},setPaused(value){paused=value;publish();},publish,chat(text){chat=[...chat,{id:`peer-${revision}`,seq:chat.length+1,sentAt:Date.now(),name:'松林',text}];publish();}};
@@ -60,7 +60,7 @@ async function fit(page) {
   assert.equal(metrics.scrollY,0,'game page scrolled');
   const board=await page.locator('#board').boundingBox();
   assert.ok(board.x<=1&&board.y<=1&&board.width>=metrics.width-2&&board.height>=metrics.height-2,`board does not fill viewport: ${JSON.stringify({board,metrics})}`);
-  const controls=await page.locator('#play-dock button,#stage-tools button,#stage-tools .stage-brand,#hand button,#turn-banner button,.board-controls button').evaluateAll(els=>els.filter(el=>el.getClientRects().length).map(el=>({name:el.getAttribute('aria-label')||el.textContent,rect:el.getBoundingClientRect().toJSON()})));
+  const controls=await page.locator('#play-dock button,#stage-tools button,#stage-tools .lobby-return-button,#hand button,#turn-banner button,.board-controls button').evaluateAll(els=>els.filter(el=>el.getClientRects().length).map(el=>({name:el.getAttribute('aria-label')||el.textContent,rect:el.getBoundingClientRect().toJSON()})));
   for(const {name,rect} of controls) {
     assert.ok(rect.x>=-1&&rect.y>=-1&&rect.right<=metrics.width+1&&rect.bottom<=metrics.height+1,`control outside viewport: ${name} ${JSON.stringify(rect)}`);
     assert.ok(rect.height>=40&&rect.width>=40,`small control: ${name} ${JSON.stringify(rect)}`);
@@ -70,7 +70,7 @@ async function fit(page) {
     assert.ok(overlap<2,`overlapping controls: ${a.name} / ${b.name}`);
   }
   const banner=await page.locator('.turn-banner').boundingBox();
-  for(const control of controls.filter(c=>['聊天','玩家','记录','设置','卡坦岛好友桌首页'].includes(c.name))) {
+  for(const control of controls.filter(c=>['聊天','玩家','记录','设置','返回游戏大厅'].includes(c.name))) {
     const rect=control.rect,overlap=Math.max(0,Math.min(banner.x+banner.width,rect.right)-Math.max(banner.x,rect.x))*Math.max(0,Math.min(banner.y+banner.height,rect.bottom)-Math.max(banner.y,rect.y));
     assert.ok(overlap<2,`turn banner overlaps ${control.name}`);
   }
@@ -95,7 +95,7 @@ function assertSameCamera(actual,expected,message) {
 async function dialogFits(page) {
   const box=await page.locator('#stage-dialog').boundingBox(),height=await page.evaluate(()=>visualViewport?.height||innerHeight);
   assert.ok(box.y>=-1&&box.y+box.height<=height+1,`dialog clipped: ${JSON.stringify({box,height})}`);
-  const close=await page.locator('[data-action="closeStagePanel"]').boundingBox();
+  const close=await page.locator('#stage-dialog .dialog-heading [data-action="closeStagePanel"]').boundingBox();
   assert.ok(close.y>=box.y&&close.y+close.height<=height+1,'dialog close button clipped');
   await fit(page);
 }

@@ -5,7 +5,7 @@
 #home-motion[hidden] { display:none; }
 #home-safe-area { position:absolute; visibility:hidden; pointer-events:none; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 @media(max-width: 950px) {
-  .home .board-controls { top:auto; bottom:calc(84px + env(safe-area-inset-bottom)); left:50%; right:auto; transform:translateX(-50%); flex-direction:row; gap:2px; padding:3px; }
+  .home .board-controls { top:calc(76px + env(safe-area-inset-top)); bottom:auto; right:max(8px, env(safe-area-inset-right)); flex-direction:row; padding:3px; }
 }
 @media(max-width: 640px) {
   .at-home #home-welcome { top:calc(106px + env(safe-area-inset-top)); }

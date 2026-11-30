@@ -1,61 +1,144 @@
-/* A calm entry family: sea glass, dark teal, generous controls. Game HUD is unchanged. */
-#home-welcome { position:absolute; z-index:1; top:100px; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 40px); text-align:center; pointer-events:none; color:var(--ink); }
-#home-welcome h1 { font-family:var(--font-display); font-size:32px; font-weight:600; line-height:1.45; letter-spacing:.03em; }
-#home-welcome p { margin-top:8px; font-size:14px; line-height:1.7; color:var(--muted); }
-body:not(.at-home) #home-welcome { display:none; }
-#home-dock { gap:8px; padding:8px; border:1px solid var(--line); border-radius:var(--radius-panel); background:color-mix(in srgb, var(--paper) 95%, transparent); box-shadow:var(--shadow-2); }
-#home-dock button { min-height:48px; padding:12px 16px; border-radius:var(--radius-control); font-size:14px; font-weight:600; background:var(--surface-alt); color:var(--ink); }
-#home-dock .primary { background:var(--accent); color:white; }
-#home-dock button:hover:not(:disabled) { background:var(--ui-control-hover); color:var(--ink); }
-#home-dock .primary:hover:not(:disabled) { background:var(--focus); color:white; }
-.at-home .board-controls { background:var(--paper); border-radius:12px; }
-.at-home .board-controls button { border-radius:10px; }
-.at-home :is(button,a,input,select):focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
-.at-home :is(#entry-dialog,#rooms-dialog,#practice-dialog,#rules-dialog,#report-dialog) { border:1px solid var(--line); border-radius:var(--radius-panel); background:var(--paper); color:var(--ink); box-shadow:0 20px 70px color-mix(in srgb, var(--ink) 19%, transparent); }
-.at-home :is(#entry-dialog,#rooms-dialog,#practice-dialog)::backdrop { background:color-mix(in srgb, var(--ink) 40%, transparent); backdrop-filter:blur(4px); }
-.at-home :is(#entry-dialog,#rooms-dialog)>.dialog-heading { padding:16px 20px; border-color:var(--line); }
-.at-home :is(#entry-dialog,#rooms-dialog) .dialog-heading h2 { font-size:20px; font-weight:700; }
-.at-home :is(#entry-content,#rooms-content) { padding:20px 24px 24px; }
-.at-home :is(#entry-dialog,#practice-dialog,#rooms-dialog) button { min-height:44px; border-radius:10px; background:var(--surface-alt); color:var(--ink); font-size:14px; }
-.at-home :is(#entry-dialog,#practice-dialog,#rooms-dialog) button:hover:not(:disabled) { background:var(--ui-control-hover); color:var(--ink); }
-.at-home :is(#entry-dialog,#practice-dialog,#rooms-dialog) button.primary { background:var(--ink); color:var(--paper); }
-.at-home :is(#entry-dialog,#practice-dialog,#rooms-dialog) button.primary:hover:not(:disabled) { background:var(--ink); color:var(--paper); }
-.at-home :is(#entry-dialog,#practice-dialog,#rooms-dialog) button:disabled { background:var(--surface-alt); color:var(--muted); opacity:1; cursor:not-allowed; }
-.at-home :is(#entry-dialog,#practice-dialog) :is(input:not([type=checkbox]):not([type=radio]),select) { min-height:48px; border-color:var(--line); border-radius:10px; background:var(--paper); color:var(--ink); }
-.at-home :is(#entry-dialog,#practice-dialog) input::placeholder { color:var(--muted); opacity:1; }
-.at-home #entry-form>label { font-size:13px; margin-bottom:8px; }
-.at-home #entry-content .create-heading { margin-top:24px; gap:16px; }
-.at-home .create-heading h2 { font-size:18px; }
-.at-home #entry-content .create-heading select { font-size:14px; }
-.at-home :is(#entry-dialog,#practice-dialog) .rule-match { color:var(--muted); font-size:12px; line-height:1.75; margin-bottom:16px; }
-.at-home :is(#entry-dialog,#practice-dialog) .rules-options legend { font-size:13px; margin-bottom:10px; }
-.at-home :is(#entry-dialog,#practice-dialog) .rules-options legend small { color:var(--muted); font-size:12px; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-cards { gap:10px; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-card { padding:12px; min-height:66px; background:var(--paper); border-color:var(--line); border-radius:12px; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-card b { font-size:14px; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-card small { color:var(--muted); font-size:12px; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-card:has(input:checked) { border-color:var(--wood); background:color-mix(in srgb, var(--wood) 10%, var(--paper)); }
-.at-home #entry-content #create-room { margin-top:20px; min-height:48px; }
-.at-home #entry-content .practice-entry { margin-top:16px; gap:10px; }
-.at-home .practice-entry>span { font-size:12px; color:var(--muted); }
-.at-home #entry-content .home-bottom { margin-top:20px; color:var(--muted); font-size:11px; }
-.at-home #rooms-content :is(.list-message,.small) { font-size:13px; color:var(--muted); }
-.at-home #practice-title { font-size:20px; }
-.at-home #practice-dialog .dialog-heading { background:var(--paper); }
-.at-home #practice-dialog .count-buttons label>span { border-radius:10px; background:var(--paper); }
-.at-home #practice-dialog .count-buttons input:checked+span { background:var(--ink); color:var(--paper); }
-@media(max-width: 640px) {
-  #home-welcome { top:113px; }
-  #home-welcome h1 { font-size:24px; }
-  #home-welcome p { font-size:12px; margin-top:6px; }
-  #home-dock { gap:4px; padding:4px; }
-  #home-dock button { font-size:13px; padding:12px; gap:4px; }
-  .at-home :is(#entry-content,#rooms-content) { padding:16px 18px 22px; }
-  .at-home :is(#entry-dialog,#rooms-dialog)>.dialog-heading { padding:12px 16px; }
-  .at-home .home-bottom { flex-wrap:wrap; }
+/* Family entry controls share the paper surfaces and the island's accent. */
+#home-welcome {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 40px);
+  color: var(--ink);
+  text-align: center;
+  pointer-events: none;
 }
-@media(max-width: 640px) {
-  #home-dock button { width:87px; padding:8px; font-size:12px; }
+.at-home #home-welcome h1 {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  font-size-adjust: from-font;
+  line-height: 1.45;
+  letter-spacing: .03em;
+  text-shadow: 0 1px 12px color-mix(in srgb, var(--paper) 65%, transparent);
 }
-@media(prefers-reduced-motion:reduce) { .at-home :is(button,input,select,a) { transition:none; } }
-/* Short landscape keeps both existing expansion cards in view beside joining. */
+body:not(.at-home) #home-welcome { display: none; }
+#home-dock {
+  position: absolute;
+  z-index: var(--z-dock);
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--paper) 95%, transparent);
+  box-shadow: var(--shadow-2);
+}
+#home-dock[hidden] { display: none; }
+#home-dock :is(.entry-error, .room-outcome) {
+  margin: 0;
+  padding: var(--space-2);
+  font-size: 12px;
+}
+.home-identity, .home-connection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-size);
+}
+.home-connection { justify-content: space-between; }
+.identity-label { flex: none; margin: 0; color: var(--muted); font-size: 13px; }
+.home-identity strong { flex: 1; color: var(--ink); font-size: 14px; font-weight: 700; }
+.home-identity .square { width: var(--touch-size); min-height: var(--touch-size); }
+.home-identity input { width: 100%; min-height: 44px; border-radius: var(--radius-sm); font-size: 16px; }
+.home-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.home-actions button {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 68px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-alt);
+  color: var(--ink);
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.home-actions button:hover:not(:disabled) { background: var(--ui-control-hover); }
+.home-actions .primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.home-actions .primary:hover:not(:disabled) { background: var(--focus); color: var(--on-accent); }
+.home-actions .icon { --icon-size: var(--icon-toolbar); }
+.home-meta-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+.home-resume-link { font-size: 12px; min-height: 44px; }
+.home-meta-strip:has(.home-rooms-disclosure[open]) { position: relative; }
+.home-meta-strip:has(.home-rooms-disclosure[open]) .home-resume-link { position: absolute; z-index: 1; top: var(--space-1); left: 0; }
+.home-rooms-disclosure { min-width: 0; margin: 0 0 0 auto; border: 0; padding: 0; background: none; }
+.home-rooms-disclosure[open] { flex: 1 0 100%; }
+.home-rooms-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+.home-rooms-disclosure > summary::before,
+.home-rooms-disclosure > summary::after { content: none; }
+.home-rooms-disclosure > summary::-webkit-details-marker { display: none; }
+.home-rooms-disclosure > summary .icon { --icon-size: var(--icon-inline); transition: transform var(--duration-2) var(--ease); }
+.home-rooms-disclosure[open] > summary .icon { transform: rotate(180deg); }
+.home-rooms-panel { max-height: min(220px, 32dvh); overflow-y: auto; padding: var(--space-2) var(--space-1) var(--space-1); }
+.home-rooms-disclosure:not([open]) .home-rooms-panel { display: none; }
+.home-rooms-panel .public-rooms { margin: 0; }
+.home-rooms-panel .panel-heading { justify-content: flex-end; }
+.at-home .board-controls { background: var(--paper); border-radius: var(--radius-md); }
+.at-home .board-controls button { border-radius: var(--radius-sm); }
+
+:is(#create-dialog, #join-dialog, #practice-dialog, #copy-dialog) {
+  border: 1px solid var(--line);
+  padding: var(--space-5);
+}
+:is(#create-dialog, #join-dialog, #practice-dialog, #copy-dialog) .dialog-heading h2 { font-size: 20px; }
+:is(#create-dialog, #join-dialog, #copy-dialog) .dialog-heading button { font-size: 20px; }
+:is(#create-dialog, #join-dialog, #practice-dialog, #copy-dialog)::backdrop {
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+  backdrop-filter: blur(4px);
+}
+:is(#create-form, #join-form, #copy-dialog) :is(input:not([type=checkbox]):not([type=radio]), select) {
+  min-height: 44px;
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+}
+:is(#create-form, #join-form, #copy-dialog) .primary { width: 100%; margin-top: var(--space-3); }
+#join-feedback:not(:empty) { margin-top: var(--space-2); color: var(--brick); font-size: 13px; }
+#copy-description { margin-bottom: var(--space-3); font-size: 14px; }
+#create-form .home-bottom { margin-top: var(--space-3); padding: 0; justify-content: center; }
+.at-home :is(#create-dialog, #practice-dialog) .rule-match { margin-bottom: var(--space-3); font-size: 12px; }
+.at-home :is(#create-dialog, #practice-dialog) .variant-card { border-radius: var(--radius-md); }
+.at-home #practice-dialog .count-buttons label > span { border-radius: var(--radius-sm); }
+
+@media (max-width: 640px) {
+  .at-home #home-welcome h1 { font-size: 24px; }
+  .home-actions button { min-height: 64px; font-size: 13px; }
+}

@@ -1,133 +1,160 @@
 ---
-name: 卡坦岛 · 海岸桌面
-description: 以可操作的实体感岛屿为中心的好友桌游界面
+name: "卡坦岛 · 海岸实体桌"
+description: "以满屏活体 3D 海岸岛屿为中心的好友桌游界面，承接「一起玩」家族器物工艺与空间操作文法"
 colors:
   primary: "#173b3d"
+  text: "#173b3d"
+  muted: "#65776b"
   paper: "#f7f6f0"
   ocean: "#b8d8d2"
-  muted: "#65776b"
+  surface-alt: "#e9ede3"
+  line: "#d6ded3"
   accent: "#b65c35"
+  on-accent: "#ffffff"
+  focus: "#9a4c26"
   wood: "#397456"
   brick: "#ae674a"
   sheep: "#66863e"
   wheat: "#a28027"
   ore: "#637e8c"
-  surface-alt: "#e9ede3"
-  focus: "#9a4c26"
-  line: "#d6ded3"
   feedback-gain: "#c99b3f"
   feedback-robber: "#493e57"
   feedback-select: "#c99b3f"
 typography:
   body:
-    fontFamily: "Segoe UI, Microsoft YaHei, system-ui, sans-serif"
+    fontFamily: "\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif"
     fontSize: "14px"
     lineHeight: 1.6
   title:
-    fontSize: "18px"
+    fontFamily: "\"Noto Serif SC\",\"Songti SC\",SimSun,serif"
+    fontSize: "32px"
     fontWeight: 700
-    lineHeight: 1.4
+    lineHeight: 1.45
 rounded:
   control: "8px"
   panel: "12px"
+  pill: "999px"
 spacing:
   sm: "8px"
   md: "16px"
   lg: "24px"
+focus:
+  width: "3px"
+  offset: "3px"
 components:
   button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.paper}"
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.control}"
     padding: "12px 16px"
 ---
-# 海岸桌面
+
+# 卡坦岛 · 海岸实体桌
 
 ## Overview
 
-主界面是操作型桌游界面。海水与低多边形实体棋盘构成主视野，暖白色侧栏承载房间、玩家和操作。棋盘的视觉优先级高于界面装饰。
+卡坦岛以「海岸实体桌」作为不可互换的单品桌游名片：海面（`#b8d8d2`）、暖纸浮岛卡片（`#f7f6f0`）、墨青正文（`#173b3d`）、陶橙主强调（`#b65c35`）与五资源低多边形岛屿构成主视觉，棋盘始终拥有最高视觉优先级。
+
+在保留卡坦岛单品材质、活体 3D 岛屿舞台、双频道通知引擎与地图避让气泡的基础上，全面承接「一起玩」家族的实体桌游器物工艺（L1）与四层一屏首页 / 房间外壳 / 局内「北-中-周-南」空间文法（L2）：左上唯一归航芯片、实体牌券感可复制房间码芯片与「轮到你了」呼吸脉冲及木质提示音。
 
 ## Colors
 
-界面颜色的独立值只在 `src/tokens.css` 声明，与 frontmatter 和 `.impeccable/design.json` 的 token 表一致；其他 CSS 可以声明指向这些 token 的语义别名，不再定义另一套颜色值。带透明度的表面使用 token 颜色与 alpha 混合。棋盘实体用相应地形颜色，其明暗由光照决定；数字 token 不受光照影响。海水底色与页面的 ocean 保持一致。
+界面语义颜色的唯一数值来源为 `src/tokens.css`，与本文件 frontmatter 和 `.impeccable/design.json` 的 `extensions.tokens` 逐项一致。其他 CSS 文件只引用既有语义 token 或经 `color-mix()` 派生透明表面，不再散落独立色值或 `color: white` 硬编码。
 
-资源身份色以五种 UI token 为准。二维地块与程序化 3D 回退共用 `terrain.js` 的亮色地形表：wood `#477e5f`、brick `#b97854`、sheep `#7d9c4f`、wheat `#b08f31`、ore `#6d8794`，desert `#dfc88d` 不变。当前实际显示的 V9 GLB 在实例化前也按此表校准顶面与资源装饰的色相，保留面间明暗、地层边缘、树干与白色羊毛，不改源资产或几何。资源插画的主色使用对应 UI token 或 ±10 个百分点的 HSL 明度变体，羊毛仍保留暖白主体与绿色脸部。资源名称、图形和颜色共同标识资源，玩家身份色不随资源调色改变。
-
-生产与港口选中共用金色 `--feedback-gain` / `--feedback-select: #c99b3f`；强盗反馈使用 `--feedback-robber: #493e57`。交易反馈描边、光晕从这些 token 派生。首页展示棋子的强调色从 CSS `--accent` 注入，无主港口端点使用 `--line`，真实玩家颜色保持不变。
+- **UI 语义色**：墨青正文 `--ink`（`#173b3d`）、次级文字 `--muted`（`#65776b`）、暖纸表面 `--paper`（`#f7f6f0`）、海面背景 `--ocean`（`#b8d8d2`）、次级控件表面 `--surface-alt`（`#e9ede3`）、分隔线 `--line`（`#d6ded3`）、主强调陶橙 `--accent`（`#b65c35`）、强调面反白文字 `--on-accent`（`#ffffff`，在 `--accent` 上对比度约 4.59:1，满足 WCAG AA）、焦点 `--focus`（`#9a4c26`）。
+- **资源身份色**：五资源语义 token `--wood`（`#397456`）、`--brick`（`#ae674a`）、`--sheep`（`#66863e`）、`--wheat`（`#a28027`）、`--ore`（`#637e8c`）；名称、图形与颜色共同标识资源。
+- **场景与美术装饰色**：二维地块与 3D 地形校准共用 `src/terrain.js` 亮色地形表（wood `#477e5f`、brick `#b97854`、sheep `#7d9c4f`、wheat `#b08f31`、ore `#6d8794`、desert `#dfc88d`），实例化前校准 V9 GLB 顶面与资源装饰色相并保留面间明暗与地层轮廓。数字标记不受光照影响。
+- **行动反馈色**：生产、合法落点与选中统一采用 `--feedback-gain` / `--feedback-select`（`#c99b3f`）；强盗地面与受扰反馈采用 `--feedback-robber`（`#493e57`）。
 
 ## Typography
 
-操作界面统一使用 `--font`：Segoe UI、Microsoft YaHei、system-ui 字体栈。字号只使用 11 / 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32px：最弱辅助标注 11px、次级文字 12px、紧凑正文 13px、正文 14px、强调 16px、小标题 18px、面板标题 20px、页面标题 24px、首页主标题 32px。真实信息文字不得小于 11px，字重只使用 400 / 500 / 600 / 700 / 800。首页主标题是唯一使用 `--font-display` 的场景，字体为 Noto Serif SC、Songti SC、SimSun 的衬线回退；响应式字号仍须落在上述字阶。
-
-当前标题依赖系统字体，尚未引入独立自托管显示字体；这是首版资产状态，不作为未来必须使用系统显示字体的规范。
-
-次级文字使用 12px，最弱辅助标注也至少 11px，不再沿用 9/10px 或 rem 字号。图标仅使用 16px（行内）、20px（按钮）、24px（工具栏与主要标记）、40px（空状态）四档；线宽统一 1.65，空状态不另设细描边。尺寸由 `ui/theme.css` 统一选择 token，资源插画、骰面和二维棋盘几何不属于 `.icon` 尺度。
+- **正文与界面**：全站统一系统无衬线栈 `--font`（`"Segoe UI","Microsoft YaHei",system-ui,sans-serif`），默认启用 `font-variant-numeric: tabular-nums`。
+- **自托管展示字体**：`public/fonts/noto-serif-sc-display-600.woff`（`font-weight: 600`）与 `public/fonts/noto-serif-sc-display-700.woff`（`font-weight: 700`）在 `src/tokens.css` 通过 `@font-face` 以 `font-display: swap` 同源加载（SIL OFL 1.1，见 `public/fonts/source.json` 与 `public/fonts/OFL.txt`），零外链字体依赖。首页主标题 `#home-welcome h1`（「开拓这座岛」）使用 `--font-display` 配合 `font-size-adjust: from-font` 抑制字体切换抖动。
+- **9 档字阶与 5 档字重**：严格使用 `11 / 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32px`（`--font-size-11` 至 `--font-size-32`）及 `400 / 500 / 600 / 700 / 800`（`--font-weight-400` 至 `--font-weight-800`）；真实信息文字不小于 `11px`。
 
 ## Layout
-桌面版顶部为品牌与房间信息，左侧优先建造和回合操作，玩家与房间信息可滚动查看，中央为岛屿与手牌，右侧为当前任务、记录与交流。手机竖屏以棋盘为中心，搭配紧凑状态条和两行操作；低高度横屏使用左侧棋盘与右侧操作轨道。可折叠玩家、记录与聊天，弃牌、交易报价等当前任务独立显示并保留提醒。适配安全区和键盘视口，不强制旋转；主要按钮触控高度至少 44px。
 
-首页保留全屏海面，实测标题、副标题、服务器提示、入口按钮、视角控件和安全区，计算其间的岛屿可见区域。桌面和竖屏上下留白；短横屏将介绍与视角放左侧、入口放右侧，中央保留完整岛屿与港口。低高度可隐藏副标题，主要入口和标题保留。使用整圈旋转的共同包围范围构图，旋转时不反复缩放或改俯角。
+### 1. 首页四层一屏骨架（手机竖屏零滚动）
+1. **常驻极简顶栏（`.topbar`）**：左侧为全局唯一的 `[←]`「一起玩」归航芯片（位于品牌前，`44×44px`）+ 卡坦岛品牌标与当前站点小字（国内站 / 海外站 / 本地）；右侧仅保留纯图标工具按钮（音效开关、画质设置、玩法规则、海外站隐私/举报），不展示可见汉字标签。
+2. **满屏主舞台（占视口 60%–70%）**：全屏海面与活体 3D 海岸岛屿、主标题「开拓这座岛」，首页舞台控件仅保留 `2D/3D` 切换（不搬运局内镜头条或暂停/复位按钮）。
+3. **底部浮岛动作坞（`#home-dock`，桌面 `max-width: 440px`）**：顶部一行紧凑昵称区（国内站固定词库 + 骰子换昵称图标；海外站单行可编辑输入），下方并排严格三格——`创建房间`（唯一主操作色 `--accent` / `--on-accent`）、`加入房间`、`单人练习`。点击各自打开独立弹窗（`#create-dialog`、`#join-dialog`、`#practice-dialog`），不再将建房与进房合并或铺在首页。
+4. **降级信息条（`.home-meta-strip`）**：位于三格动作按钮下方单行区——仅当本机存在可恢复房时展示小字「继续 {房间码}」链接；「在线房间」默认收起为单行摘要，展开空状态严格为 `暂无公开房间`。
+
+### 2. 候场与局内「北-中-周-南」空间分区
+原旧版左右常驻侧栏已全面退场（`#left-panel` / `#right-panel` 隐藏），所有辅助面板均收束进原生 top-layer 弹窗（`#stage-dialog`）：
+- **北（顶栏壳层 `#stage-tools` + `#turn-banner`）**：左侧为唯一 `[←]` 归航芯片 + 可点击复制房间码芯片（非练习房）+ 局内视角控制（全局 / 跟随）；中央为候场状态条或回合横幅；右侧为纯图标工具组（音效、房主暂停/继续、海外聊天、记录、设置）。
+- **中（主舞台 `#board`）**：全屏固定视口 3D/2D 海岸棋盘，占有效视野 65%–75%。
+- **周（玩家状态轨 `#player-orbit`）**：紧凑头像环显示各玩家颜色、在线/准备标记、分值与当前行动指示，点击打开玩家详情与奖项弹窗。
+- **南（手牌托盘 `#hand` + 唯一动作坞 `#play-dock`）**：候场显示 `邀请朋友`、`加电脑`、`玩法` 与主按钮（`开始游戏` 或 `准备`/`取消准备`）；对局中显示建造、交易与掷骰/结束回合操作，轮到当前玩家时点亮边框与 1 次柔和呼吸脉冲。
+
+### 3. 断点与视口测量
+- **宽度断点**：全站仅使用 `640px`（手机竖屏）、`950px`（平板/窄桌面）、`1190px`（宽桌面严格大于 `width > 1190px`）。
+- **短横屏**：统一使用 `(orientation: landscape) and (max-height: 600px)`，仅由 `src/table.css` 与 `src/ui/theme.css` 两处管理。短横屏首页将标题与 `2D/3D` 置左、动作坞靠右停泊，中央完整留给岛屿；局内保持棋盘居中偏左、手牌与操作坞同屏可达。
+- **JS 视口阈值**：`src/main.js` 通过 `visualViewport` 实时更新 `--visual-height` / `--visual-top` 适配软键盘；桌内宽度 `<630px` 启用 `compact-hud`、`<548px` 启用 `stacked-hud`；`homePadding()` 实测顶栏、标题、动作坞与安全区包围盒后动态计算岛屿净空。
+
+## Stage & Camera
+
+- **首页活体舞台契约**：使用 `src/home-showcase.js` 本地确定性示例数据，零网络、零房间占用。30 秒舒缓循环依次建造 4 处村庄（2 处升级城市）与 6 段道路，镜头约 5 分钟绕岛一周，并用旋转对称包围盒统一构图，旋转时不反复缩放或改俯角。玩家拖动/缩放/点击地图时立即暂停自动巡航；弹窗打开或页面切后台（`visibilitychange`）暂停时钟；`prefers-reduced-motion: reduce` 或 2D 自动回退静态招牌构图；进房后彻底释放展示层。
+- **局内镜头契约**：支持自由旋转、缩放与「自动跟随」聚焦公开事件，但严格**手动优先**——用户手动拖动、缩放、选落点、输入文字、打开弹窗或断线时立即抑制/取消自动运镜，并提供「全局」一键复位视角。
+- **昼夜时钟与 HUD 解耦**：对局 3D 场景按房间权威场景时钟在白天、黄昏与夜晚间连续过渡，建筑窗户透出暖光，但所有暖纸 UI 壳层与文字保持自身稳定语义对比度，不随环境变暗失可读性。
+- **稳健回退**：WebGL 不可用或上下文异常时自动切换至 `src/board.js` 二维交互棋盘（支持键盘 Tab 聚焦合法落点与 Enter 落子）并给出明确提示，确保对局可完整继续。
 
 ## Elevation & Depth
 
-全站阴影统一为三档：静置卡片使用 `--shadow-1`（`0 3px 14px #173b3b14`）；浮动面板、下拉与回合横幅使用 `--shadow-2`（`0 7px 24px #21483b12`）；弹窗使用 `--shadow-3`（`0 16px 44px #173b3b26`）。同档组件使用同一个 token，不再单独声明近似阴影。
+全站软阴影收敛为三档语义 token，同档组件共用同一 token：
+- `--shadow-1`（`0 3px 14px #173b3b14`）：静置卡片、顶栏胶囊、归航芯片与房间码芯片。
+- `--shadow-2`（`0 7px 24px #21483b12`）：底部浮岛动作坞、对局动作坞、回合横幅与浮动面板。
+- `--shadow-3`（`0 16px 44px #173b3b26`）：原生 top-layer 模态弹窗。
 
-## Shapes
+## Shapes & Icons
 
-圆角尺度为 `--radius-sm:8px`、`--radius-md:12px`、`--radius-lg:14px` 与药丸形 `999px`，圆形头像和圆点使用 `50%`。卡坦岛保留 `--radius-control` 指向 8px、`--radius-panel` 指向 12px，弹窗与主要浮动面板使用后者。棋盘六边形和游戏棋子尺寸由拓扑/渲染代码定义。
+- **圆角标尺**：`--radius-sm: 8px`、`--radius-md: 12px`、`--radius-lg: 14px`、`--radius-pill: 999px`、`--radius-circle: 50%`；语义别名 `--radius-control` 指向 `--radius-sm`、`--radius-panel` 指向 `--radius-md`。组件 CSS 不再散落 `10px`、`16px` 或硬编码 `999px`。棋盘六边形与 3D 棋子几何不受 UI 圆角约束。
+- **线性图标**：`src/icons.js` 统一使用圆头圆连接、`stroke-width: 1.65`（家族允差 1.65–1.75）；4 档尺寸（`16px` 行内 / `20px` 按钮 / `24px` 工具栏与入口瓷砖 / `40px` 空状态）由 `src/ui/theme.css` 的 `.icon` 唯一控制。资源插画与骰面独立管理，不套 `.icon` 尺度。
 
 ## Tokens
 
-`src/tokens.css` 是尺度与颜色的唯一数值来源，`.impeccable/design.json` 的 `extensions.tokens` 保存逐项一致的规范记录。
+`src/tokens.css` 是全站颜色与尺度的唯一定义源，`.impeccable/design.json` 的 `extensions.tokens` 保持 1:1 机器可读镜像。
 
 | 类别 | Token | 值与用途 |
 | --- | --- | --- |
-| 字体 | `--font` / `--font-display` | Segoe UI、Microsoft YaHei、system-ui / Noto Serif SC、Songti SC、SimSun；后者仅首页主标题 |
+| 字体 | `--font` / `--font-display` | 系统无衬线栈 / 自托管 `Noto Serif SC` 600 & 700 WOFF + 衬线回退 |
 | 正文与弱文字 | `--ink` / `--muted` | `#173b3d` / `#65776b` |
-| 纸面、海面与次级表面 | `--paper` / `--ocean` / `--surface-alt` | `#f7f6f0` / `#b8d8d2` / `#e9ede3` |
-| 强调、焦点与分隔线 | `--accent` / `--focus` / `--line` | `#b65c35` / `#9a4c26` / `#d6ded3` |
+| 表面与海面 | `--paper` / `--ocean` / `--surface-alt` | `#f7f6f0` / `#b8d8d2` / `#e9ede3` |
+| 强调、反白、焦点与边框 | `--accent` / `--on-accent` / `--focus` / `--line` | `#b65c35` / `#ffffff` / `#9a4c26` / `#d6ded3` |
 | 五资源 | `--wood` / `--brick` / `--sheep` / `--wheat` / `--ore` | `#397456` / `#ae674a` / `#66863e` / `#a28027` / `#637e8c` |
 | 行动反馈 | `--feedback-gain` / `--feedback-robber` / `--feedback-select` | `#c99b3f` / `#493e57` / `#c99b3f` |
-| 字阶 | `--font-size-{值}` | 11 / 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32px |
-| 字重 | `--font-weight-{值}` | 400 / 500 / 600 / 700 / 800 |
-| 图标 | `--icon-inline` / `--icon-button` / `--icon-toolbar` / `--icon-empty` | 16 / 20 / 24 / 40px |
-| 图标描边 | `--icon-stroke` | 1.65；包括空状态 |
-| 圆角 | `--radius-sm` / `--radius-md` / `--radius-lg` / `--radius-pill` / `--radius-circle` | 8px / 12px / 14px / 999px / 50% |
-| 卡坦圆角别名 | `--radius-control` / `--radius-panel` | `var(--radius-sm)` / `var(--radius-md)`，即 8px / 12px |
-| 间距 | `--space-1` … `--space-6` | 4 / 8 / 12 / 16 / 24 / 32px |
-| 静置阴影 | `--shadow-1` | `0 3px 14px #173b3b14` |
-| 浮动阴影 | `--shadow-2` | `0 7px 24px #21483b12` |
-| 弹窗阴影 | `--shadow-3` | `0 16px 44px #173b3b26` |
-| 层级 | `--z-base` / `--z-sticky` / `--z-dock` / `--z-banner` / `--z-menu` / `--z-modal` / `--z-toast` | 0 / 10 / 20 / 30 / 40 / 50 / 60 |
-| 动效时长 | `--duration-1` / `--duration-2` / `--duration-3` | 120ms / 180ms / 240ms |
-| 缓动 | `--ease` | `cubic-bezier(.2,.7,.3,1)` |
-| 触控目标 | `--touch-size` | 44px；宽高均至少 44px，紧凑控件用 padding 或伪元素扩展热区 |
+| 字阶 | `--font-size-{值}` | `11 / 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32px` |
+| 字重 | `--font-weight-{值}` | `400 / 500 / 600 / 700 / 800` |
+| 图标 | `--icon-inline` / `--icon-button` / `--icon-toolbar` / `--icon-empty` / `--icon-stroke` | `16 / 20 / 24 / 40px` / `1.65` |
+| 圆角 | `--radius-sm` / `--radius-md` / `--radius-lg` / `--radius-pill` / `--radius-circle` | `8px / 12px / 14px / 999px / 50%`（别名 `--radius-control`/`--radius-panel`） |
+| 间距 | `--space-1` … `--space-6` | `4 / 8 / 12 / 16 / 24 / 32px` |
+| 阴影 | `--shadow-1` / `--shadow-2` / `--shadow-3` | 三档海岸暖灰软阴影 |
+| 层级 | `--z-base` … `--z-toast` | `0 / 10 / 20 / 30 / 40 / 50 / 60` |
+| 动效 | `--duration-1` / `--duration-2` / `--duration-3` / `--ease` | `120ms / 180ms / 240ms` / `cubic-bezier(.2,.7,.3,1)` |
+| 触控目标 | `--touch-size` | `44px`（全站交互命中热区 `≥ 44×44px`） |
 
-焦点环统一为 `2px solid var(--ui-focus)`，`outline-offset:2px`，其中 `--ui-focus` 是 `--focus` 的别名。`prefers-reduced-motion:reduce` 只在 tokens 中将三个时长 token 置为 `0ms`，使用这些 token 的界面动效随之关闭。布局宽度断点为 640 / 950 / 1190px，短横屏统一使用 `(max-height:600px)` 条件；棋盘与卡牌几何尺寸不受间距尺度限制。
+- **焦点环**：全站 `:focus-visible` 统一 `3px solid var(--focus)` 与 `outline-offset: 3px`。
+- **减动效**：`@media (prefers-reduced-motion: reduce)` 在 `src/tokens.css` 中将 `--duration-1/2/3` 统一置为 `0ms`；站内减动效开关同步抑制回合脉冲与 3D 展示/镜头动画。
 
-短横屏仅由 `table.css`（基础舞台、手牌与回合栏）和 `ui/theme.css`（首页、弹窗、交易、反馈与最终 HUD）各一段 `(orientation: landscape) and (max-height: 600px)` 管理。横屏段内可复用 640px 宽度分档；竖屏不触发双栏交易/开桌布局。1190px 以上的宽屏增强使用严格大于，避免与 1190px 以下规则同时命中。
+## Components & Craft
 
-## Components
+- **「一起玩」左上归航芯片（`.lobby-return-button`）**：固定位于左上角（`44×44px`，品牌前），显示 `←` 图标与右上角倾斜四格家族微徽记（`#b65c35`/`#397456`/`#a28027`/`#173b3d`），`aria-label` 与 `title` 严格为「返回游戏大厅」。全站唯一入口，设置/玩家面板/结算窗不重复放返回大厅链接。
+- **归航保席协议红线**：候场与对局中点击归航芯片弹出确认窗，确认后**一律只安全断开当前连接，不发送 `leave` 也不清除本地恢复凭据**，房主与非房主均保留原席位并可通过首页「继续」或原链接回到同一座位。主动腾位仅走独立的「退出房间」，房主「解散房间」独立带二次确认。
+- **实体牌券感房间码芯片（`.room-code-chip`）**：候场与局内顶栏共享，带虚线票根内边与复制图标（`aria-label="复制房间码"`）。点击复制带站点前缀（`A-`/`C-`）的公开码并经系统 Toast 频道提示「已复制房间码」；剪贴板不可用时平滑降级为支持遮罩 / `×` / `Esc` 三关闭的手动复制窗（`#copy-dialog`）。
+- **「轮到你了」多模态信号**：轮到我方可行动回合时，南侧 `#play-dock` 边框高亮并触发 1 次柔和呼吸脉冲（减动效模式下为静态高亮框）；同时由 `src/sound-cues.js` 通过纯 Web Audio 合成播放温润克制的木质轻叩提示音（另含掷骰脆响与落子低叩），默认开启、顶栏与设置可一键静音，按房间/回合去重并遵守刷新静默与非活跃静音。
+- **弹窗关闭与焦点**：常规原生 `<dialog>` 统一配置 `closedby="any"` 并保留 Safari 遮罩点击回退（`src/dialogs.js`），全部支持点遮罩、`×`、`Esc` 三关闭与焦点自动归还；`dialog:modal` 与 `dialog::backdrop` 均声明 `overscroll-behavior: contain` 防止背景滚动穿透。
+- **交易与资源卡**：资源卡使用 `--paper`、数量固定 `18px/700`，缺料或零库存使用 `saturate(.4)` 与 `--muted`。交易页签采用 `2px --accent` 下划线，五列步进器采用纵向 `44×44px` 点击区配 `32px` 圆形视觉，确认区保留在弹窗正常滚动流内。
 
-选择建造后，合法位置出现浅金色标记；点击位置提交一次服务端操作。悬停显示地块产出信息。可旋转/缩放，提供复位按钮和 2D 棋盘备用。状态通过文字、图标和颜色共同表达。二维棋盘上的合法位置可用 Tab 聚焦、Enter 落子。
+## In-Game Feedback
 
-首页示例与对局调用同一道路网络和建筑构建入口，复用当前建筑模型、回退、所属颜色及相同玩家道路的转角连接；四处村庄沿六段道路依次建造，其中两处升级城市，30 秒舒缓循环，镜头约 5 分钟转一圈。拖动、缩放或点击地图即暂停，可恢复展示或复位。弹窗和页面隐藏暂停时钟；减少动态效果与 2D 使用静态示例。示例不经过游戏动作、行动提示或网络连接；进入房间清除展示层并恢复房间默认视角，切换渲染器或离开页面释放实例、资源和动画。
+- **两级操作防误触**：掷骰子、结束回合、接受报价等明确单步动作直达提交并在等待服务端确认期间锁定防双击；建造（道路/村庄/城市）与移动强盗采用先选模式/高亮合法落点、再点棋盘落点提交的两段式交互，点空白处或 `Esc` 可取消预选。
+- **强制决策窗暂收与恢复**：7 点弃牌与强盗选目标为规则强制决策，禁止误触遮罩跳过，但提供「暂收看盘面」按钮收起查看棋盘，并在顶部回合横幅保留「继续弃牌 / 继续选择」一键重开。
+- **双频道通知引擎与地图避让**：
+  - **频道 A（系统 Toast，`#toast`，`z-index: 60`）**：负责复制房间码、邀请成功、重连与操作校验提示。
+  - **频道 B（局内公开行动播报，`#action-feedback`，`z-index: 30`）**：基于 `NoticeQueue` 与 `ActionFeedbackCursor` 按服务端事件 ID 去重、重连不重播历史、突发合并摘要、弹窗打开时暂停队列，并通过 `placeMapBubble()` 避让数字标、手牌、玩家轨与底部操作坞。
 
 ## Do's and Don'ts
 
-- 保持五种资源的界面颜色、图标与棋盘地形对应。
-- 数字标记和合法位置必须优先清晰，不能被景物遮挡。
-- 手机保留完整棋盘和当前关键操作；可以收起辅助记录，不能把必须处理的任务藏进辅助面板。
-
-Three.js 程序化几何构建六边形地块、树、矿山、农田、羊、海岸、村庄、城市和道路。`src/terrain.js` 管理确定的地形变化和实例批次，`src/board3d.js` 管理层更新、交互、渲染及资源池，`src/board.js` 保留二维备用。装饰保留中央数字净空与边缘道路通道；运行时没有远端贴图、商业原版图像或字体依赖。素材来源、许可和性能预算见 `docs/terrain-art-and-layout.md`。
-
-## Stage 5 component treatment
-
-- 首页展示岛与海面不变。三入口 dock 使用 paper 95% alpha、shadow-2、radius-panel；开桌按钮使用 accent 底与白字（对比度约 4.59:1），其余入口为 surface-alt。hover 使用 focus，保持白字。
-- 回合横幅只使用 shadow-2。你的回合左侧使用 3px 当前玩家色，等待回合使用 muted；玩家色通过 playerStyle 注入，保留现有任务说明与快捷操作。
-- 资源卡使用 paper，数量固定 18px/700。零库存或当前查看建造费用不足的资源使用 saturate(.4)，数量文字使用 muted；免费建造仍按原费用规则呈现，不改变动作资格。两位数量留出空间，不通过缩小文字来挤进窄卡。
-- 交易选中页签使用 accent 2px 下划线。步进器采用上下排列的 44×44px 点击区、32px 圆形视觉，以免五列中的点击区相互覆盖。预览与反馈按当前动作资格使用 wood / brick 文字和同色 10% alpha 底；自己的未成交报价保持中性，不误示为已经成交。
-- 交易内容与确认按钮留在同一个可滚动区域中，footer 不再覆盖内容。短横屏延续原双栏付出/获得布局，过长内容滚动访问；不宣称源码尺寸估算等同于三视口像素验收。
-- 3D 合法位置、选中和生产地面标记与 feedback-select/gain 对齐为 #c99b3f，强盗地面标记与 feedback-robber 对齐为 #493e57。保持深度测试、点击映射、几何、海面 #b8d8d2 和模型本身的暖色轮廓可读性。
-
-阶段 4 的 9 档字阶、4 档图标、640/950/1190 断点、两处短横屏规则归属与 180ms 常规动效继续有效。
+- **坚持**：保持五资源 UI 颜色、图标与棋盘地形一致；数字标记与合法落点优先清晰不被装饰或气泡遮挡；手机竖屏首页零滚动、短横屏手牌与操作坞同屏可达；所有交互控件热区 `≥ 44×44px`。
+- **禁止**：不在客户端把 3D 模型当成规则真相源；不在公共界面暴露任何隐藏手牌或未公开胜利点卡；不让返回大厅触发退房或清空恢复凭据；不给顶栏图标按钮加回可见汉字标签；不引入外部网络字体或大体积外链音频。
+- **最近验收基线（阶段 2，2026-11-30）**：覆盖桌面（`1280×800`）、手机竖屏（`390×844`）与短横屏（`667×375`）多断点实机验收，以及国内站（`SITE_EDITION=cn`）与海外站（`SITE_EDITION=global`）双站构建。

@@ -1,13 +1,10 @@
 /* Keep the existing island stage; compact only the visible entry controls. */
 .home .board-controls #home-motion { width:44px; padding:8px; }
-.at-home #home-welcome h1 { font-size:32px; }
-.at-home #entry-content .create-heading { margin-top:18px; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-card { min-height:76px; padding:10px 8px; flex-wrap:wrap; gap:6px; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-card>span { flex-basis:calc(100% - 36px); }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-card>.icon:last-child { margin-left:auto; }
-.at-home :is(#entry-dialog,#practice-dialog) .variant-card b { font-size:14px; white-space:nowrap; }
-.at-home #entry-content .practice-entry { margin-top:10px; }
+.at-home :is(#create-dialog,#practice-dialog) .variant-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.at-home :is(#create-dialog,#practice-dialog) .variant-card { min-height:76px; padding:10px 8px; flex-wrap:wrap; gap:6px; }
+.at-home :is(#create-dialog,#practice-dialog) .variant-card>span { flex-basis:calc(100% - 36px); }
+.at-home :is(#create-dialog,#practice-dialog) .variant-card>.icon:last-child { margin-left:auto; }
+.at-home :is(#create-dialog,#practice-dialog) .variant-card b { font-size:14px; white-space:nowrap; }
 .public-rooms #public-room-results { display:flex; flex-direction:column; }
 .public-room { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:center; padding:16px 0; }
 .public-room>.room-identity { grid-column:1; justify-content:flex-start; gap:8px; }
@@ -25,6 +22,6 @@
 .public-rooms button:focus-visible,.room-settings button:focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
 .player-circle { width:44px; height:44px; min-height:44px; }
 @media(max-width: 640px) {
-  .at-home :is(#entry-dialog,#practice-dialog) .variant-card { padding:10px 6px; gap:4px; }
+  .at-home :is(#create-dialog,#practice-dialog) .variant-card { padding:10px 6px; gap:4px; }
   .public-room { gap:8px; }
 }

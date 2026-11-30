@@ -91,7 +91,7 @@ test('sea-glass action feedback keeps visibility, positioning and bounded text b
   let line=false;root.walkRules(rule=>{if(rule.selector.includes('#action-feedback-leader'))line=true;});assert.ok(line,'map feedback retains its leader');
 });
 test('dialog roots use the twelve-pixel panel token and the retired columns stay removed',()=>{
-  const roots=new Set(['dialog','#stage-dialog','dialog, #stage-dialog','.at-home :is(#entry-dialog,#rooms-dialog,#practice-dialog,#rules-dialog,#report-dialog)']);
+  const roots=new Set(['dialog','#stage-dialog','dialog, #stage-dialog',':is(#create-dialog, #join-dialog, #practice-dialog, #copy-dialog)']);
   for(const {file,root} of stylesheets()) root.walkRules(rule=>{
     if(roots.has(rule.selector)) rule.walkDecls('border-radius',d=>assert.equal(d.value,'var(--radius-panel)',`${file}: ${rule.selector}`));
     if(['.table','.home','.table.home','.table.playing','.table.in-room:not(.playing)'].includes(rule.selector)) {
@@ -99,13 +99,10 @@ test('dialog roots use the twelve-pixel panel token and the retired columns stay
       rule.walkDecls('display',d=>assert.ok(!['grid','flex'].includes(d.value),`retired main layout in ${file}`));
     }
   });
-  const map=stylesheets().find(s=>s.file==='src/ui/theme.css').root;
-  let landscapeWidth=false;
-  map.walkRules(rule=>{if(rule.selector==='#entry-dialog'&&conditions(rule).some(c=>c.includes('orientation: landscape'))){
-    const d=Object.fromEntries(rule.nodes.filter(n=>n.type==='decl').map(n=>[n.prop,n.value]));
-    assert.equal(d['max-width'],'none','the retired generic dialog cap must not clip the two-column entry form');
-    assert.ok(d.width.includes('100vw'),'the landscape dialog still fits the viewport');landscapeWidth=true;
-  }});assert.ok(landscapeWidth);
+  const theme=stylesheets().find(s=>s.file==='src/ui/theme.css').root;
+  assert.equal(declarations(theme,'dialog')['max-width'],'min(440px, calc(100vw - var(--ui-space-3) * 2))');
+  assert.equal(declarations(theme,'dialog:modal')['overscroll-behavior'],'contain');
+  assert.equal(declarations(theme,'dialog::backdrop')['overflow'],'hidden');
   const tokens=stylesheets().find(s=>s.file==='src/tokens.css').root;
   const values=declarations(tokens,':root');
   const resolve=value=>value.replace(/var\((--[a-z-]+)\)/g,(_,name)=>resolve(values[name]));

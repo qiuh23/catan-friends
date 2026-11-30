@@ -37,6 +37,12 @@ const paths={
   knight:'M6 21V10l5-7h5l-1 4 4 4-4 3-3-2-2 4h7v5Z M13 7h.01',
   offline:'M4 4l16 16 M9 5a9 9 0 0 1 11 6 M4 10a9 9 0 0 0 5 9 M14 16l3 3 M12 12h.01',
   send:'m3 3 18 9-18 9 4-9Z M7 12h14',
+  copy:'M9 9h10v12H9Z M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
+  volume:'M11 5 6 9H3v6h3l5 4Z M15.5 8.5a5 5 0 0 1 0 7 M18.5 6a8.5 8.5 0 0 1 0 12',
+  volumeOff:'M11 5 6 9H3v6h3l5 4Z M16 9l5 6 M21 9l-5 6',
+  enter:'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4 M10 17l5-5-5-5 M15 12H3',
+  exit:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9',
+  chevronDown:'m6 9 6 6 6-6',
   shield:'m12 2 8 4v6c0 5-5 9-8 10-3-1-8-5-8-10V6Z M12 7v6 M12 17h.01',
 };
 export const icon=(name,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.island}"/></svg>`;

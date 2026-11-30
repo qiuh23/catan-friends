@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {chromium} from 'playwright';
 import {createServer} from '../server/index.js';
-import {openEntry} from './browser-stage-helpers.js';
+import {openCreateDialog, joinInvitedRoom} from './browser-stage-helpers.js';
 const out='test-results/day-night';await mkdir(out,{recursive:true});
 const dir=await mkdtemp(path.join(os.tmpdir(),'catan-day-night-'));let now=Date.now();
 const app=await createServer({development:true,port:0,host:'127.0.0.1',dataDir:dir,now:()=>now});
@@ -33,9 +33,9 @@ try{
   const afterDrag=await a.page.evaluate(()=>({time:window.__visualBoard.homeTime,cycle:window.__visualBoard.environment.getState().cycle,interrupted:window.__visualBoard.ambientInterrupted}));
   assert.ok(afterDrag.interrupted&&afterDrag.time>beforeDrag.time&&afterDrag.cycle>beforeDrag.cycle,'drag stopped or reset scene animation');
   await a.page.screenshot({path:`${out}/home-day.png`});results.home={before:homeBefore,after:homeAfter};
-  await openEntry(a.page);await a.page.locator('#nickname').fill('日夜房主');await a.page.getByRole('button',{name:'创建好友房间'}).click();await a.wait(s=>s.phase==='lobby');const room=new URL(a.page.url()).searchParams.get('room');
-  for(const [i,peer] of [b,c].entries()){await peer.page.goto(`${url}/?room=${room}`);await openEntry(peer.page);await peer.page.locator('#nickname').fill(`日夜玩家${i+1}`);await peer.page.getByRole('button',{name:'加入房间',exact:true}).click();await peer.wait(s=>s.players.length>=2);await peer.page.locator('[data-action=ready]').click();await peer.wait(s=>s.players.find(p=>p.id===s.me).ready);}
-  await a.wait(s=>s.players.length===3&&s.players.slice(1).every(p=>p.ready));await a.page.getByRole('button',{name:'开始探索'}).click();await a.wait(s=>s.phase==='setup-settlement');
+  await openCreateDialog(a.page,'日夜房主');await a.page.locator('#create-room').click();await a.wait(s=>s.phase==='lobby');const room=new URL(a.page.url()).searchParams.get('room');
+  for(const [i,peer] of [b,c].entries()){await peer.page.goto(`${url}/?room=${room}`);await joinInvitedRoom(peer.page,`日夜玩家${i+1}`,room);await peer.wait(s=>s.players.length>=2);await peer.page.locator('[data-action=ready]').click();await peer.wait(s=>s.players.find(p=>p.id===s.me).ready);}
+  await a.wait(s=>s.players.length===3&&s.players.slice(1).every(p=>p.ready));await a.page.getByRole('button',{name:'开始游戏',exact:true}).click();await a.wait(s=>s.phase==='setup-settlement');
   for(const peer of [a,b,c])await peer.page.waitForFunction(()=>window.__visualBoard?.renderer.domElement.dataset.models&&JSON.parse(window.__visualBoard.renderer.domElement.dataset.models).tiles===19);
   // Actual game actions, not environment setters: build both opening settlements
   // for every player through the production WebSocket/Room authority.

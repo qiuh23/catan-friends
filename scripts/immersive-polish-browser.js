@@ -2,7 +2,7 @@ import {chromium,webkit} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {openPolishFixture,polishGame,polishURL} from './immersive-polish-fixture.js';
-import {openStagePanel,closeStagePanel,toggleBoard} from './browser-stage-helpers.js';
+import {openStagePanel,closeStagePanel,toggleBoard,openCreateDialog} from './browser-stage-helpers.js';
 
 const errors=[],results=[],engines=process.env.POLISH_ENGINE?[[process.env.POLISH_ENGINE,process.env.POLISH_ENGINE==='webkit'?webkit:chromium]]:[['chromium',chromium],['webkit',webkit]];
 await mkdir('test-results/immersive-polish',{recursive:true});
@@ -25,16 +25,33 @@ for(const [engine,type] of engines){
   try{
     for(const [name,viewport,touch] of (process.env.POLISH_PHASE==='game'?[]:[['desktop',{width:1366,height:768},false],['portrait',{width:390,height:844},true],['short-landscape',{width:667,height:320},true]])){
       const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch}),page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(polishURL);await page.locator('#board canvas[data-camera]').waitFor();
-      await viewportFits(page,'#home-dock button,.topbar button');await shot(page,`${engine}-home-${name}`);
-      await page.locator('[data-action="openEntry"]').click();await page.locator('#nickname').fill('保留昵称');assert.equal(await page.locator('#entry-dialog input[id^="create-count-"]').count(),0,'friend room still asks users to predict count');
-      await page.locator('#entry-title').click();assert.ok(await page.locator('#entry-dialog').isVisible(),'inside click dismissed entry');await outside(page,'#entry-dialog');assert.equal(await page.locator('#entry-dialog[open]').count(),0);
-      await page.locator('[data-action="openEntry"]').click();assert.equal(await page.locator('#nickname').inputValue(),'保留昵称');await page.locator('#create-friendlyRobber').check();await page.locator('#create-harbormaster').check();await page.locator('#entry-dialog [data-action="practice"]').click();
-      await page.locator('label[for="practice-count-6"]').click();assert.ok(await page.locator('#practice-count-6').isChecked());assert.ok(await page.locator('#practice-friendlyRobber').isChecked());await shot(page,`${engine}-practice-config-${name}`);await outside(page,'#practice-dialog');assert.equal(await page.locator('#practice-dialog[open]').count(),0);assert.ok(await page.locator('#entry-dialog').isVisible(),'closing top practice dialog closed underlying entry');
-      await page.keyboard.press('Escape');assert.equal(await page.locator('#entry-dialog[open]').count(),0);await context.close();
+      await viewportFits(page,'#home-dock button,#home-rooms-details > summary,.topbar a,.topbar button');await shot(page,`${engine}-home-${name}`);
+      await openCreateDialog(page,'保留昵称');
+      const create=page.locator('#create-dialog');
+      assert.equal(await create.locator('input[name="create-count"]').count(),0,'friend room still asks users to predict count');
+      await page.locator('#create-title').click();
+      assert.ok(await create.isVisible(),'inside click dismissed creation');
+      await page.locator('#create-friendlyRobber').check();await page.locator('#create-harbormaster').check();
+      await outside(page,'#create-dialog');await create.waitFor({state:'hidden'});
+      assert.equal(await page.locator('#home-dock #nickname').inputValue(),'保留昵称');
+
+      const practiceTrigger=page.locator('#home-dock').getByRole('button',{name:'单人练习',exact:true});
+      await practiceTrigger.click();
+      await page.locator('label[for="practice-count-6"]').click();
+      await page.locator('#practice-friendlyRobber').check();
+      assert.ok(await page.locator('#practice-count-6').isChecked());
+      assert.equal(await page.locator('dialog[open]').count(),1,'practice opened over another dialog');
+      await shot(page,`${engine}-practice-config-${name}`);
+      await outside(page,'#practice-dialog');await page.locator('#practice-dialog').waitFor({state:'hidden'});
+      await page.waitForFunction(()=>document.activeElement?.dataset.action==='homePractice');
+      await page.locator('#home-dock [data-action="openCreate"]').click();
+      assert.ok(await page.locator('#create-friendlyRobber').isChecked());
+      assert.ok(await page.locator('#create-harbormaster').isChecked());
+      await page.keyboard.press('Escape');await create.waitFor({state:'hidden'});await context.close();
       for(const count of [3,4,5,6]){
         const client=await openPolishFixture(browser,{count,phase:'lobby',viewport,touch,errors}),p=client.page;
         await waitPhase(client,'lobby');await viewportFits(p,'#play-dock button,#stage-tools button,#player-orbit button');assert.ok(await p.locator('#play-dock [data-action="start"]').isVisible(),'start is hidden');assert.equal(await p.locator('#play-dock [data-action="start"]').isDisabled(),false);
-        assert.match(await p.locator('#turn-banner').innerText(),count>4?/5.?6|扩充/:/基础/);await shot(p,`${engine}-lobby-${count}-${name}`);
+        assert.equal(await p.locator('.waiting-banner > strong').innerText(),`私密房间 · ${count} / 6 人`);await shot(p,`${engine}-lobby-${count}-${name}`);
         if(name==='portrait'){
           await p.locator('#play-dock [data-action="start"]').click();await p.waitForFunction(()=>document.querySelector('#table').classList.contains('playing')&&!document.querySelector('#table').classList.contains('waiting'));
           assert.equal(client.game.board.tiles.length,count>4?30:19);assert.equal(client.game.deck.length,count>4?34:25);assert.equal(client.game.options.friendlyRobber,true);assert.equal(client.game.options.harbormaster,true);
@@ -63,10 +80,17 @@ for(const [engine,type] of engines){
       await page.goBack();await page.locator('#stage-dialog[open]').waitFor({state:'hidden'});assert.equal(page.url(),roomURL,'system Back lost the current room URL');await openStagePanel(page,'openChat');assert.equal(await page.locator('#chat-message').inputValue(),'不会丢失的聊天草稿','system Back lost chat draft');await closeStagePanel(page);assert.equal(page.url(),roomURL,'closing room dialog returned to a stale URL');
       await page.locator('[data-action="trade"]:visible').click();await page.locator('.resource-pick[data-side="give"][data-resource="wood"]').click();await page.locator('.resource-pick[data-side="want"][data-resource="brick"]').click();await page.locator('.resource-pick[data-side="want"][data-resource="brick"]').click();await outside(page);assert.equal(client.actions.filter(a=>a.type==='offerTrade').length,0);await page.locator('[data-action="trade"]:visible').click();assert.equal(await page.locator('.exchange-body>.exchange-resources:nth-child(2) .exchange-card.wood output').textContent(),'1');assert.equal(await page.locator('.exchange-body>.exchange-resources:last-child .exchange-card.brick output').textContent(),'2');await closeStagePanel(page);
       client.set(polishGame(6,{phase:'discard'}));await page.locator('#discard-form').waitFor();await page.locator('#discard-wood').fill('2');await outside(page);assert.ok(await page.locator('#discard-form').isVisible(),'required discard disappeared on backdrop');assert.equal(await page.locator('#discard-wood').inputValue(),'2');assert.equal(client.actions.filter(a=>a.type==='discard').length,0);assert.equal(client.game.phase,'discard');await shot(page,`${engine}-${practice?'practice':'human'}-required-discard`);
-      await page.keyboard.press('Escape');await page.locator('[data-action="focusTask"]:visible').click();assert.equal(await page.locator('#discard-wood').inputValue(),'2');await client.context.close();
+      await page.locator('#stage-dialog').getByRole('button',{name:'暂收看盘面',exact:true}).click();
+      await page.locator('#stage-dialog').waitFor({state:'hidden'});
+      await page.locator('#turn-banner').getByRole('button',{name:'继续弃牌',exact:true}).click();
+      assert.equal(await page.locator('#discard-wood').inputValue(),'2');await client.context.close();
     }
     const peer=await openPolishFixture(browser,{count:4,me:'p1',errors});assert.equal(await peer.page.locator('#stage-tools [data-action="pauseGame"]').count(),0);peer.setPaused(true);await peer.page.waitForTimeout(60);assert.equal(await peer.page.locator('[data-action="resumeGame"]').count(),0);await peer.context.close();
-    const result=await openPolishFixture(browser,{count:6,phase:'finished',viewport:{width:390,height:844},touch:true,errors});await result.page.locator('#stage-dialog[open]').waitFor();await shot(result.page,`${engine}-result-portrait`);await result.page.locator('[data-action="rematch"]').click();await waitPhase(result,'lobby');await viewportFits(result.page,'#play-dock button,#stage-tools button,#player-orbit button');assert.equal(result.game.phase,'lobby');assert.equal(result.game.options.friendlyRobber,true);assert.equal(await result.page.locator('#stage-dialog[open]').count(),0,'result dialog remained over the rematch lobby');await shot(result.page,`${engine}-rematch-lobby`);await result.page.locator('#play-dock [data-action="start"]').click();await result.page.waitForFunction(()=>!document.querySelector('#table').classList.contains('waiting'));assert.equal(result.game.phase,'setup-settlement');assert.equal(result.game.board.tiles.length,30);await result.context.close();
+    const result=await openPolishFixture(browser,{count:6,phase:'finished',viewport:{width:390,height:844},touch:true,errors});
+    await result.page.locator('#stage-tools .room-code-chip').waitFor();
+    await openStagePanel(result.page,'openResult');
+    await shot(result.page,`${engine}-result-portrait`);
+    await result.page.getByRole('button',{name:'再来一局',exact:true}).click();await waitPhase(result,'lobby');await viewportFits(result.page,'#play-dock button,#stage-tools button,#player-orbit button');assert.equal(result.game.phase,'lobby');assert.equal(result.game.options.friendlyRobber,true);assert.equal(await result.page.locator('#stage-dialog[open]').count(),0,'result dialog remained over the rematch lobby');await shot(result.page,`${engine}-rematch-lobby`);await result.page.locator('#play-dock [data-action="start"]').click();await result.page.waitForFunction(()=>!document.querySelector('#table').classList.contains('waiting'));assert.equal(result.game.phase,'setup-settlement');assert.equal(result.game.board.tiles.length,30);await result.context.close();
   }finally{await browser.close();}
 }
 assert.deepEqual(errors,[]);await writeFile('test-results/immersive-polish/results.json',JSON.stringify({scope:'Local browser viewport/touch protocol fixtures; no physical phone validation',results,errors},null,2));console.log(`Immersive polish acceptance passed: ${results.length} screenshots, lobby 3–6, phone layouts, automatic maps, drafts/dialogs, required decisions, pause permissions, results/rematch.`);

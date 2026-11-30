@@ -2,11 +2,12 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { useSyncExternalStore } from "react";
 import { COSTS } from "../../shared/game.js";
+import { isPlayableTurn } from "../sound-cues.js";
 import { LABELS } from "../../shared/board.js";
-import { Icon, Button } from "./primitives";
+import { Icon, Button, LobbyReturnChip, SoundToggle } from "./primitives";
 import {
-  HomePanel,
-  PublicRooms,
+  HomeDock,
+  EntryDialogs,
   OptionsFields,
   PlayerOrbit,
   LobbyControls,
@@ -28,85 +29,36 @@ function Interface() {
   const m = useSyncExternalStore(subscribe, () => snapshot),
     room = m as RoomModel,
     s = m.state;
+  const editionLabel = m.backendId === "local" ? "本地" : m.domestic ? "国内站" : "海外站";
+  const activeTurn = m.status === "connected" && isPlayableTurn(s);
   return (
     <>
-      <header className="topbar">
-        <a
-          className="brand"
-          data-home-link=""
-          href="/"
-          aria-label="卡坦岛好友桌首页"
-        >
-          <span className="brand-mark">
-            <Icon name="island" />
-          </span>
-          <span>
-            卡坦岛 <small>好友桌</small>
-          </span>
-        </a>
-        <span className="entry-server">
-          {
-            { local: "本地", aliyun: "国内站", cloudflare: "海外站" }[
-              m.backendId as "local" | "aliyun" | "cloudflare"
-            ]
-          }
-        </span>
-        <div id="room-meta">
-          {m.code ? (
-            <>
-              <span className={`connection ${m.status}`}>
-                <i />
-                {m.statusText}
-              </span>
-              <span className="room-code">房间 {m.publicCode}</span>
-              <Button action="invite" className="text-button">
-                <Icon name="link" />
-                <span>邀请好友</span>
+      <header className="topbar" hidden={Boolean(s)}>
+        {!s && (
+          <>
+            <div className="topbar-left">
+              <LobbyReturnChip lobbyURL={m.lobbyURL} inRoom={Boolean(m.code)} />
+              <a className="brand" data-home-link="" href="/" aria-label="卡坦岛好友桌首页">
+                <span className="brand-mark"><Icon name="island" /></span>
+                <span>卡坦岛 <small className="entry-server">{editionLabel}</small></span>
+              </a>
+            </div>
+            <nav>
+              <SoundToggle enabled={m.soundEnabled} />
+              <Button action="openQuality" aria-label="画质设置" title="画质设置">
+                <Icon name="settings" />
               </Button>
-              {s ? (
-                <Button action="home" className="square" aria-label="返回首页">
-                  <Icon name="back" />
-                </Button>
-              ) : (
-                <Button action="home" className="text-button">
-                  取消连接
+              <Button action="rules" aria-label="玩法规则" title="玩法规则">
+                <Icon name="book" />
+              </Button>
+              {!m.domestic && (
+                <Button action="report" aria-label="隐私 / 举报" title="隐私 / 举报">
+                  <Icon name="shield" />
                 </Button>
               )}
-            </>
-          ) : (
-            <span className="header-note">把朋友聚在一张桌上</span>
-          )}
-        </div>
-        <nav>
-          {m.lobbyURL && (
-            <a
-              className="text-button"
-              data-lobby-link=""
-              href={m.lobbyURL}
-              aria-label="返回游戏大厅"
-              title="返回游戏大厅"
-            >
-              <Icon name="back" />
-            </a>
-          )}
-          <Button action="openQuality" className="text-button" aria-label="画质设置" title="画质设置">
-            <Icon name="settings" />
-          </Button>
-          <Button action="rules" className="text-button" aria-label="玩法指南">
-            <Icon name="book" />
-            <span>玩法指南</span>
-          </Button>
-          {!m.domestic && (
-            <Button
-              action="report"
-              className="text-button"
-              aria-label="隐私 / 举报"
-              title="隐私 / 举报"
-            >
-              <Icon name="shield" />
-            </Button>
-          )}
-        </nav>
+            </nav>
+          </>
+        )}
       </header>
       <main
         id="table"
@@ -186,7 +138,11 @@ function Interface() {
         <nav id="stage-tools" aria-label="对局工具">
           {s && <StageTools model={room} />}
         </nav>
-        <section id="play-dock" aria-label="建设与回合操作">
+        <section
+          id="play-dock"
+          className={activeTurn ? `your-turn${m.turnPulse ? " turn-pulse" : ""}` : undefined}
+          aria-label="建设与回合操作"
+        >
           {s &&
             (s.phase === "lobby" ? (
               <LobbyControls model={room} />
@@ -201,20 +157,7 @@ function Interface() {
         <section id="home-welcome" aria-label="欢迎来到卡坦岛">
           <h1>开拓这座岛</h1>
         </section>
-        <nav id="home-dock" aria-label="开始游戏" hidden={Boolean(s)}>
-          <Button action="openEntry" className="primary">
-            <Icon name="island" />
-            <span>开桌 / 加入</span>
-          </Button>
-          <Button action="homePractice">
-            <Icon name="bot" />
-            <span>人机练习</span>
-          </Button>
-          <Button action="openRooms">
-            <Icon name="users" />
-            <span>在线房间</span>
-          </Button>
-        </nav>
+        <HomeDock model={m} />
         <div id="home-safe-area" aria-hidden="true" />
       </main>
       <section id="quality-hint" className="quality-hint" aria-label="画质建议" hidden={!m.qualityHint}>
@@ -223,7 +166,7 @@ function Interface() {
         <Button action="keepQuality">保持</Button>
         <Button action="dismissQualityHint" className="square" aria-label="关闭画质建议"><Icon name="close" /></Button>
       </section>
-      <dialog id="quality-dialog" aria-labelledby="quality-dialog-title">
+      <dialog id="quality-dialog" closedby="any" aria-labelledby="quality-dialog-title">
         <div className="dialog-heading">
           <h2 id="quality-dialog-title">画质设置</h2>
           <Button action="closeQuality" className="square" aria-label="关闭画质设置"><Icon name="close" /></Button>
@@ -246,7 +189,7 @@ function Interface() {
           {s && m.stagePanel && <StageContent model={room} />}
         </div>
       </dialog>
-      <dialog id="room-dialog" aria-labelledby="room-dialog-title">
+      <dialog id="room-dialog" closedby="any" aria-labelledby="room-dialog-title">
         <div className="dialog-heading">
           <h2 id="room-dialog-title">{m.confirmation?.title}</h2>
           <Button
@@ -288,13 +231,13 @@ function Interface() {
         </div>
       </dialog>
       <div id="toast" popover="manual" role="status" aria-live="polite" aria-atomic="true" />
-      <dialog id="rules-dialog">
+      <dialog id="rules-dialog" aria-labelledby="rules-title" closedby="any">
         <div className="dialog-heading">
-          <h2>玩法规则</h2>
+          <h2 id="rules-title">玩法规则</h2>
           <Button
             action="closeRules"
             className="square"
-            aria-label="关闭玩法指南"
+            aria-label="关闭玩法规则"
           >
             <Icon name="close" />
           </Button>
@@ -302,7 +245,7 @@ function Interface() {
         <Rules domestic={m.domestic} />
       </dialog>
       {!m.domestic && (
-        <dialog id="report-dialog" aria-labelledby="report-title">
+        <dialog id="report-dialog" closedby="any" aria-labelledby="report-title">
           <div className="dialog-heading">
             <h2 id="report-title">隐私 / 举报</h2>
             <Button
@@ -318,9 +261,9 @@ function Interface() {
           </div>
         </dialog>
       )}
-      <dialog id="practice-dialog" aria-labelledby="practice-title">
+      <dialog id="practice-dialog" closedby="any" aria-labelledby="practice-title">
         <div className="dialog-heading">
-          <h2 id="practice-title">人机练习</h2>
+          <h2 id="practice-title">单人练习</h2>
           <Button
             action="closePractice"
             className="square"
@@ -359,39 +302,25 @@ function Interface() {
             disabled={m.busy}
           >
             <Icon name="bot" />
-            开始练习 <Icon name="arrow" />
+            开始游戏
           </button>
         </form>
       </dialog>
-      <dialog id="entry-dialog" aria-labelledby="entry-title">
+      <EntryDialogs model={m} />
+      <dialog id="copy-dialog" aria-labelledby="copy-title" closedby="any">
         <div className="dialog-heading">
-          <h2 id="entry-title">开桌 / 加入</h2>
-          <Button
-            action="closeEntry"
-            className="square"
-            aria-label="关闭开始游戏"
-          >
-            <Icon name="close" />
-          </Button>
+          <h2 id="copy-title">{m.manualCopy?.title}</h2>
+          <Button action="closeCopy" className="square" aria-label="关闭手动复制">×</Button>
         </div>
-        <div id="entry-content">
-          <HomePanel model={m} />
-        </div>
-      </dialog>
-      <dialog id="rooms-dialog" aria-label="在线房间">
-        <div className="dialog-heading">
-          <h2>在线房间</h2>
-          <Button
-            action="closeRooms"
-            className="square"
-            aria-label="关闭在线房间"
-          >
-            <Icon name="close" />
-          </Button>
-        </div>
-        <div id="rooms-content">
-          <PublicRooms model={m} />
-        </div>
+        <p id="copy-description">{m.manualCopy?.description}</p>
+        <input
+          id="copy-manual-value"
+          aria-label={m.manualCopy?.title}
+          aria-describedby="copy-description"
+          value={m.manualCopy?.value || ""}
+          readOnly
+        />
+        <Button action="closeCopy" className="primary">完成</Button>
       </dialog>
     </>
   );
@@ -478,7 +407,7 @@ function Rules({ domestic }: { domestic: boolean }) {
         普通真人房：房主离线后保留 30 分钟。暂停会停止对局操作和电脑
         {!domestic && "，聊天仍可用"}。主动暂停：本次暂停首次离线后最多 4
         小时，短暂重连不顺延。练习离线保留 10
-        分钟，暂停不延长。房主在线时不会因普通闲置关闭。对局中暂离保留身份；等待阶段非房主主动退座释放席位。解散由房主单独确认。
+        分钟，暂停不延长。房主在线时不会因普通闲置关闭。返回游戏大厅一律暂离并保留座位；等待阶段非房主主动点「退出房间」才会释放席位。解散由房主单独确认。
       </p>
     </div>
   );

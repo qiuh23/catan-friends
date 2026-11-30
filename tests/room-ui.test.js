@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gameLobbyURL, roomAvailability, remainingTime, rulesLabel, leaveDescription, mergeRoomPages } from '../src/room-ui.js';
+import { gameLobbyURL, roomAvailability, remainingTime, rulesLabel, safeReturnDescription, leaveDescription, mergeRoomPages } from '../src/room-ui.js';
 
 test('lobby return only uses the verified server destination and no identity',()=>{
   assert.equal(gameLobbyURL('aliyun'),null); // Global test build exposes only its own lobby.
@@ -27,7 +27,9 @@ test('rules and leaving describe actual seat and room semantics',()=>{
   assert.equal(rulesLabel(),'经典基础版');assert.match(rulesLabel({harbormaster:true}),/卡坦港口/);
   assert.match(rulesLabel({playerExpansion:'five-six-2025'}),/5–6 人扩充/);
   assert.match(leaveDescription({lobby:true,host:false}),/释放席位/);
-  assert.match(leaveDescription({lobby:false,host:true,paused:true}),/重连不延长/);
+  assert.match(leaveDescription({lobby:false,host:true}),/清除本机快捷恢复记录/);
+  assert.match(safeReturnDescription({lobby:true,host:false,target:'游戏大厅'}),/返回游戏大厅，当前房间与座位保留/);
+  assert.match(safeReturnDescription({lobby:false,host:true,paused:true}),/重连不延长/);
   assert.match(leaveDescription({lobby:false,host:true,practice:true}),/10 分钟/);
 });
 test('directory pagination replaces updated duplicates and preserves previous pages',()=>{

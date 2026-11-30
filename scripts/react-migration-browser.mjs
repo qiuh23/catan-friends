@@ -3,6 +3,8 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {createGame, addPlayer, viewFor} from '../shared/game.js';
 import {openFixture, testURL} from './map-first-fixture.js';
+import {openStagePanel} from './browser-stage-helpers.js';
+import {returnFromRoom} from './room-departure-browser-helpers.js';
 
 // Manual review of the real root entry. The existing fixture runs the shared
 // rules and privacy projection; it does not verify durable room persistence.
@@ -222,19 +224,19 @@ async function homeRecovery(client,canvas,label) {
   const p=client.page;
   if(await p.locator('#stage-dialog').isVisible())await outside(p);
   const originalToken=client.wire.helloTokens.at(-1),held=structuredClone(client.game.players[0].hand);
-  await p.locator('[data-action="openSettings"]:visible').click();
-  await p.locator('#stage-dialog [data-action="home"]').click();
-  await p.locator('#room-dialog').waitFor();
-  await p.locator('#room-dialog [data-action="cancelRoomDialog"]').last().click();
+  const lobby=p.locator('#stage-tools .lobby-return-button');
+  const leaveCount=client.wire.roomActions.filter(action=>action==='leave').length;
+  await lobby.click();
+  const confirmation=p.locator('#room-dialog[open]');
+  await confirmation.getByRole('heading',{name:'返回首页',exact:true}).waitFor();
+  await confirmation.getByRole('button',{name:'取消',exact:true}).click();
+  await confirmation.waitFor({state:'hidden'});
   await sameCanvas(p,canvas,'Cancelled home navigation');
-  await p.locator('#stage-dialog [data-action="home"]').click();
-  await p.locator('#room-dialog [data-action="confirmRoomDialog"]').click();
-  await p.locator('#home-dock').waitFor({state:'visible'});
+  await returnFromRoom(p);
   assert.equal(await p.locator('#table').getAttribute('class').then(value=>value.includes('in-room')),false);
-  assert.ok(client.wire.roomActions.includes('leave'),'Home navigation did not use the room leave action');
+  assert.equal(client.wire.roomActions.filter(action=>action==='leave').length,leaveCount,'Home navigation sent a leave action');
   await screenshot(p,`${label}-home`);
-  await p.locator('[data-action="openEntry"]').click();
-  await p.locator('[data-action="resume"]').click();
+  await p.locator('#home-dock [data-action="resume"]').click();
   await p.locator('.playing #board canvas[data-camera]').waitFor();
   assert.ok(client.wire.helloTokens.at(-1)===originalToken,'Original identity was replaced during return');
   assert.deepEqual(client.game.players[0].hand,held,'Home return changed the authoritative hand');
@@ -246,9 +248,12 @@ async function settlement(client,canvas,label) {
   finished.phase='finished';finished.winner='p0';finished.discards={};finished.offer=null;
   for(const [i,player] of finished.players.entries())player.dev=Array.from({length:[8,3,2,1][i]},(_,n)=>({id:`final-${i}-${n}`,type:'victory',bought:0}));
   client.set(finished);
+  await p.locator('#turn-banner [data-action="openResult"]').waitFor();
+  await fits(p.locator('#stage-tools .room-code-chip'),'Room code at settlement');
+  await openStagePanel(p,'openResult');
   await p.locator('.result-ranking').waitFor();
   await fits(p.locator('.result-actions [data-action="rematch"]'),'Settlement rematch');
-  await fits(p.locator('.result-actions [data-action="home"]'),'Settlement return home');
+  await fits(p.locator('.result-actions').getByRole('button',{name:'退出房间',exact:true}),'Settlement leave room');
   const expected=viewFor(finished,'p0').players.sort((a,b)=>b.points-a.points);
   const rows=p.locator('.result-ranking li');assert.equal(await rows.count(),expected.length);
   for(const [i,player] of expected.entries()) {
