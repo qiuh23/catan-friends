@@ -103,6 +103,10 @@ export function createAssetLibrary({ GLTFLoader, baseURL = '/', onError = () => 
   return { load, instantiate, dispose };
 }
 
+function isIdentityMatrix(matrix,epsilon=1e-6) {
+  return matrix.elements.every((value,index)=>Math.abs(value-(index%5===0?1:0))<=epsilon);
+}
+
 /** Create detached InstancedMeshes. Attach each directly to land/pieces in Catan.
  * Does not add a Group layer that would break current nonrecursive occlusion tests.
  * matrices are instance transforms in the destination parent's local coordinates.
@@ -121,8 +125,11 @@ export function createInstancedParts(THREE, sourceScene, matrices, {
       if (source.isSkinnedMesh) throw new Error('Skinned assets are not supported');
       if (!source.isMesh) return;
       const local = new THREE.Matrix4().multiplyMatrices(inverse, source.matrixWorld);
-      const geometry = source.geometry.clone().applyMatrix4(local);
-      ownedGeometries.push(geometry);
+      let geometry = source.geometry;
+      if (!isIdentityMatrix(local)) {
+        geometry = geometry.clone().applyMatrix4(local);
+        ownedGeometries.push(geometry);
+      }
       let material = source.material;
       if (ownerColors && Array.isArray(material) && material.some(m => m.name === 'OwnerTint')) {
         throw new Error('Split OwnerTint into its own single-material mesh before instancing');

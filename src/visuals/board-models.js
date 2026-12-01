@@ -3,7 +3,7 @@ import {CachedModelLoader} from './model-byte-cache.js';
 import {createAssetLibrary, createInstancedParts} from './vendor/asset-library.mjs';
 import {deriveTerrainAppearanceSeed, groupTerrainVariants, hashAppearance} from './vendor/terrain-variants.mjs';
 import {ROBBER_SUPPORT} from './robber-support-data.js';
-import {ROBBER_URL, ROBBER_SCALE, ROBBER_HIGHLIGHT, robberSupport, createRobberOutline} from './robber.js';
+import {ROBBER_URL, ROBBER_SCALE, ROBBER_HIGHLIGHT, robberSupport, createRobberOutline, positionRobberHighlight} from './robber.js';
 import {enhanceTerrainReadability,alignTerrainPalette} from './terrain-readability.js';
 import {portGeometry} from '../ports.js';
 
@@ -139,8 +139,8 @@ export class BoardModels {
     for(const [name,items]of groups)if(this.add(layer,`${ARCHITECTURE_URL}${name}.glb`,items.map(v=>({x:v.x,y:.27,z:v.z})),{ownerColors:items.map(v=>color(v.owner))}))for(const v of items)loaded.add(v.id);
     return loaded;
   }
-  robber(board,tile,layer) {
-    const group=this.choices(board).find(group=>group.instances.some(instance=>instance.tileId===tile.id));
+  robberPose(board,tile,groups=this.choices(board)) {
+    const group=groups.find(group=>group.instances.some(instance=>instance.tileId===tile.id));
     const rotation=group?.instances.find(instance=>instance.tileId===tile.id)?.rotationY||0;
     const source=this.ready.get(group?.url),key=JSON.stringify([group?.url,rotation,Boolean(source)]);
     if(!this.robberPlacements.has(key)){
@@ -148,13 +148,27 @@ export class BoardModels {
       const baked=source&&ROBBER_SUPPORT[asset]?.poses[Math.round(rotation/(Math.PI/3))%6];
       this.robberPlacements.set(key,baked||robberSupport(null));
     }
-    const pose=this.robberPlacements.get(key);
+    return this.robberPlacements.get(key);
+  }
+  robber(board,tile,layer,pose=this.robberPose(board,tile)) {
     const prior=layer.children.length;
     const loaded=this.add(layer,ROBBER_URL,[{x:tile.x+pose.x,y:pose.y,z:tile.z+pose.z,rotationY:pose.rotationY,scaleX:ROBBER_SCALE,scaleY:ROBBER_SCALE,scaleZ:ROBBER_SCALE}]);
     if(loaded)for(const body of layer.children.slice(prior)){
       const outline=createRobberOutline(body);layer.add(outline.mesh);this.layers.get(layer).push(outline);
     }
     return {...pose,loaded};
+  }
+  updateRobberTransform(layer,tile,pose){
+    const transform=instanceMatrix({x:tile.x+pose.x,y:pose.y,z:tile.z+pose.z,rotationY:pose.rotationY,
+      scaleX:ROBBER_SCALE,scaleY:ROBBER_SCALE,scaleZ:ROBBER_SCALE});
+    const matrix=new THREE.Matrix4();
+    for(const mesh of layer.children){
+      if(mesh.userData.robberHighlight){positionRobberHighlight(mesh,pose,tile);continue;}
+      matrix.copy(transform);
+      if(mesh.userData.fallbackLocal)matrix.multiply(mesh.userData.fallbackLocal);
+      mesh.setMatrixAt(0,matrix);mesh.instanceMatrix.needsUpdate=true;
+      mesh.computeBoundingBox();mesh.computeBoundingSphere();
+    }
   }
   async dispose() {
     if(this.disposed)return;this.disposed=true;

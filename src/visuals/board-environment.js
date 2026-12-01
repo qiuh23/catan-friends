@@ -24,7 +24,7 @@ export function createBoardEnvironment({scene,camera,renderer,seaMesh,invalidate
       if(disposed)return;
       const state=dayNightAt(elapsedMs,periodMs);cycle=state.cycle;transition=null;
       phase=state.mix<.5?state.from:state.to;
-      apply(state);lighting.setSourceDirection(state.direction);sky.setSourceDirection(state.direction);
+      apply(state);
       sky.uniforms.uOrbit.value=1;
       sky.uniforms.uOrbitSun.value.set(state.sun.x,state.sun.y,state.sun.opacity);
       sky.uniforms.uOrbitMoon.value.set(state.moon.x,state.moon.y,state.moon.opacity);
