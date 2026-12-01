@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {roadLampPose} from './road-geometry.js';
 
-function lanternFrame() {
+export function lanternFrame() {
   const parts=[];
   const box=(x,y,z,sx,sy,sz)=>parts.push(new THREE.BoxGeometry(sx,sy,sz).translate(x,y,z));
   box(0,.012,0,.045,.024,.045);box(0,.137,0,.018,.25,.018);
@@ -12,14 +12,9 @@ function lanternFrame() {
   const geometry=mergeGeometries(parts);for(const part of parts)part.dispose();return geometry;
 }
 
-// Three instanced draws for every built road together. No PointLight, shadows,
-// textures, extra RAF/timer, or allocation during day/night interpolation.
-export function createRoadLights(scene) {
-  const group=new THREE.Group();group.name='BuiltRoadLanterns';scene.add(group);
-  const bronze=new THREE.MeshStandardMaterial({color:0x493d2d,metalness:.28,roughness:.72});
-  const glass=new THREE.MeshStandardMaterial({color:0xdfbe7e,emissive:0xffb35b,emissiveIntensity:0,roughness:.48});
+export function lanternPool(){
   const night={value:0},strength={value:1};
-  const pool=new THREE.ShaderMaterial({
+  return new THREE.ShaderMaterial({
     uniforms:{uNight:night,uStrength:strength,uWarm:{value:new THREE.Color(0xffbf72)}},
     vertexShader:`varying vec2 vUv;
       void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
@@ -29,6 +24,15 @@ export function createRoadLights(scene) {
     transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,
     toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
   });
+}
+
+// Three instanced draws for every built road together. No PointLight, shadows,
+// textures, extra RAF/timer, or allocation during day/night interpolation.
+export function createRoadLights(scene) {
+  const group=new THREE.Group();group.name='BuiltRoadLanterns';scene.add(group);
+  const bronze=new THREE.MeshStandardMaterial({color:0x493d2d,metalness:.28,roughness:.72});
+  const glass=new THREE.MeshStandardMaterial({color:0xdfbe7e,emissive:0xffb35b,emissiveIntensity:0,roughness:.48});
+  const pool=lanternPool(),{uNight:night,uStrength:strength}=pool.uniforms;
   const geometry={frame:lanternFrame(),glass:new THREE.BoxGeometry(.041,.064,.041).translate(0,.309,0),pool:new THREE.PlaneGeometry(.67,.134).rotateX(-Math.PI/2)};
   let key=null,rows=[],meshes=[],disposed=false,reveals=new Map();
   const transform=new THREE.Object3D();
@@ -52,6 +56,7 @@ export function createRoadLights(scene) {
       if(!rows.length)return;
       meshes=[new THREE.InstancedMesh(geometry.frame,bronze,rows.length),new THREE.InstancedMesh(geometry.glass,glass,rows.length),new THREE.InstancedMesh(geometry.pool,pool,rows.length)];
       meshes.forEach((mesh,i)=>{mesh.name=['RoadLampFrames','RoadLampGlass','RoadLampPools'][i];mesh.raycast=()=>{};mesh.castShadow=false;mesh.receiveShadow=false;group.add(mesh);});
+      meshes[2].visible=night.value>.001;
       rows.forEach((row,i)=>matrix(row,i));changed();
       for(const mesh of meshes){mesh.computeBoundingBox();mesh.computeBoundingSphere();}
     },
@@ -62,8 +67,8 @@ export function createRoadLights(scene) {
         if(reveals.get(row.id)===amount)return;reveals.set(row.id,amount);matrix(row,i,amount);dirty=true;});
       if(dirty)changed();
     },
-    setNight(value,{lowPower=false}={}){
-      if(disposed)return;const amount=Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
+    setNight(value,{lowPower=false,warmth=value}={}){
+      if(disposed)return;const amount=Number.isFinite(warmth)?Math.max(0,Math.min(1,warmth)):0;
       night.value=amount;strength.value=lowPower?.60:1;glass.emissiveIntensity=amount*3.8;
       if(meshes[2])meshes[2].visible=amount>.001;
     },

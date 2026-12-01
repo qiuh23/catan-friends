@@ -87,7 +87,7 @@ export class Board {
     this.createSiteAssets();
     // Painted pieces use depth so their pale plinth cannot draw over a roof or
     // tower. They keep one shared material and do not add mobile shadow passes.
-    this.assets.materials.set('pieces',new THREE.MeshStandardMaterial({color:0xffffff,roughness:.65,metalness:.035,flatShading:true}));
+    this.assets.materials.set('pieces',new THREE.MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:.04,flatShading:true}));
     this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();this.pointers=new Set();
     this.events=new AbortController();const options={signal:this.events.signal};
     canvas.addEventListener('pointerdown',()=>{if(this.homeShowcase)this.manualInput();else this.cancelFocus();},{...options,capture:true});
@@ -117,7 +117,7 @@ export class Board {
     canvas.addEventListener('pointerleave',()=>{if(!this.pointers.size)this.selectSite(null);},options);
     window.addEventListener('blur',()=>this.stutter.suspend(performance.now()),options);
     window.addEventListener('focus',()=>this.stutter.suspend(performance.now()),options);
-    document.addEventListener('visibilitychange',()=>{this.stutter.suspend(performance.now());if(document.hidden){this.environment.update(0,true);this.environmentLast=0;this.stopFrame();this.stopAmbient();this.stopScene();}else {this.scheduleAmbient();this.syncScene();this.invalidate();}},options);
+    document.addEventListener('visibilitychange',()=>{this.stutter.suspend(performance.now());if(document.hidden){this.update(0);this.environmentLast=0;this.stopFrame();this.stopAmbient();this.stopScene();}else {this.scheduleAmbient();this.syncScene();this.invalidate();}},options);
     this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(container);
     this.intersection=new IntersectionObserver(entries=>{
       this.stutter.suspend(performance.now());this.visible=entries[0].isIntersecting;if(this.visible){this.scheduleAmbient();this.syncScene();this.invalidate();}else {this.stopFrame();this.stopAmbient();this.stopScene();}
@@ -135,7 +135,8 @@ export class Board {
   }
   stopFrame() {cancelAnimationFrame(this.frame);this.frame=0;this.animationFrameMs=0;this.stutter.suspend(performance.now());}
   setAmbient(enabled,{reducedMotion=false,sceneEnabled=enabled}={}) {
-    this.reducedMotion=reducedMotion;if(reducedMotion)this.environment.update(0,true);
+    this.reducedMotion=reducedMotion;this.syncEnvironmentQuality();if(reducedMotion)this.environment.update(0,true);
+    this.syncWarmLights(this.environment.getState());
     this.autoOrbitEnabled=Boolean(enabled);
     this.ambientEnabled=Boolean(sceneEnabled)&&this.homeShowcase&&!reducedMotion;
     this.controls.enableDamping=!reducedMotion&&!(this.ambientEnabled&&this.autoOrbitEnabled&&!this.ambientInterrupted);
@@ -145,6 +146,13 @@ export class Board {
     this.scheduleAmbient();
   }
   stopScene(){clearTimeout(this.sceneTimer);this.sceneTimer=0;this.homeSceneLast=0;}
+  syncEnvironmentQuality(){
+    this.environment.setQuality({lowPower:this.lowPower,reducedMotion:this.reducedMotion,paused:this.environmentPaused});
+  }
+  syncWarmLights({night,warmth}){
+    const settings={lowPower:this.lowPower,warmth};
+    this.models.setNight(night,settings);this.nightLights.setNight(night,settings);this.roadLights.setNight(night,settings);
+  }
   syncScene(){
     clearTimeout(this.sceneTimer);this.sceneTimer=0;
     if(this.disposed||!this.latestState||this.sceneOverride||document.hidden||!this.visible){this.homeSceneLast=0;return;}
@@ -152,8 +160,7 @@ export class Board {
     const running=home?this.ambientEnabled:Boolean(this.sceneClock.sample?.running)&&!this.environmentPaused;
     if(home){if(running&&this.homeSceneLast)this.homeSceneElapsed+=Math.max(0,now-this.homeSceneLast);this.homeSceneLast=running?now:0;}
     const appearance=this.environment.setCycle(home?this.homeSceneElapsed:this.sceneClock.elapsed(now),home?HOME_DAY_MS:undefined);
-    this.models.setNight(appearance.night);this.nightLights.setNight(appearance.night,{lowPower:this.lowPower});
-    this.roadLights.setNight(appearance.night,{lowPower:this.lowPower});
+    this.syncWarmLights(appearance);
     this.invalidate();
     // One bounded timer, no hidden/offscreen work. Reduced motion stays still
     // between public room updates. Mobile/low-power keep the existing caps.
@@ -216,7 +223,7 @@ export class Board {
       if(hadReveal)this.environment.lighting.markDirty();
       const dt=this.environmentLast?Math.min(.1,(now-this.environmentLast)/1000):0;
       const environmentActive=this.environment.update(dt,this.reducedMotion||this.environmentPaused);
-      this.roadLights.setNight(this.environment.getState().night,{lowPower:this.lowPower});
+      if(environmentActive||this.environmentLast)this.syncWarmLights(this.environment.getState());
       this.environmentLast=environmentActive?now:0;
       const shot=this.focusAnimation;
       if(shot) {
@@ -305,8 +312,8 @@ export class Board {
     // Resizing does not change lighting. Only an actual quality choice should
     // invalidate the shadow map or reconfigure the shared sky and lanterns.
     if(this.appliedLowPower!==this.lowPower){
-      this.environment.setQuality({lowPower:this.lowPower});
-      this.nightLights.setNight(this.environment.getState().night,{lowPower:this.lowPower});
+      this.syncEnvironmentQuality();
+      this.syncWarmLights(this.environment.getState());
       this.appliedLowPower=this.lowPower;
     }
     this.renderer.domElement.dataset.quality=this.quality;
@@ -324,9 +331,12 @@ export class Board {
   setEnvironment(next={}) {
     this.sceneOverride=true;this.stopScene();
     this.environment.setEnvironment(next,this.reducedMotion||this.environmentPaused||document.hidden);
-    this.environmentLast=0;this.invalidate();
+    this.syncWarmLights(this.environment.getState());this.environmentLast=0;this.invalidate();
   }
-  update(deltaSeconds) {return this.environment.update(deltaSeconds,this.reducedMotion||this.environmentPaused||document.hidden);}
+  update(deltaSeconds) {
+    const active=this.environment.update(deltaSeconds,this.reducedMotion||this.environmentPaused||document.hidden);
+    this.syncWarmLights(this.environment.getState());return active;
+  }
   setViewportPadding(padding={},{preserveView=false}={}) {
     const key=JSON.stringify([padding.top||0,padding.right||0,padding.bottom||0,padding.left||0]);
     if(key===this.paddingKey)return;
@@ -764,8 +774,10 @@ export class Board {
   }
   set(state,mode) {
     const b=state.board;if(!b||this.disposed)return;const previousMode=this.mode;this.board=b;this.mode=mode;this.latestState=state;
-    this.environmentPaused=Boolean(state.room?.paused);
-    this.sceneClock.receive(state.room?.sceneClock||{elapsedMs:Math.max(0,(state.turnNo||1)-1)*15000,sampledAt:state.turnNo||0,running:false},performance.now());if(this.environmentPaused)this.environment.update(0,true);
+    if(this.environmentPaused!==Boolean(state.room?.paused)){
+      this.environmentPaused=Boolean(state.room?.paused);this.syncEnvironmentQuality();
+    }
+    this.sceneClock.receive(state.room?.sceneClock||{elapsedMs:Math.max(0,(state.turnNo||1)-1)*15000,sampledAt:state.turnNo||0,running:false},performance.now());if(this.environmentPaused)this.update(0);
     const sceneChanged=Boolean(state.homeDemo)!==Boolean(this.homeShowcase);
     if(sceneChanged){
       this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.clearDemo();
@@ -782,7 +794,7 @@ export class Board {
       this.syncTerrainTier({request:false});
       this.boardScale=b.tiles.length>19?Math.max(...b.tiles.map(t=>Math.hypot(t.x,t.z)+1.5))/5.8:1;
       this.seaBase.scale.set(5.8*this.boardScale,.14,5.8*this.boardScale);
-      this.environment.setRadius(this.boardScale);this.nightLights.setBoard(b);
+      this.environment.setBoard(b,this.boardScale);this.nightLights.setBoard(b);
       // Permanent coast, labels and interaction anchors are built once. Pending
       // terrain shows only a flat resource base, not a second complete art style.
       buildTerrain(b,this.assets,this.land,{loadedTiles:new Set(b.tiles.map(t=>t.id)),loadedPorts:true});

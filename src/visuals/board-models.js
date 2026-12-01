@@ -5,8 +5,15 @@ import {deriveTerrainAppearanceSeed, groupTerrainVariants, hashAppearance} from 
 import {ROBBER_SUPPORT} from './robber-support-data.js';
 import {ROBBER_URL, ROBBER_SCALE, ROBBER_HIGHLIGHT, robberSupport, createRobberOutline, positionRobberHighlight} from './robber.js';
 import {enhanceTerrainReadability,alignTerrainPalette} from './terrain-readability.js';
+import {enhanceTerrainSurface} from './terrain-materials.js';
 import {portGeometry} from '../ports.js';
 import {PortLandmarks} from './port-landmarks.js';
+
+const duskGlass=new THREE.Color('#ff9436'),nightGlass=new THREE.Color('#ffad4d');
+function warmGlass(material,w){
+  material.emissive.copy(duskGlass).lerp(nightGlass,w);
+  material.emissiveIntensity=w*3.6;
+}
 
 export const TERRAIN_URL='/assets/v9/catan/variants/models/';
 export const TERRAIN_LOD_URL='/assets/v9/catan/variants/lod/';
@@ -26,7 +33,7 @@ export class BoardModels {
   constructor({Loader=CachedModelLoader,terrainTier='high'}={}) {
     this.library=createAssetLibrary({GLTFLoader:Loader});
     this.setTerrainTier(terrainTier);
-    this.nightUniform={value:0};this.windowMaterials=new Map();this.robberMaterials=new Set();this.robberPlacements=new Map();
+    this.nightUniform={value:0};this.windowMaterials=new Map();this.terrainMaterials=new Set();this.warmth=0;this.robberMaterials=new Set();this.robberPlacements=new Map();
     this.robberOutlineCache={geometries:new Map(),material:null};
     this.ready=new Map();this.requests=new Map();this.failed=new Set();this.layers=new Map();this.disposed=false;
     this.pending=[];this.active=0;
@@ -39,22 +46,16 @@ export class BoardModels {
           const resource=url.match(/catan_terrain_([a-z]+)_/)?.[1];
           alignTerrainPalette(gltf.scene,resource);
           enhanceTerrainReadability(gltf.scene,resource,url.startsWith(TERRAIN_LOD_URL)?'lod':'high');
+          for(const material of enhanceTerrainSurface(gltf.scene,resource))this.terrainMaterials.add(material);
         }
         if(url.startsWith(ARCHITECTURE_URL)&&!url.endsWith('pier_detailed.glb'))gltf.scene.traverse(object=>{
           const original=object.material;
-          if(!object.isMesh||Array.isArray(original)||!original.vertexColors||original.name==='OwnerTint')return;
+          if(!object.isMesh||original?.name!=='WindowGlow')return;
           if(!this.windowMaterials.has(original)){
             const material=original.clone();
-            material.onBeforeCompile=shader=>{
-              shader.uniforms.uWindowNight=this.nightUniform;
-              shader.fragmentShader='uniform float uWindowNight;\n'+shader.fragmentShader;
-              shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-                #ifdef USE_COLOR
-                  float windowMask=1.-step(.004,max(max(abs(vColor.r-.019),abs(vColor.g-.058)),abs(vColor.b-.068)));
-                  totalEmissiveRadiance+=vec3(1.,.36,.065)*7.*uWindowNight*windowMask;
-                #endif`);
-            };
-            material.customProgramCacheKey=()=> 'catan-warm-windows-v1';
+            material.roughness=.24;material.metalness=.12;
+            material.emissive.set('#ff9c3b');material.emissiveIntensity=0;
+            if(this.warmth)warmGlass(material,this.warmth);
             this.windowMaterials.set(original,material);
           }
           object.material=this.windowMaterials.get(original);
@@ -79,7 +80,11 @@ export class BoardModels {
     }).catch(error=>{if(!this.disposed&&!error.cancelled)this.failed.add(url);throw error;}));
     return this.requests.get(url);
   }
-  setNight(value){this.nightUniform.value=value;}
+  setNight(value,{warmth=value}={}){
+    this.nightUniform.value=value;
+    this.warmth=THREE.MathUtils.clamp(warmth,0,1);
+    for(const material of this.windowMaterials.values())warmGlass(material,this.warmth);
+  }
   setTerrainTier(tier){this.terrainTier=tier==='lod'?'lod':'high';}
   terrainBaseURL(tier=this.terrainTier){return tier==='lod'?TERRAIN_LOD_URL:TERRAIN_URL;}
   choices(board,tier=this.terrainTier) {
@@ -195,6 +200,7 @@ export class BoardModels {
     this.robberOutlineCache.geometries.clear();
     this.robberOutlineCache.material?.dispose();this.robberOutlineCache.material=null;
     for(const material of this.robberMaterials)material.dispose();this.robberMaterials.clear();this.robberPlacements.clear();
+    for(const material of this.terrainMaterials)material.dispose();this.terrainMaterials.clear();
     for(const material of this.windowMaterials.values())material.dispose();this.windowMaterials.clear();
   }
 }

@@ -18,9 +18,9 @@ export const SKY_ATMOSPHERE_PROFILES = Object.freeze({
   athlete: Object.freeze({rayleigh:1.8,turbidity:1.8,mieCoefficient:.0032,mieDirectionalG:.78,daylightScale:28,cloudOpacity:.06}),
 });
 const PALETTE = Object.freeze({
-  day: { zenith: '#4993cb', horizon: '#d6e9ed', nadir: '#9bbab9', source: '#fff5e7', night: 0, radius: .2666, clouds: 1 },
-  dusk: { zenith: '#313a63', horizon: '#a27669', nadir: '#777b90', source: '#ffe2bd', night: .12, radius: .2666, clouds: .65 },
-  night: { zenith: '#07142d', horizon: '#354969', nadir: '#1c3047', source: '#dce8f5', night: 1, radius: .38, clouds: .2 },
+  day: { zenith: '#3c86c4', horizon: '#d3eae9', nadir: '#6f9ea6', source: '#fff6e8', night: 0, radius: .2666, clouds: 1 },
+  dusk: { zenith: '#25335c', horizon: '#d6825b', nadir: '#46566f', source: '#ffd9a6', night: .12, radius: .2666, clouds: .65 },
+  night: { zenith: '#051026', horizon: '#1b385e', nadir: '#0c2038', source: '#e2efff', night: 1, radius: .38, clouds: .2 },
 });
 const VERTEX = /* glsl */`
 varying vec2 vSkyNdc;
@@ -61,6 +61,7 @@ uniform vec3 uStarRadiusMax;
 uniform float uOrbit;
 uniform vec3 uOrbitSun;
 uniform vec3 uOrbitMoon;
+uniform float uOrbitSunOpacity,uOrbitMoonOpacity;
 const float PI = 3.141592653589793;
 // Rayleigh/Henyey-Greenstein phase and optical lengths follow Three Sky's
 // atmospheric model; reduced single scattering, not a complete Preetham clone.
@@ -120,7 +121,8 @@ void main() {
     // sky/horizon. Actual terrain/sea should cover it in a world scene.
     vec3 lower=mix(uNadir*.82,uNadir,smoothstep(-1.,0.,ray.y));
     daylight=mix(lower,daylight,smoothstep(-.12,.015,ray.y));
-    sky=daylight;
+    vec3 gradientColor=mix(uHorizon,uZenith,pow(clamp(ray.y,0.,1.),.65));
+    sky=mix(daylight,gradientColor,.76*smoothstep(-.12,.015,ray.y));
   } else { sky=vec3(0.); }
   vec3 nightSky=ray.y>=0.
     ? mix(uHorizon,uZenith,pow(clamp(ray.y,0.,1.),.65))
@@ -160,19 +162,27 @@ void main() {
       float fade=smoothstep(.18,.90,uNight)*uStarIntensity;
       vec3 tint=mix(vec3(.55,.68,.92),vec3(.88,.94,1.),hash21(starID+109.));
       sky+=tint*star*brightness*fade;
-    } else {
-      #ifndef SKY_LOW_QUALITY
-        // Legacy physical stars: only above the actual horizon. Parallel ortho
-        // rays do not turn these into a screen-space constellation.
-        vec2 sphereUV=vec2(atan(ray.z,ray.x)/(2.*PI)+.5,asin(clamp(ray.y,-1.,1.))/PI+.5);
-        vec2 starCell=sphereUV*vec2(680.,340.),starID=floor(starCell);
-        vec2 starOffset=vec2(hash21(starID+17.),hash21(starID+53.))*.56+.22;
-        float starDist=length(fract(starCell)-starOffset);
-        float starAA=max(fwidth(starDist),.035);
-        float star=(1.-smoothstep(.045,.045+starAA,starDist))*step(.996,hash21(starID));
-        sky+=vec3(.32,.42,.62)*star*pow(uNight,3.)*aboveHorizon*(.25+.6*hash21(starID+83.))*uStarIntensity;
-      #endif
     }
+    #ifndef SKY_LOW_QUALITY
+    else {
+      // Longitude wraps at an integer cell boundary. Cell density follows
+      // latitude so polar stars retain approximately the same angular size.
+      float latitude=asin(clamp(ray.y,-1.,1.));
+      float row=(latitude/PI+.5)*114.;
+      float columns=max(4.,floor(228.*cos(((floor(row)+.5)/114.-.5)*PI)));
+      vec2 cell=vec2((atan(ray.z,ray.x)/(2.*PI)+.5)*columns,row);
+      vec2 id=floor(cell);id.x=mod(id.x,columns);
+      vec2 offset=.24+.52*vec2(hash21(id+17.),hash21(id+53.));
+      float rank=hash21(id+137.);
+      float size=rank<.65?.028:rank<.90?.052:.082;
+      float brightness=rank<.65?.62:rank<.90?1.18:1.95;
+      float d=length(fract(cell)-offset);
+      float aaStar=clamp(length(fwidth(ray))*18.,.015,.18);
+      float star=(1.-smoothstep(size-aaStar,size+aaStar,d))*step(.944,hash21(id));
+      vec3 tint=mix(vec3(.61,.76,1.),vec3(1.,.91,.78),hash21(id+83.));
+      sky+=tint*brightness*star*smoothstep(.18,.94,uNight)*aboveHorizon*uStarIntensity;
+    }
+    #endif
   }
   // V8_STARS_END
   #ifndef SKY_LOW_QUALITY
@@ -209,18 +219,20 @@ void main() {
       sky=mix(sky,lunar,disc*aboveHorizon*moonMix);
     }
   }
-  // Intentional scenic celestial orbit, like the diorama stars. It remains
-  // behind geometry and never follows/obscures interactive board markers.
   if (uOrbit > .5) {
-    vec2 solarUV=vec2((vSkyNdc.x-uOrbitSun.x)*uAspect,vSkyNdc.y-uOrbitSun.y);
-    vec2 lunarUV=vec2((vSkyNdc.x-uOrbitMoon.x)*uAspect,vSkyNdc.y-uOrbitMoon.y);
-    float sd=length(solarUV),md=length(lunarUV);
+    vec3 solar=normalize(uOrbitSun),lunar=normalize(uOrbitMoon);
+    float sd=length(ray-solar),md=length(ray-lunar);
     float sa=max(fwidth(sd),.0002),ma=max(fwidth(md),.0002);
-    float solarDisc=(1.-smoothstep(.035-sa,.035+sa,sd))*uOrbitSun.z;
-    float lunarDisc=(1.-smoothstep(.040-ma,.040+ma,md))*uOrbitMoon.z;
-    sky+=vec3(1.,.77,.46)*solarDisc*5.;
-    float maria=noise21(lunarUV*135.+11.)*.18+noise21(lunarUV*270.+27.)*.08;
-    sky=mix(sky,vec3(.74,.84,1.)*(.9-maria),lunarDisc);
+    float sunDisc=1.-smoothstep(.022-sa,.022+sa,sd);
+    float halo=exp(-sd*sd/.0025);
+    sky+=uSourceColor*(sunDisc*5.+halo*.29)*uOrbitSunOpacity*aboveHorizon;
+    float moonDisc=(1.-smoothstep(.028-ma,.028+ma,md))*uOrbitMoonOpacity*aboveHorizon;
+    vec3 right=normalize(cross(vec3(0.,1.,0.),lunar));
+    vec2 local=vec2(dot(ray,right),dot(ray,cross(lunar,right)))/.028;
+    float depth=sqrt(max(0.,1.-dot(local,local)));
+    float phase=smoothstep(-.06,.06,local.x*.53+depth*.78);
+    float maria=noise21(local*3.8+11.)*.16+noise21(local*8.5+27.)*.08;
+    sky=mix(sky,vec3(.84,.92,1.)*(.75+.4*depth-maria)*mix(.14,1.,phase),moonDisc);
   }
   gl_FragColor=vec4(max(sky,vec3(0.)),uOpacity);
   #include <tonemapping_fragment>
@@ -229,18 +241,20 @@ void main() {
 }`;
 
 /** Options: style defaults physical. artistic/legacy board-diorama is explicit opt-in.
+ * horizonPitchOffset tilts the world rays in degrees while retaining the camera projection.
  * State is {mode:'day'|'dusk'|'night'} or {from,to,mix}; twilight aliases dusk.
  * Light direction is FROM the board TOWARD the source, not light-ray travel.
  */
 export function createSkyEnvironment({
   THREE, scene, camera, style = 'physical', lowQuality = false,
   state = { mode: 'day' }, directions,
-  opacity = 1, aspect, backdropElevation, backdropFov, minHorizontalFov = 0, premultipliedAlpha = true,
+  opacity = 1, aspect, backdropElevation, backdropFov, minHorizontalFov = 0, horizonPitchOffset, premultipliedAlpha = true,
   profile = 'catan', atmosphere = {}, starMode = 'physical', starIntensity = 1,
 } = {}) {
   if (!THREE?.ShaderMaterial || !scene?.isScene || !camera?.isCamera) throw new TypeError('THREE, scene and camera required');
   if (!['physical','artistic','board-diorama'].includes(style)) throw new RangeError('style must be physical or artistic (board-diorama is a legacy alias)');
   const artistic=style!=='physical';
+  const useBackdropProjection=artistic&&horizonPitchOffset===undefined;
   const starModes={off:0,physical:1,diorama:2};
   const validateStars=(mode,intensity)=>{
     if(!Object.hasOwn(starModes,mode))throw new RangeError('starMode must be off, physical or diorama');
@@ -259,6 +273,7 @@ export function createSkyEnvironment({
   if (backdropElevation!==undefined && (!Number.isFinite(backdropElevation) || backdropElevation < -85 || backdropElevation > 85)) throw new RangeError('backdropElevation must be in [-85,85] degrees');
   if (backdropFov!==undefined && (!Number.isFinite(backdropFov) || backdropFov < 10 || backdropFov > 140)) throw new RangeError('backdropFov must be in [10,140] degrees');
   if (!Number.isFinite(minHorizontalFov) || minHorizontalFov < 0 || minHorizontalFov > 120) throw new RangeError('minHorizontalFov must be in [0,120] degrees');
+  if (horizonPitchOffset!==undefined && !Number.isFinite(horizonPitchOffset)) throw new RangeError('horizonPitchOffset must be finite');
   const directionMap = {};
   const asDirection = value => {
     if (!value?.isVector3 && (!Array.isArray(value) || value.length !== 3)) throw new TypeError('Source direction must be Vector3 or a length-3 array');
@@ -273,7 +288,7 @@ export function createSkyEnvironment({
   for (const mode of Object.keys(PALETTE)) directionMap[mode] = asDirection(resolvedDirections[mode]);
   const baseDirections=Object.fromEntries(Object.entries(directionMap).map(([key,value])=>[key,value.clone()]));
   const uniforms = {
-    uOrbit:{value:0},uOrbitSun:{value:new THREE.Vector3()},uOrbitMoon:{value:new THREE.Vector3()},
+    uOrbitSunOpacity:{value:0},uOrbitMoonOpacity:{value:0},uOrbit:{value:0},uOrbitSun:{value:new THREE.Vector3()},uOrbitMoon:{value:new THREE.Vector3()},
     uInverseProjection:{value:new THREE.Matrix4()}, uCameraWorld:{value:new THREE.Matrix4()},
     uRight:{value:new THREE.Vector3()}, uUp:{value:new THREE.Vector3()}, uForward:{value:new THREE.Vector3()},
     uSourceDirection:{value:new THREE.Vector3()},
@@ -283,7 +298,7 @@ export function createSkyEnvironment({
     uZenith:{value:new THREE.Color()},
     uHorizon:{value:new THREE.Color()}, uNadir:{value:new THREE.Color()}, uSourceColor:{value:new THREE.Color()},
     uAspect:{value:1}, uTanHalfFov:{value:Math.tan(THREE.MathUtils.degToRad(backdropFov??35)*.5)},
-    uDiorama:{value:artistic?1:0}, uOrthographic:{value:0},
+    uDiorama:{value:useBackdropProjection?1:0}, uOrthographic:{value:0},
     uNight:{value:0}, uSourceRadius:{value:0}, uClouds:{value:0}, uOpacity:{value:opacity},
     uStarMode:{value:starModes[starMode]},uStarIntensity:{value:starIntensity},
     uStarRadiusMin:{value:new THREE.Vector3(...SKY_STAR_PROFILES[profile].radiusMin).multiplyScalar(28)},
@@ -306,6 +321,8 @@ export function createSkyEnvironment({
   let sourceAlignment='world';
   let quality=Boolean(lowQuality), fallbackYaw=new THREE.Vector3(0,0,-1);
   const worldUp=new THREE.Vector3(0,1,0);
+  const pitchAxis=new THREE.Vector3(),pitchRotation=new THREE.Matrix4(),skyWorldInverse=new THREE.Matrix4();
+  const pitchRadians=THREE.MathUtils.degToRad(horizonPitchOffset??0);
   const normalizeMode = mode => {
     const m = mode==='twilight'?'dusk':mode;
     if (!Object.hasOwn(PALETTE,m)) throw new RangeError('mode must be day, dusk/twilight or night');
@@ -370,17 +387,24 @@ export function createSkyEnvironment({
     uniforms.uAspect.value=resolved;
     const actualFov=backdropFov??(candidate.isPerspectiveCamera?candidate.getEffectiveFOV():35);
     uniforms.uTanHalfFov.value=Math.max(Math.tan(THREE.MathUtils.degToRad(actualFov)*.5),Math.tan(THREE.MathUtils.degToRad(minHorizontalFov)*.5)/resolved);
-    // No hidden virtual tilt: use the actual camera's complete orientation.
     const forward=candidate.getWorldDirection(new THREE.Vector3());
     const right=new THREE.Vector3().setFromMatrixColumn(candidate.matrixWorld,0).normalize();
     const up=new THREE.Vector3().setFromMatrixColumn(candidate.matrixWorld,1).normalize();
-    if (artistic && backdropElevation!==undefined) {
+    if (pitchRadians!==0) {
+      pitchAxis.crossVectors(forward,worldUp);
+      if(pitchAxis.lengthSq()<1e-12)pitchAxis.set(right.x,0,right.z);
+      pitchRotation.makeRotationAxis(pitchAxis.normalize(),pitchRadians);
+      uniforms.uCameraWorld.value.premultiply(pitchRotation).copyPosition(candidate.matrixWorld);
+      forward.transformDirection(pitchRotation);right.transformDirection(pitchRotation);up.transformDirection(pitchRotation);
+    }
+    if (useBackdropProjection && backdropElevation!==undefined) {
       const horizontal=forward.clone();horizontal.y=0;
       if(horizontal.lengthSq()>1e-8)fallbackYaw.copy(horizontal.normalize());
       const elevation=THREE.MathUtils.degToRad(backdropElevation);
       forward.copy(fallbackYaw).multiplyScalar(Math.cos(elevation)).addScaledVector(worldUp,Math.sin(elevation));
       right.crossVectors(fallbackYaw,worldUp).normalize();up.crossVectors(right,forward).normalize();
     }
+    if(!useBackdropProjection)skyWorldInverse.copy(uniforms.uCameraWorld.value).invert();
     uniforms.uRight.value.copy(right);uniforms.uUp.value.copy(up);uniforms.uForward.value.copy(forward);
   }
   function alignSourcesToCamera(referenceCamera=currentCamera) {
@@ -424,25 +448,25 @@ export function createSkyEnvironment({
   /** Project source into THIS background's projection, not the board camera. */
   function projectDirection(value=uniforms.uSourceDirection.value) {
     const dir=asDirection(value),tan=uniforms.uTanHalfFov.value;
+    const aboveHorizon=dir.y>0;
     let x,y,forward;
-    if (artistic) {
+    if (useBackdropProjection) {
       forward=dir.dot(uniforms.uForward.value);
       x=dir.dot(uniforms.uRight.value)/(forward*tan*uniforms.uAspect.value);
       y=dir.dot(uniforms.uUp.value)/(forward*tan);
     } else if (currentCamera.isOrthographicCamera) {
-      const view=currentCamera.getWorldDirection(new THREE.Vector3());
-      const angle=dir.angleTo(view);
-      return {x:null,y:null,visible:angle<=uniforms.uSourceRadius.value&&dir.y>0,parallelRays:true};
+      const angle=dir.angleTo(uniforms.uForward.value);
+      return {x:null,y:null,visible:angle<=uniforms.uSourceRadius.value&&aboveHorizon,parallelRays:true};
     } else {
-      const view=dir.clone().transformDirection(currentCamera.matrixWorldInverse);
+      const view=dir.transformDirection(skyWorldInverse);
       const p=new THREE.Vector4(view.x,view.y,view.z,0).applyMatrix4(currentCamera.projectionMatrix);
       x=p.x/p.w; y=p.y/p.w; forward=-view.z;
     }
-    return {x,y,visible:forward>0&&dir.y>0&&Math.abs(x)<=1&&Math.abs(y)<=1,parallelRays:false};
+    return {x,y,visible:forward>0&&aboveHorizon&&Math.abs(x)<=1&&Math.abs(y)<=1,parallelRays:false};
   }
   function getProjectionState() {
     return {style,aspect:uniforms.uAspect.value,orthographic:Boolean(uniforms.uOrthographic.value),
-      backdropElevation:backdropElevation??null,backdropFov:backdropFov??null,minHorizontalFov,sourceAlignment,effectiveVerticalFov:THREE.MathUtils.radToDeg(2*Math.atan(uniforms.uTanHalfFov.value)),right:uniforms.uRight.value.clone(),up:uniforms.uUp.value.clone(),forward:uniforms.uForward.value.clone(),
+      backdropElevation:backdropElevation??null,backdropFov:backdropFov??null,horizonPitchOffset:horizonPitchOffset??0,minHorizontalFov,sourceAlignment,effectiveVerticalFov:THREE.MathUtils.radToDeg(2*Math.atan(uniforms.uTanHalfFov.value)),right:uniforms.uRight.value.clone(),up:uniforms.uUp.value.clone(),forward:uniforms.uForward.value.clone(),
       sourceProjection:projectDirection(),adaptation:artistic?'Explicit artistic perspective uses the actual camera orientation by default; no guaranteed sun/moon visibility. Orthographic surrogate FOV is not a physical co-projection.':'Physical infinite directional sky; orthographic rays are parallel. No source visibility guarantee.'};
   }
   function getState() { return {...currentState,lowQuality:quality,opacity,profile,starMode,starIntensity,disposed}; }

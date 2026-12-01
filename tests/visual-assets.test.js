@@ -199,23 +199,28 @@ test('all four real building GLBs expose warm windows without recolouring owners
   models.setNight(.75);
   const heights={};
   for(const name of ['village_timber','village_dormer','city_citadel','city_clockhall']){
-    const source=models.ready.get(ARCHITECTURE_URL+name+'.glb');let windows=0,patched=0,owners=0;
+    const source=models.ready.get(ARCHITECTURE_URL+name+'.glb');let windows=0,owners=0,wall=0;
     const box=new THREE.Box3().setFromObject(source);
     assert.ok(Math.abs(box.min.y)<1e-6);
     heights[name]=box.max.y-box.min.y;
     source.traverse(mesh=>{
       if(!mesh.isMesh)return;const colors=mesh.geometry.attributes.color;
-      for(let i=0;i<(colors?.count||0);i++)if(Math.abs(colors.getX(i)-.019)<.004&&Math.abs(colors.getY(i)-.058)<.004&&Math.abs(colors.getZ(i)-.068)<.004)windows++;
-      if(mesh.material.name==='OwnerTint'){
-        owners++;assert.equal(mesh.material.vertexColors,false);assert.equal(colors,undefined);
-        assert.notEqual(mesh.material.customProgramCacheKey(),'catan-warm-windows-v1');
-      }
-      else if(mesh.material.customProgramCacheKey()==='catan-warm-windows-v1'){
-        patched++;const shader={uniforms:{},fragmentShader:'#include <emissivemap_fragment>'};mesh.material.onBeforeCompile(shader);
-        assert.equal(shader.uniforms.uWindowNight,models.nightUniform);assert.match(shader.fragmentShader,/totalEmissiveRadiance/);
+      const mat=mesh.material;
+      if(mat.name==='OwnerTint'){
+        owners++;assert.equal(mat.roughness,Math.fround(.56));assert.equal(mat.vertexColors,false);
+        assert.equal(mat.metalness,Math.fround(.04));assert.equal(colors,undefined);
+      }else if(mat.name==='WindowGlow'){
+        windows++;assert.equal(mesh.name,name+'_windows');assert.equal(colors,undefined);
+        assert.equal(mat.isMeshStandardMaterial,true);assert.equal(mat.color.getHex(),0x1c3038);assert.equal(mat.roughness,.24);assert.equal(mat.metalness,.12);
+        assert.equal(mat.emissiveIntensity,.75*3.6);assert.equal(mat.onBeforeCompile,THREE.Material.prototype.onBeforeCompile);
+      }else{
+        wall++;assert.equal(mesh.name,name+'_static');assert.ok(colors&&mat.vertexColors);
+        assert.equal(mat.emissiveIntensity*mat.emissive.getHex(),0);
       }
     });
-    assert.ok(windows>0,`${name} has no window mask vertices`);assert.ok(patched>0);assert.equal(owners,1);
+    assert.deepEqual([wall,owners,windows],[1,1,1]);
+    const record=architecture.assets.find(asset=>asset.id===name);
+    assert.equal(record.primitives,3);assert.deepEqual(record.nodes.slice().sort(),['owner','static','windows'].map(s=>name+'_'+s));
   }
   assert.ok(Math.min(heights.city_citadel,heights.city_clockhall)>=1.9*Math.max(heights.village_timber,heights.village_dormer));
   await models.dispose();assert.equal(models.windowMaterials.size,0);

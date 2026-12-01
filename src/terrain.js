@@ -3,6 +3,8 @@ import {portGeometry} from './ports.js';
 import {createPavingGeometry} from './visuals/road-geometry.js';
 import {PortLandmarks} from './visuals/port-landmarks.js';
 
+import {buildCoastlineGeometry} from './visuals/coastline.js';
+
 export const terrain = {wood:0x477e5f,brick:0xb97854,sheep:0x7d9c4f,wheat:0xb08f31,ore:0x6d8794,desert:0xdfc88d};
 
 // Every board owns its pool. Rebuilding a layer releases instances, not shared assets.
@@ -45,7 +47,10 @@ export class BoardAssets {
 }
 
 export function clearLayer(group) {
-  group.traverse(object=>{if(object.isInstancedMesh)object.dispose();});
+  group.traverse(object=>{
+    if(object.isInstancedMesh)object.dispose();
+    if(object.userData?.ownedGeometry)object.geometry.dispose();
+  });
   group.clear();
 }
 
@@ -149,12 +154,19 @@ export function buildTerrain(board,assets,group,{loadedTiles=new Set(),loadedPor
   const batch=new Batches(assets);
   batch.tile=undefined;
   const portEdges=new Set(board.ports.map(p=>p.edge));
+  if(coast){
+    if(!assets.materials.has('coast'))assets.materials.set('coast',new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0}));
+    const shore=new THREE.Mesh(buildCoastlineGeometry(board),assets.material('coast'));
+    shore.name='Coastline';shore.receiveShadow=true;shore.castShadow=false;
+    shore.userData={ignoreOcclusion:true,ownedGeometry:true};shore.raycast=()=>{};group.add(shore);
+  }
   for(const edge of coast?board.edges.filter(e=>e.tiles.length===1):[]) {
     const a=board.vertices[edge.a],b=board.vertices[edge.b],x=(a.x+b.x)/2,z=(a.z+b.z)/2;
     const tile=board.tiles[edge.tiles[0]],nx=(x-tile.x)/Math.sqrt(.75),nz=(z-tile.z)/Math.sqrt(.75),rotation=-Math.atan2(b.z-a.z,b.x-a.x);
-    batch.add('box',0xe6d6a3,x+nx*.035,.12,z+nz*.035,.96,.055,.15,rotation);
-    for(let i=0;i<2;i++)batch.add('box',i?0xcde4d9:0x90c5bb,x+nx*(.22+i*.22),.053,z+nz*(.22+i*.22),i?.42:.77,.012,.045,rotation,'water');
-    if(!portEdges.has(edge.id))batch.add('rock',0x829b8c,x+nx*.16,.12,z+nz*.16,.08,.06,.09,rotation);
+    if(!portEdges.has(edge.id)){
+      const drift=Math.sin(edge.id*13.71)*.28,offset=.12+.025*Math.cos(edge.id),size=.08+.018*Math.sin(edge.id*4.3);
+      batch.add('rock',0x92947e,x+nx*offset-nz*drift,.105,z+nz*offset+nx*drift,size,.058,size*1.2,rotation+drift);
+    }
   }
   if(!loadedPorts)for(const port of board.ports) {
     for(const arm of portGeometry(board,port).arms){

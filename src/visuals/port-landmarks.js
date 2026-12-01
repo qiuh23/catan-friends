@@ -19,17 +19,18 @@ function colorPart(geometry,paint){
 
 function buildLandmark(resource){
   const parts=[];
-  const add=(source,color)=>{
+  const add=(source,color,waterline=false)=>{
     const geometry=source.index?source.toNonIndexed():source;
     if(geometry!==source)source.dispose();
     const tint=new THREE.Color(color);
-    parts.push(colorPart(geometry,()=>tint));
+    const keel=waterline?tint.clone().multiplyScalar(.82):tint;
+    parts.push(colorPart(geometry,i=>waterline&&geometry.attributes.position.getY(i)<=.015?keel:tint));
   };
-  const poly=(vertices,color)=>{
+  const poly=(vertices,color,waterline=false)=>{
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices.flat(),3));
     geometry.computeVertexNormals();
-    add(geometry,color);
+    add(geometry,color,waterline);
   };
   const box=(x,y,z,w,h,d,color,angle=0)=>{
     add(new THREE.BoxGeometry(w,h,d).rotateY(angle).translate(x,y,z),color);
@@ -61,7 +62,7 @@ function buildLandmark(resource){
       deckFaces.push(deck[0],deck[j],deck[i]);
     }
   }
-  poly(hull,hullColors[resource]);
+  poly(hull,hullColors[resource],true);
   poly(rail,resource==='ore'?0x373c39:0x5e3b22);
   poly(deckFaces,resource==='ore'?0x756b5c:0xad8050);
 
