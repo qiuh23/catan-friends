@@ -9,7 +9,7 @@ const coastCourses=[
 ];
 
 // Home and matches use this same topology, ownership and geometry path. The
-// optional tags only let the home timeline reveal already-built instances.
+// optional tags identify instances for reveal animations.
 export function addRoadNetwork(batch,board,color,{tagPieces=false}={}) {
   const connections=roadConnections(board);
   for(const edge of board.edges.filter(e=>e.owner)) {
@@ -39,9 +39,13 @@ export function addRoadNetwork(batch,board,color,{tagPieces=false}={}) {
   return connections;
 }
 
-export function addBoardBuildings(batch,vertices,color,models,layer) {
-  const loaded=models.buildings(vertices,color,layer);
-  for(const vertex of vertices)if(!loaded.has(vertex.id))addBuilding(batch,vertex,color(vertex.owner));
+export function addBoardBuildings(batch,vertices,color,models,layer,{tagPieces=false}={}) {
+  const loaded=models.buildings(vertices,color,layer,{tagPieces});
+  for(const vertex of vertices)if(!loaded.has(vertex.id)){
+    if(tagPieces)batch.piece={kind:'building',id:vertex.id};
+    addBuilding(batch,vertex,color(vertex.owner));
+  }
+  if(tagPieces)batch.piece=null;
 }
 
 export function addRoad(batch,a,b,color,{ends=[null,null],coastSide=0}={}) {

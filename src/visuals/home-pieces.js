@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createPivotFrame,applyPivotTransform} from './piece-animations.js';
 import {Batches,clearLayer} from '../terrain.js';
 import {addRoadNetwork,addBoardBuildings} from '../pieces.js';
 
@@ -8,7 +9,7 @@ export function createHomePieces(state,{assets,models,layer}) {
   const {board,homeDemo}=state,color=id=>state.players.find(p=>p.id===id)?.color||'#e57c54';
   const batch=new Batches(assets),connections=addRoadNetwork(batch,board,color,{tagPieces:true});
   batch.finish(layer);
-  const moves=new Map(),rows=[],matrix=new THREE.Matrix4(),scale=new THREE.Matrix4();
+  const moves=new Map(),rows=[],matrix=new THREE.Matrix4();
   const roadIndices=new Map(homeDemo.roads.map((road,i)=>[road.edge,i]));
   for(const mesh of layer.children) {
     // Reveal stays within this small, always-visible island. Do not rebuild
@@ -19,9 +20,8 @@ export function createHomePieces(state,{assets,models,layer}) {
       if(!moves.has(key)) {
         const road=piece.kind==='road'?homeDemo.roads[roadIndices.get(piece.id)]:null;
         const pivot=board.vertices[road?road.from:piece.id],to=road?board.vertices[road.to]:null;
-        const frame=new THREE.Matrix4().makeTranslation(pivot.x,.2675,pivot.z);
-        if(to)frame.multiply(new THREE.Matrix4().makeRotationY(-Math.atan2(to.z-pivot.z,to.x-pivot.x)));
-        moves.set(key,{piece,frame,inverse:frame.clone().invert(),transform:new THREE.Matrix4(),amount:null});
+        const rotation=to?-Math.atan2(to.z-pivot.z,to.x-pivot.x):0;
+        moves.set(key,{piece,...createPivotFrame(pivot.x,.2675,pivot.z,rotation),scale:new THREE.Matrix4(),amount:null});
       }
       rows.push({mesh,index,base:new THREE.Matrix4().fromArray(mesh.instanceMatrix.array,index*16),move:moves.get(key)});
     });
@@ -48,15 +48,14 @@ export function createHomePieces(state,{assets,models,layer}) {
           const t=Math.max(0,Math.min(1,(pose.roads[roadIndices.get(id)]-.72)/.28));return t*t*(3-2*t);
         }));
         move.dirty=move.amount!==amount;if(!move.dirty)continue;move.amount=amount;
-        if(amount===1)move.transform.identity();
-        else {
-          if(amount<=.001)scale.makeScale(0,0,0);
-          else scale.makeScale(piece.kind==='road'?amount:1,piece.kind==='road'?1:amount,1);
-          move.transform.multiplyMatrices(move.frame,scale).multiply(move.inverse);
-        }
+        if(amount<=.001)move.scale.makeScale(0,0,0);
+        else move.scale.makeScale(piece.kind==='road'?amount:1,piece.kind==='road'?1:amount,1);
       }
       for(const row of rows)if(row.move.dirty) {
-        matrix.multiplyMatrices(row.move.transform,row.base);row.mesh.setMatrixAt(row.index,matrix);row.mesh.instanceMatrix.needsUpdate=true;
+        const {amount,frame,inverse,scale}=row.move;
+        if(amount===1)matrix.copy(row.base);
+        else applyPivotTransform(row.base,frame,inverse,scale,matrix);
+        row.mesh.setMatrixAt(row.index,matrix);row.mesh.instanceMatrix.needsUpdate=true;
       }
       buildings.forEach((building,i)=>{
         for(const kind of ['village','city']) {

@@ -286,7 +286,8 @@ export function Banner({ model: m }: { model: RoomModel }) {
       <div className="banner-trailing">
         {s.dice && s.phase !== "finished" && (
           <div
-            className="dice-pair"
+            className={`dice-pair${m.diceMotion ? ` dice-${m.diceMotion.phase}` : ""}`}
+            data-roll-phase={m.diceMotion?.phase}
             role="img"
             aria-label={`骰子 ${s.dice.join(" 加 ")}，合计 ${totalDice(s.dice)}`}
           >

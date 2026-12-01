@@ -85,14 +85,20 @@ export function createSoundPlayer() {
           const samples = noise.getChannelData(0);
           for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
         }
-        for (const [offset, frequency] of [[0, 1250], [0.045, 1700], [0.10, 1050]]) {
+        // Cadence aligns with the 3D dice tray's 3 damped bounces (~720ms).
+        for (const [offset, frequency, volume] of [
+          [0, 1180, 0.075],
+          [0.32, 1620, 0.095],
+          [0.53, 1340, 0.068],
+          [0.66, 980, 0.045],
+        ]) {
           const source = context.createBufferSource(), filter = context.createBiquadFilter();
           source.buffer = noise;
           filter.type = 'bandpass';
           filter.frequency.value = frequency;
-          filter.Q.value = 1.1;
+          filter.Q.value = 1.25;
           source.connect(filter);
-          strike(source, filter, time + offset, 0.055, 0.09);
+          strike(source, filter, time + offset, 0.05, volume);
         }
       });
     },

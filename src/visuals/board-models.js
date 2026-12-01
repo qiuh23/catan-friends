@@ -37,6 +37,7 @@ export class BoardModels {
     this.robberOutlineCache={geometries:new Map(),material:null};
     this.ready=new Map();this.requests=new Map();this.failed=new Set();this.layers=new Map();this.disposed=false;
     this.pending=[];this.active=0;
+    this.robberTransform=new THREE.Object3D();this.robberPartMatrix=new THREE.Matrix4();
   }
   load(url) {
     if(this.disposed)return Promise.reject(new Error('Board models disposed'));
@@ -131,10 +132,14 @@ export class BoardModels {
     for(const handle of this.layers.get(layer)||[])handle.dispose();
     this.layers.delete(layer);
   }
-  add(layer,url,instances,{tileIds,ownerColors}={}) {
+  add(layer,url,instances,{tileIds,ownerColors,pieces}={}) {
     const source=this.ready.get(url);if(!source||!instances.length)return false;
     const handle=createInstancedParts(THREE,source,instances.map(instanceMatrix),{tileIds,ownerColors});
-    for(const mesh of handle.meshes){mesh.userData.blender=true;layer.add(mesh);}
+    for(const mesh of handle.meshes){
+      mesh.userData.blender=true;
+      if(pieces)mesh.userData.pieces=[...pieces];
+      layer.add(mesh);
+    }
     if(!this.layers.has(layer))this.layers.set(layer,[]);
     this.layers.get(layer).push(handle);return true;
   }
@@ -152,10 +157,10 @@ export class BoardModels {
     }});
     return true;
   }
-  buildings(vertices,color,layer) {
+  buildings(vertices,color,layer,{tagPieces=false}={}) {
     const groups=new Map(),loaded=new Set();
     for(const v of vertices){const name=buildingAsset(v);if(!groups.has(name))groups.set(name,[]);groups.get(name).push(v);}
-    for(const [name,items]of groups)if(this.add(layer,`${ARCHITECTURE_URL}${name}.glb`,items.map(v=>({x:v.x,y:.27,z:v.z})),{ownerColors:items.map(v=>color(v.owner))}))for(const v of items)loaded.add(v.id);
+    for(const [name,items]of groups)if(this.add(layer,`${ARCHITECTURE_URL}${name}.glb`,items.map(v=>({x:v.x,y:.27,z:v.z})),{ownerColors:items.map(v=>color(v.owner)),pieces:tagPieces?items.map(v=>({kind:'building',id:v.id})):null}))for(const v of items)loaded.add(v.id);
     return loaded;
   }
   robberPose(board,tile,groups=this.choices(board)) {
@@ -179,12 +184,23 @@ export class BoardModels {
     return {...pose,loaded};
   }
   updateRobberTransform(layer,tile,pose){
-    const transform=instanceMatrix({x:tile.x+pose.x,y:pose.y,z:tile.z+pose.z,rotationY:pose.rotationY,
-      scaleX:ROBBER_SCALE,scaleY:ROBBER_SCALE,scaleZ:ROBBER_SCALE});
-    const matrix=new THREE.Matrix4();
+    this.applyRobberPose(layer,{x:tile.x+pose.x,y:pose.y,z:tile.z+pose.z,rotationY:pose.rotationY},tile,pose);
+  }
+  applyRobberPose(layer,worldPose,haloTile,haloPose,haloScale=1){
+    const {x,y,z,rotationY,tiltX=0,tiltZ=0,scaleX=1,scaleY=1,scaleZ=1}=worldPose;
+    const transform=this.robberTransform,matrix=this.robberPartMatrix;
+    transform.position.set(x,y,z);
+    transform.rotation.set(tiltX,rotationY,tiltZ,'YZX');
+    transform.scale.set(ROBBER_SCALE*scaleX,ROBBER_SCALE*scaleY,ROBBER_SCALE*scaleZ);
+    transform.updateMatrix();
     for(const mesh of layer.children){
-      if(mesh.userData.robberHighlight){positionRobberHighlight(mesh,pose,tile);continue;}
-      matrix.copy(transform);
+      if(mesh.userData.robberHighlight){
+        positionRobberHighlight(mesh,haloPose,haloTile);
+        mesh.scale.x*=haloScale;mesh.scale.y*=haloScale;
+        continue;
+      }
+      if(!mesh.isInstancedMesh)continue;
+      matrix.copy(transform.matrix);
       if(mesh.userData.fallbackLocal)matrix.multiply(mesh.userData.fallbackLocal);
       mesh.setMatrixAt(0,matrix);mesh.instanceMatrix.needsUpdate=true;
       mesh.computeBoundingBox();mesh.computeBoundingSphere();

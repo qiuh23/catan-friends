@@ -1,3 +1,5 @@
+import {portGeometry} from './ports.js';
+
 // Bubble anchors come only from public board geometry. In particular, an edge
 // uses its midpoint, not either adjacent vertex, and a tile uses its centre,
 // not the centroid of a collection of unrelated public events.
@@ -11,6 +13,9 @@ export function feedbackAnchor(board,target) {
     const vertex=board?.vertices?.[target.id];if(vertex)point={x:vertex.x,y:.65,z:vertex.z};
   }else if(target.kind==='tile') {
     const tile=board?.tiles?.[target.id];if(tile)point={x:tile.x,y:.6,z:tile.z};
+  }else if(target.kind==='port') {
+    const port=board?.ports?.find(p=>p.id===target.id);
+    if(port)point={...portGeometry(board,port).landmark,y:.46};
   }
   return point&&Object.values(point).every(Number.isFinite)?point:null;
 }

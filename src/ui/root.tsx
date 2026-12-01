@@ -70,6 +70,7 @@ function Interface() {
             id="board"
             aria-busy={m.busy || (Boolean(m.code) && m.status !== "connected")}
           />
+          <div id="fx-layer" className="fx-layer" aria-hidden="true" />
           <div className="board-top" id="turn-banner" aria-live="polite">
             {s && <Banner model={room} />}
           </div>
