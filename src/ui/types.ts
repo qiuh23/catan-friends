@@ -177,6 +177,7 @@ export interface UIModel {
   counterOfferId?: string;
   draft: Map<string, string | boolean>;
   handGains: { id: number; items: { resource: Resource; count: number }[] } | null;
+  diceMotion?: { id: number; phase: "rolling" | "settled" } | null;
   flat: boolean;
   soundEnabled: boolean;
   codeCopied: boolean;

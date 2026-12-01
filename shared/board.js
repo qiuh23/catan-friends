@@ -82,17 +82,26 @@ export function roadSites(g, playerId, setupVertex = null) {
 export function citySites(g, playerId) {
   return g.board.vertices.filter(v => v.owner === playerId && v.level === 2).length >= 4 ? [] : g.board.vertices.filter(v => v.owner === playerId && v.level === 1).map(v => v.id);
 }
-export function longestRoad(board, playerId) {
+export function longestRoadEdges(board, playerId, preferredEdgeId = null) {
   const own = board.edges.filter(e => e.owner === playerId);
-  function walk(at, used) {
+  const used = new Set(), path = [];
+  let best = [];
+  function walk(at) {
+    if (path.length > best.length || (path.length === best.length && preferredEdgeId != null &&
+        used.has(preferredEdgeId) && !best.includes(preferredEdgeId))) best = path.slice();
     const v = board.vertices[at];
-    if (used.size && v.owner && v.owner !== playerId) return used.size;
-    let best = used.size;
+    if (path.length && v.owner && v.owner !== playerId) return;
     for (const id of v.edges) {
       if (board.edges[id].owner !== playerId || used.has(id)) continue;
-      const e = board.edges[id]; used.add(id); best = Math.max(best, walk(e.a === at ? e.b : e.a, used)); used.delete(id);
+      const e = board.edges[id];
+      used.add(id); path.push(id);
+      walk(e.a === at ? e.b : e.a);
+      path.pop(); used.delete(id);
     }
-    return best;
   }
-  return Math.max(0, ...[...new Set(own.flatMap(e => [e.a,e.b]))].map(v => walk(v, new Set())));
+  for (const vertex of new Set(own.flatMap(e => [e.a,e.b]))) walk(vertex);
+  return best;
+}
+export function longestRoad(board, playerId) {
+  return longestRoadEdges(board, playerId).length;
 }

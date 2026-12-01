@@ -1,5 +1,7 @@
+import {RESOURCES} from '../shared/board.js';
+
 const eventKinds = new Set(['road','settlement','city','robber','blocked','production','roll','steal','development','trade','discard','award']);
-const targetLists = {edge:'edges',vertex:'vertices',tile:'tiles'};
+const targetLists = {edge:'edges',vertex:'vertices',tile:'tiles',port:'ports'};
 
 // Consume only the authoritative public stream. No comparison of private hands,
 // development cards, offers, logs, or rendering state is needed for feedback.
@@ -66,7 +68,14 @@ export function mergeFeedbackEvents(events) {
       pairedRoll=latestRoll;
     }
   }
-  const bubbleTarget=(pairedRoll?.targets?.at(-1))||ordered.at(-1).targets?.at(-1)||null;
+  const latest=ordered.at(-1),latestTargets=latest.targets||[];
+  const awardEvent=latest.kind==='award'?latest:
+    (latest.kind==='development'&&!latestTargets.length&&ordered.at(-2)?.kind==='award'&&ordered.at(-2).actorId===latest.actorId?ordered.at(-2):null);
+  const awardTargets=awardEvent?.targets||[];
+  const roadAward=Boolean(awardEvent&&awardTargets.length&&awardTargets.every(target=>target.kind==='edge'));
+  const bubbleTarget=awardEvent
+    ?(roadAward?awardTargets[Math.floor(awardTargets.length/2)]:awardTargets.at(-1)||null)
+    :pairedRoll?.targets?.at(-1)||latestTargets.at(-1)||null;
   return {...ordered.at(-1),bubbleTarget,latestText:ordered.at(-1).text,combinedRollText,rollEventCount,kind:ordered.length===1?ordered[0].kind:'summary',text,targets,targetKinds,eventIds:ordered.map(event=>event.id),actorIds,count:ordered.length};
 }
 
@@ -80,12 +89,30 @@ export function formatFeedbackNotice(event) {
   return `${event.latestText} · +${event.count-1} 项（记录）`;
 }
 
-const resourceOrder=['wood','brick','sheep','wheat','ore'];
 export function rollGainItems(roll,playerId) {
   if(!roll||!playerId||!Array.isArray(roll.payouts))return [];
   const mine=roll.payouts.find(entry=>entry?.playerId===playerId);
   if(!mine?.resources)return [];
-  return resourceOrder
+  return RESOURCES
     .filter(r=>Number.isInteger(mine.resources[r])&&mine.resources[r]>0)
     .map(resource=>({resource,count:mine.resources[resource]}));
+}
+
+export function planHarvestFlights(state,roll) {
+  const board=state?.board,flights=[];
+  if(!board||!Array.isArray(roll?.payouts))return flights;
+  for(const {playerId,resources} of roll.payouts)for(const resource of RESOURCES){
+    let remaining=resources?.[resource]||0;
+    for(const tile of board.tiles){
+      if(remaining<=0)break;
+      if(tile.id===state.robber||tile.number!==roll.sum||tile.resource!==resource)continue;
+      const weight=tile.vertices.reduce((sum,id)=>{
+        const vertex=board.vertices[id];
+        return sum+(vertex?.owner===playerId?(vertex.level||0):0);
+      },0);
+      const count=Math.min(remaining,weight);
+      if(count>0){flights.push({tileId:tile.id,resource,playerId,count});remaining-=count;}
+    }
+  }
+  return flights;
 }

@@ -1125,7 +1125,114 @@ button .icon {
 }
 .reduced-action-motion #play-dock.turn-pulse { animation: none; }
 .reduced-action-motion .lobby-return-button:is(:hover, :focus-visible) .lobby-family-mark { transform: rotate(-9deg); }
+
+/* Stage 6: Tactile Game Feel — flying harvest badges, count pops & synced topbar dice.
+   Compositor-only (transform/opacity), opaque parchment craft, static final state under reduced motion. */
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout style;
+}
+.harvest-flight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px 0 5px;
+  border: 1.5px solid var(--resource, var(--ui-brass));
+  border-radius: var(--radius-pill);
+  background-color: var(--ui-paper-raised);
+  background-image: var(--paper-grain);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--paper-raised) 86%, transparent), 0 4px 12px color-mix(in oklab, var(--ink) 22%, transparent);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.harvest-flight.wood { --resource: var(--wood); }
+.harvest-flight.brick { --resource: var(--brick); }
+.harvest-flight.sheep { --resource: var(--sheep); }
+.harvest-flight.wheat { --resource: var(--wheat); }
+.harvest-flight.ore { --resource: var(--ore); }
+.harvest-flight-art {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.harvest-flight-art .resource-illustration {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+.harvest-flight > b {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduced-action-motion) .dice-pair.dice-rolling > span {
+    animation: topbar-die-tumble 240ms ease-in-out 3;
+  }
+  body:not(.reduced-action-motion) .dice-pair.dice-rolling > span:nth-child(2) {
+    animation-delay: 55ms;
+  }
+  body:not(.reduced-action-motion) .dice-pair.dice-settled {
+    animation: topbar-dice-settle 380ms cubic-bezier(.34, 1.56, .64, 1) 1;
+    animation-timing-function: linear(0, .38 14%, .88 30%, 1.08 48%, 1.03 64%, .99 82%, 1);
+  }
+  body:not(.reduced-action-motion) .resource-card.count-pop > strong {
+    animation: hand-count-pop 400ms cubic-bezier(.34, 1.56, .64, 1) 1;
+    animation-timing-function: linear(0, .42 15%, .94 32%, 1.12 49%, 1.02 68%, .99 84%, 1);
+    color: var(--accent);
+  }
+  body:not(.reduced-action-motion) .player-circle.harvest-pop {
+    animation: badge-harvest-pop 440ms cubic-bezier(.34, 1.56, .64, 1) 1;
+    animation-timing-function: linear(0, .40 16%, .92 34%, 1.10 52%, 1.01 72%, 1);
+  }
+  body:not(.reduced-action-motion) .player-circle.award-pop {
+    animation: badge-award-pop 660ms var(--ease) 1;
+  }
+}
+
+@keyframes topbar-die-tumble {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+  35% { transform: translateY(-2.5px) rotate(-7deg) scale(1.04); }
+  70% { transform: translateY(1px) rotate(6deg) scale(.97); }
+}
+@keyframes topbar-dice-settle {
+  0% { transform: scale(.94); }
+  50% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+@keyframes hand-count-pop {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-4px) scale(1.24); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes badge-harvest-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes badge-award-pop {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in oklab, var(--feedback-gain) 0%, transparent); }
+  38% { transform: scale(1.14); box-shadow: 0 0 0 6px color-mix(in oklab, var(--feedback-gain) 55%, transparent); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in oklab, var(--feedback-gain) 0%, transparent); }
+}
+
+.reduced-action-motion .fx-layer { display: none; }
 @media (prefers-reduced-motion: reduce) {
+  .fx-layer { display: none; }
   #play-dock.turn-pulse { animation: none; }
   .lobby-family-mark { transition: none; }
   .lobby-return-button:is(:hover, :focus-visible) .lobby-family-mark { transform: rotate(-9deg); }

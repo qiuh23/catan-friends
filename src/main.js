@@ -25,7 +25,8 @@ import { COSTS, DEV_NAMES } from '../shared/game.js';
 import { variantOptions, remainingTime, gameLobbyURL, safeReturnDescription, leaveDescription, mergeRoomPages, expansionForCount } from './room-ui.js';
 import { requiredTask } from './table-layout.js';
 import { NoticeQueue } from './notice-queue.js';
-import { ActionFeedbackCursor, mergeFeedbackEvents, formatFeedbackNotice, rollGainItems } from './action-feedback.js';
+import { ActionFeedbackCursor, mergeFeedbackEvents, formatFeedbackNotice, rollGainItems, planHarvestFlights } from './action-feedback.js';
+import { createHarvestFx } from './ui/harvest-fx.js';
 import { installDialogDismissal } from './dialogs.js';
 import { placeMapBubble, BubbleVisibility } from './map-bubble.js';
 import { createHomeExample, homePadding } from './home-showcase.js';
@@ -53,6 +54,8 @@ let showcaseInterrupted=false,pageAway=false;
 let stagePanel='', focusedPlayer='';
 let inspectedBuild='',selectedPort=null,tradeView='players',tradePage='compose',counterOfferId='';
 let handGains=null,handGainsTimer=0,seenRollKey='';
+let diceMotion=null,diceMotionTimer=0,diceSettleTimer=0;
+const harvestFx=createHarvestFx();
 const savedBoardViews=new Map();
 const feedbackCursor=new ActionFeedbackCursor(), motionQuery=matchMedia('(prefers-reduced-motion:reduce)');
 let autoFollow=storage.get('auto-follow')!==false, followPaused=false, motionPreference=storage.get('reduce-motion');
@@ -60,7 +63,7 @@ let feedbackVisibility=new BubbleVisibility(),feedbackRevealTimer=0;
 let actionFeedback=null, feedbackPlacement=null, lastCameraAt=0, feedbackEpoch='', feedbackCanFollow=false;
 const feedbackQueue=new NoticeQueue({show:showActionFeedback,delay:180,key:event=>event.id,pendingLimit:80,merge:(events,omitted)=>{const event=mergeFeedbackEvents(events);event.count+=omitted;return event;},duration:event=>Math.min(5200,Math.max(2800,event.text.length*65))});
 const toastQueue=new NoticeQueue({show:paintToast,duration:text=>Math.min(6500,Math.max(3200,text.length*80))});
-const reducedMotion=()=>typeof motionPreference==='boolean'?motionPreference:motionQuery.matches;
+const reducedMotion=()=>motionQuery.matches||motionPreference===true;
 const inputDrafts=new Map(), panelScroll=new Map();
 let draftScope='home';
 let viewSaveTimer=0;
@@ -116,6 +119,66 @@ async function openReport(message){if(DOMESTIC)return;
 function mode(){if(!state||!myTurn()||state.room?.paused)return '';if(state.phase==='setup-settlement')return 'settlement';if(['setup-road','road-building'].includes(state.phase))return 'road';if(state.phase==='robber')return 'robber';return state.phase==='action'?selectedBuild:'';}
 function dismissCost(){if(inspectedBuild||selectedBuild){inspectedBuild='';selectedBuild='';render();}}
 function clearHandGains(){clearTimeout(handGainsTimer);handGainsTimer=0;handGains=null;}
+function clearDiceMotion(){clearTimeout(diceMotionTimer);clearTimeout(diceSettleTimer);diceMotionTimer=0;diceSettleTimer=0;diceMotion=null;}
+function canRunGameFeel(){return Boolean(state?.board&&status==='connected'&&!document.hidden&&!flat&&!reducedMotion()&&graphicsQuality.value!=='low'&&!state.room?.paused&&state.phase!=='lobby');}
+function clearGameFeel({rerender=false}={}){
+  const hadDice=Boolean(diceMotion);
+  clearDiceMotion();
+  harvestFx.clear();
+  board?.clearTransientAnimations?.();
+  if(rerender&&hadDice)renderUI(uiModel());
+}
+function triggerLiveGameFeel(prev,next,events){
+  if(!prev?.board||!next?.board)return;
+  if(prev.presentation?.epoch!==next.presentation?.epoch){clearGameFeel({rerender:true});return;}
+  if(!events?.length||!canRunGameFeel())return;
+  const roll=next.lastRoll;
+  if(roll&&roll.id!==prev.lastRoll?.id&&Array.isArray(roll.dice)&&roll.dice.length===2){
+    board?.playDiceRoll?.(roll.dice,{rollId:roll.id});
+    clearDiceMotion();
+    diceMotion={id:roll.id,phase:'rolling'};
+    renderUI(uiModel());
+    diceMotionTimer=setTimeout(()=>{
+      diceMotionTimer=0;
+      if(!canRunGameFeel()||state?.lastRoll?.id!==roll.id){clearDiceMotion();renderUI(uiModel());return;}
+      diceMotion={id:roll.id,phase:'settled'};
+      renderUI(uiModel());
+      diceSettleTimer=setTimeout(()=>{diceSettleTimer=0;clearDiceMotion();renderUI(uiModel());},520);
+    },700);
+    const flights=planHarvestFlights(next,roll);
+    const harvestTileIds=[...new Set(flights.map(flight=>flight.tileId))];
+    const blockedTileIds=(roll.blocked||[]).map(item=>item.tileId);
+    if(flights.length||blockedTileIds.length){
+      harvestFx.scheduleRoll({
+        flights,
+        highlightDelayMs:380,
+        launchDelayMs:540,
+        canRun:()=>canRunGameFeel()&&state?.lastRoll?.id===roll.id,
+        onHighlight:()=>{
+          if(harvestTileIds.length)board?.animateHarvestTiles?.(harvestTileIds);
+          if(blockedTileIds.length)board?.animateBlockedTiles?.(blockedTileIds);
+        },
+        projectTile:tileId=>board?.projectFeedbackTarget?.({kind:'tile',id:tileId}),
+        meId:next.me,
+      });
+    }
+  }
+  for(const edge of next.board.edges){
+    if(edge.owner&&!prev.board.edges[edge.id]?.owner)board?.animateNewRoad?.(edge.id);
+  }
+  for(const vertex of next.board.vertices){
+    const prevLevel=prev.board.vertices[vertex.id]?.level||0;
+    if(vertex.owner&&(vertex.level||0)>prevLevel){
+      board?.animateNewBuilding?.(vertex.id,{isCity:vertex.level===2});
+    }
+  }
+  if(prev.robber!=null&&next.robber!=null&&prev.robber!==next.robber){
+    board?.animateRobberHop?.(prev.robber,next.robber);
+  }
+  for(const event of events){
+    if(event.kind==='award')harvestFx.pulseAwardPlayer(event.actorId);
+  }
+}
 function receiveHandGains(prev,next){
   const epoch=next.presentation?.epoch||'';
   const roll=next.lastRoll;
@@ -132,7 +195,7 @@ function receiveHandGains(prev,next){
 }
 function makeBoard(){if(board&&state?.board)savedBoardViews.set(board instanceof FlatBoard,board.exportView?.());board?.dispose();$('#board').innerHTML='';try{board=flat?new FlatBoard($('#board'),select,hover):new Board($('#board'),select,hover,{quality:graphicsQuality.value});}catch(error){flat=true;board=new FlatBoard($('#board'),select,hover);toast('当前设备无法开启 3D，已切换到二维棋盘。');}board.onBlankTap=dismissCost;board.onQualitySuggestion=showQualitySuggestion;board.onManual=()=>{if(!state&&!code){showcaseInterrupted=true;updateAmbient();}else pauseFollowing();};board.onProjectionChange=()=>{chatPreview?.position();positionActionFeedback();if(state?.board&&!viewSaveTimer)viewSaveTimer=setTimeout(saveBoardView,120);};$('#flat-toggle').textContent=flat?'3D':'2D';$('#flat-toggle').setAttribute('aria-label',flat?'切换三维棋盘':'切换二维棋盘');syncViewport();board.set(sceneState(),mode());if(state?.board&&!board.importView?.(storedBoardView()))board.importView?.(savedBoardViews.get(flat));board.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});positionActionFeedback();}
 function dismissQualitySuggestion(){qualityHint=false;clearTimeout(qualityHintTimer);qualityHintTimer=0;render();}
-function chooseGraphicsQuality(value){graphicsQuality.choose(value);board?.setQuality?.({quality:graphicsQuality.value});dismissQualitySuggestion();}
+function chooseGraphicsQuality(value){graphicsQuality.choose(value);if(graphicsQuality.value==='low')clearGameFeel();board?.setQuality?.({quality:graphicsQuality.value});dismissQualitySuggestion();}
 function showQualitySuggestion(){
   if(!graphicsQuality.canSuggest||flat||document.hidden||!document.hasFocus()||document.querySelector('dialog[open]')||requiredTask(state)||busy)return;
   // Reserve a strip above the map, never cover resource counts or board numbers.
@@ -195,10 +258,11 @@ function showActionFeedback(event){
 }
 function receiveActionFeedback(next){
   const epoch=next.presentation?.epoch||'';if(feedbackEpoch!==epoch){clearActionFeedback();feedbackEpoch=epoch;}
-  const events=feedbackCursor.consume(next,{connected:status==='connected',roomKey:code});
-  if(!events.length||document.hidden)return;
+  const events=feedbackCursor.consume(next,{connected:status==='connected'&&!document.hidden,roomKey:code});
+  if(!events.length||document.hidden)return [];
   feedbackCanFollow=!feedbackQueue.current&&!feedbackQueue.pending.length&&!cameraBlocked()&&autoFollow&&!followPaused&&!reducedMotion();
   for(const event of events)feedbackQueue.push(event);
+  return events;
 }
 function hover(text){$('#tile-hint').textContent=text|| (flat?'拖动平移 · 双指或加减键缩放':'拖动旋转 · 双指或滚轮缩放');if(text?.startsWith('相邻落点较近'))toast(text);}
 async function select(target){
@@ -244,6 +308,7 @@ function resetRoomCues(){
   audioKeys={};
   clearTurnPulse();
   clearHandGains();
+  clearGameFeel();
   seenRollKey='';
   counterOfferId='';
   clearTimeout(copiedTimer);
@@ -317,8 +382,9 @@ function connect(room,token,name){
     storage.set(`token:${code}`,token);
     if(old?.turnNo!==next.turnNo||old?.turn!==next.turn||old?.phase!==next.phase){
       selectedBuild='';inspectedBuild='';if(panel!=='trade')panel='';cardId='';
-      if(old?.turnNo!==next.turnNo)clearHandGains();
+      if(old?.turnNo!==next.turnNo){clearHandGains();clearDiceMotion();}
     }
+    if(next.room?.paused)clearGameFeel();
     if(counterOfferId&&next.offer?.id!==counterOfferId){
       const wasEditing=tradePage==='counter';
       counterOfferId='';
@@ -335,12 +401,14 @@ function connect(room,token,name){
     receiveAudioCues(next);
     render();
     if(!old)restoreBoardView();
-    receiveActionFeedback(next);
+    const liveEvents=receiveActionFeedback(next);
+    triggerLiveGameFeel(old,next,liveEvents);
   },s=>{
     status=s;
     if(s!=='connected'){
       audioSnapshot=null;
       clearTurnPulse();
+      clearGameFeel();
       feedbackCursor.consume(state,{connected:false,roomKey:code});
       clearActionFeedback();
     }
@@ -439,7 +507,7 @@ function prepareStage(task){
 function stageTitle(){return !state?'':({chat:'围桌聊聊',players:`本桌玩家 · ${state.players.length} 人`,log:'岛屿记事',settings:'对局设置',hand:'你的手牌',port:'海岸港口',result:'本局结算',decision:requiredTask(state)?.title||(panel==='development'?DEV_NAMES[mine().dev.find(c=>c.id===cardId)?.type]||'发展卡':panel==='trade'?'交换资源':'交换与行动')})[stagePanel]||'';}
 function uiModel(){
   const last=storage.get('last');
-  return {state,domestic:DOMESTIC,backendId,code,publicCode:displayCode(code),status,statusText:statusText(),busy,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,inspectedBuild,panel,cardId,stagePanel,stageTitle:stageTitle(),focusedPlayer,selectedPort,tradeView,tradePage,counterOfferId,draft:inputDrafts,handGains,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,homeMotion:{hidden:Boolean(state||code),disabled:flat||reducedMotion(),label:(flat||reducedMotion()?'静态展示':showcaseInterrupted?'恢复展示':'暂停展示')+'首页岛屿',glyph:flat||reducedMotion()?'island':showcaseInterrupted?'play':'pause',playing:!state&&!code&&!flat&&!reducedMotion()&&!pageAway&&!document.hidden&&!document.querySelector('dialog[open]')&&!showcaseInterrupted},practiceOptions,practiceCount};
+  return {state,domestic:DOMESTIC,backendId,code,publicCode:displayCode(code),status,statusText:statusText(),busy,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,inspectedBuild,panel,cardId,stagePanel,stageTitle:stageTitle(),focusedPlayer,selectedPort,tradeView,tradePage,counterOfferId,draft:inputDrafts,handGains,diceMotion,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,homeMotion:{hidden:Boolean(state||code),disabled:flat||reducedMotion(),label:(flat||reducedMotion()?'静态展示':showcaseInterrupted?'恢复展示':'暂停展示')+'首页岛屿',glyph:flat||reducedMotion()?'island':showcaseInterrupted?'play':'pause',playing:!state&&!code&&!flat&&!reducedMotion()&&!pageAway&&!document.hidden&&!document.querySelector('dialog[open]')&&!showcaseInterrupted},practiceOptions,practiceCount};
 }
 function syncStage(previousPanel,previousScroll){
   const dialog=$('#stage-dialog'),scroller=$('#stage-dialog-content');
@@ -641,7 +709,7 @@ document.addEventListener('click',async e=>{
   if(action==='leaveRoom')return openLeaveRoom();
   if(action==='copyRoomCode')return copyRoomValue('复制房间码',displayCode(code),'已复制房间码',b);
   if(action==='invite'&&code)return copyRoomValue('邀请朋友',invitationURL(location.origin,code,backendId),'已复制邀请链接',b);
-  if(b.id==='flat-toggle'||action==='toggleFlat'){saveBoardView();flat=!flat;makeBoard();render();saveBoardView();}
+  if(b.id==='flat-toggle'||action==='toggleFlat'){saveBoardView();clearGameFeel();flat=!flat;makeBoard();render();saveBoardView();}
 });
 function forgetIdentity(room){storage.set(`token:${room}`,null);if(storage.get('last')?.code===room)storage.set('last',null);}
 function terminal(message){const current=code;resetRoomCues();forgetIdentity(current);terminalMessage=message.message||(message.type==='removed'?'你已被移出房间，原身份已失效。':'房间已关闭，旧链接不能恢复。');connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';selectedBuild='';inspectedBuild='';invite='';replaceViewURL('/');$('#room-dialog').close();confirmation=null;render();refreshRooms();}
@@ -719,10 +787,10 @@ document.addEventListener('change',e=>{
   if(e.target.closest('.count-options,.rules-options')){saveDrafts();updateRuleSummaries();}
   if(e.target.id==='sound-enabled')setSoundEnabled(e.target.checked);
   if(e.target.id==='auto-follow'){autoFollow=e.target.checked;followPaused=false;storage.set('auto-follow',autoFollow);board?.cancelFocus?.();paintCameraControls();}
-  if(e.target.id==='reduce-motion'){motionPreference=e.target.checked;storage.set('reduce-motion',motionPreference);document.body.classList.toggle('reduced-action-motion',reducedMotion());board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();}
+  if(e.target.id==='reduce-motion'){motionPreference=e.target.checked;storage.set('reduce-motion',motionPreference);document.body.classList.toggle('reduced-action-motion',reducedMotion());if(reducedMotion())clearGameFeel({rerender:true});board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();}
 });
-motionQuery.addEventListener('change',()=>{document.body.classList.toggle('reduced-action-motion',reducedMotion());board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();});
-document.addEventListener('visibilitychange',()=>{toastQueue.pause(document.hidden);if(document.hidden){clearTurnPulse();clearActionFeedback();board?.cancelFocus?.();}updateAmbient();});
+motionQuery.addEventListener('change',()=>{document.body.classList.toggle('reduced-action-motion',reducedMotion());if(reducedMotion())clearGameFeel({rerender:true});board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();});
+document.addEventListener('visibilitychange',()=>{toastQueue.pause(document.hidden);if(document.hidden){clearTurnPulse();clearActionFeedback();clearGameFeel({rerender:true});feedbackCursor.consume(state,{connected:false,roomKey:code});board?.cancelFocus?.();}else if(status==='connected'&&connection){connection.sync();}updateAmbient();});
 $('#rules-dialog').addEventListener('close',()=>{if(stagePanel)render();else paintActionFeedback();});
 $('#room-dialog').addEventListener('close',()=>{if($('#room-dialog').open)return;confirmation=null;if(stagePanel)render();else paintActionFeedback();});
 $('#copy-dialog').addEventListener('close',()=>{if(!$('#copy-dialog').open){manualCopy=null;if(stagePanel)render();else renderUI(uiModel());}});
@@ -752,7 +820,7 @@ for(const event of ['click','keydown','pointerup']){
 document.addEventListener('change',event=>{if(event.target.matches('[data-persist]'))saveDrafts();});
 const hudObserver=new ResizeObserver(syncViewport);for(const selector of ['#stage-tools','#turn-banner','#player-orbit','#home-dock','#hand','#play-dock','#home-welcome','.topbar','.board-controls'])hudObserver.observe($(selector));
 document.fonts.ready.then(syncViewport);
-window.addEventListener('pagehide',()=>{pageAway=true;saveDrafts();saveBoardView();clearActionFeedback();toastQueue.clear();clearTimeout(viewSaveTimer);viewSaveTimer=0;updateAmbient();board?.dispose();});
+window.addEventListener('pagehide',()=>{pageAway=true;saveDrafts();saveBoardView();clearGameFeel();clearActionFeedback();toastQueue.clear();clearTimeout(viewSaveTimer);viewSaveTimer=0;updateAmbient();board?.dispose();});
 window.addEventListener('pageshow',event=>{pageAway=false;if(event.persisted){makeBoard();render();syncViewport();}});
 if(!entryError)refreshRooms();
 const last=storage.get('last');if(!entryError&&invite&&last?.code===invite)connect(last.code,last.token,DOMESTIC?(last.nicknameId||selectedNickname.id):last.name);

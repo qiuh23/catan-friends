@@ -1,4 +1,4 @@
-import { RESOURCES, LABELS, COLORS, emptyHand, total, shuffle, createBoard, settlementSites, roadSites, citySites, longestRoad } from './board.js';
+import { RESOURCES, LABELS, COLORS, emptyHand, total, shuffle, createBoard, settlementSites, roadSites, citySites, longestRoadEdges } from './board.js';
 import { createRandomStream, randomIndex } from './random.js';
 import { UserError } from './errors.js';
 export { RESOURCES, LABELS, COLORS, total };
@@ -79,9 +79,14 @@ function award(g, key, stat, minimum) {
   const leaders = g.players.filter(p => p[stat] === max);
   g[key] = max < minimum ? null : leaders.some(p => p.id === g[key]) ? g[key] : leaders.length === 1 ? leaders[0].id : null;
 }
-export function updateAwards(g) {
+export function updateAwards(g, context = {}) {
   const previous={longest:g.longest,army:g.army,harbormaster:g.harbormaster};
-  for (const p of g.players) p.roadLength = longestRoad(g.board, p.id);
+  const routes = new Map();
+  for (const p of g.players) {
+    const route = longestRoadEdges(g.board, p.id, context.edge ?? null);
+    routes.set(p.id, route);
+    p.roadLength = route.length;
+  }
   award(g,'longest','roadLength',5); award(g,'army','knights',3);
   // Count buildings, never roads or merely reaching the coast. A city is worth two.
   for (const p of g.players) p.harborPoints = g.board.vertices.filter(v => v.owner === p.id && g.board.ports.some(port => port.vertices.includes(v.id))).reduce((sum,v) => sum+v.level,0);
@@ -91,9 +96,20 @@ export function updateAwards(g) {
     if(previous[key]===g[key]||!g.presentation)continue;
     const holder=g.players.find(p=>p.id===(g[key]||previous[key]));
     if(!holder)continue;
-    const target=g.board.vertices.find(v=>v.owner===holder.id);
+    let targets=[];
+    if(key==='longest'){
+      let route=g.longest?routes.get(holder.id):longestRoadEdges(g.board,holder.id);
+      if(!g.longest&&!route.length&&context.vertex!=null){
+        route=(g.board.vertices[context.vertex]?.edges||[]).filter(id=>g.board.edges[id].owner===holder.id);
+      }
+      targets=route.map(id=>({kind:'edge',id}));
+    }else if(key==='harbormaster'){
+      const ports=g.board.ports.filter(port=>port.vertices.some(id=>g.board.vertices[id].owner===holder.id));
+      if(context.vertex!=null)ports.sort((a,b)=>Number(a.vertices.includes(context.vertex))-Number(b.vertices.includes(context.vertex)));
+      targets=ports.map(port=>({kind:'port',id:port.id}));
+    }
     const text=g[key]?`${holder.name} 获得${name} · +2 分${previous[key]?'（奖项转移）':''}`:`${holder.name} 失去${name} · −2 分`;
-    log(g,text);present(g,'award',holder.id,text,target?[{kind:'vertex',id:target.id}]:[]);
+    log(g,text);present(g,'award',holder.id,text,targets);
   }
 }
 function victory(g) {
@@ -285,7 +301,7 @@ export function act(source, actorId, action, fixtureRandom) {
       if (g.setupIndex >= g.players.length) for (const id of v.tiles) { const r = g.board.tiles[id].resource; if (r !== 'desert' && g.bank[r]) take(g,p,r); }
       g.setupVertex = v.id; g.phase = 'setup-road';
     }
-    log(g,`${p.name} 建造了一座村庄。`); present(g,'settlement',actorId,`${p.name} 建造了一座村庄。`,[{kind:'vertex',id:action.vertex}]); updateAwards(g);
+    log(g,`${p.name} 建造了一座村庄。`); present(g,'settlement',actorId,`${p.name} 建造了一座村庄。`,[{kind:'vertex',id:action.vertex}]); updateAwards(g,{vertex:action.vertex});
   } else if (type === 'buildRoad') {
     requireRule(sites.road.includes(action.edge),'此处不能铺路：需连接自己的路网，且不能穿过对手建筑。');
     const setup = g.phase === 'setup-road', free = g.phase === 'road-building'; if (!setup && !free) pay(g,p,COSTS.road);
@@ -301,10 +317,10 @@ export function act(source, actorId, action, fixtureRandom) {
     } else if (free) {
       g.freeRoads--; if (!g.freeRoads || !roadSites(g,actorId).length) { g.phase = g.resumePhase; g.resumePhase = null; g.freeRoads = 0; }
     }
-    updateAwards(g);
+    updateAwards(g,{edge:action.edge});
   } else if (type === 'buildCity') {
     requireRule(sites.city.includes(action.vertex),'只能升级自己的村庄，且最多建造 4 座城市。');
-    pay(g,p,COSTS.city); g.board.vertices[action.vertex].level = 2; log(g,`${p.name} 将村庄升级为城市。`); present(g,'city',actorId,`${p.name} 将村庄升级为城市。`,[{kind:'vertex',id:action.vertex}]); updateAwards(g);
+    pay(g,p,COSTS.city); g.board.vertices[action.vertex].level = 2; log(g,`${p.name} 将村庄升级为城市。`); present(g,'city',actorId,`${p.name} 将村庄升级为城市。`,[{kind:'vertex',id:action.vertex}]); updateAwards(g,{vertex:action.vertex});
   } else if (type === 'roll') {
     requireRule(g.phase === 'roll','当前不能掷骰。');
     g.dice = [1+randomIndex(6,random),1+randomIndex(6,random)]; const sum = g.dice[0]+g.dice[1];

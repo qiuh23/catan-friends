@@ -101,6 +101,10 @@ export class FlatBoard {
       const points=feedbackPoints(b,{targets:[target]});if(!points.length)return '';
       if(target.kind==='edge') {const a=this.point(points[0].x,points[0].z),c=this.point(points[1].x,points[1].z),length=Math.hypot(c.x-a.x,c.y-a.y),angle=Math.atan2(c.y-a.y,c.x-a.x)*180/Math.PI;return `<g transform="translate(${(a.x+c.x)/2} ${(a.y+c.y)/2}) rotate(${angle})"><rect x="${-length*.34}" y="-7" width="${length*.68}" height="14" rx="2" fill="none" stroke="#628f7c" stroke-width="1.6" stroke-dasharray="6 3"/></g>`;}
       if(target.kind==='tile'){const tile=b.tiles[target.id],path=tile.vertices.map(id=>{const v=b.vertices[id],p=this.point(tile.x+(v.x-tile.x)*.94,tile.z+(v.z-tile.z)*.94);return `${p.x},${p.y}`;}).join(' ');return `<polygon class="${['robber','steal','blocked'].includes(event.targetKinds?.[`${target.kind}:${target.id}`]||event.kind)?'robber-outline':'production-outline'}" points="${path}" fill="none" stroke="#d3ac54" stroke-width="4"/>`;}
+      if(target.kind==='port'){
+        const port=b.ports.find(port=>port.id===target.id),{landmark}=portGeometry(b,port),p=this.point(landmark.x,landmark.z);
+        return `<circle cx="${p.x}" cy="${p.y}" r="17" fill="none" stroke="#628f7c" stroke-width="3"/><circle cx="${p.x}" cy="${p.y}" r="17" fill="none" stroke="#c99b3f" stroke-width="2" stroke-dasharray="5 3"/>`;
+      }
       const p=this.point(points[0].x,points[0].z);return `<circle cx="${p.x}" cy="${p.y}" r="14" fill="none" stroke="#628f7c" stroke-width="1.8" stroke-dasharray="5 3"/>`;
     }).join('');
     svg.dataset.feedbackTargets=JSON.stringify(event?.targets||[]);

@@ -21,6 +21,9 @@ import { feedbackPoints, planActionCamera } from './action-camera.js';
 import { feedbackAnchor, mapViewKey } from './map-feedback.js';
 import { addRoadNetwork, addBoardBuildings } from './pieces.js';
 import {createHomePieces} from './visuals/home-pieces.js';
+import {DiceTray3D} from './visuals/dice3d.js';
+import {createPivotFrame,applyPivotTransform,roadStretchScale,buildingDropTransform,robberHopPose,blockedTileShakeOffset,
+  ROAD_STRETCH_DURATION,buildingDropDuration,ROBBER_HOP_DURATION,BLOCKED_SHAKE_DURATION} from './visuals/piece-animations.js';
 import { ORBIT_SECONDS, SHOWCASE_SETTLED_SECONDS, showcasePose, showcaseEnvelope } from './home-showcase.js';
 
 const cameraViewFields=['enabled','fullWidth','fullHeight','offsetX','offsetY','width','height'];
@@ -58,6 +61,10 @@ export class Board {
     this.assets=new BoardAssets();this.models=new BoardModels({terrainTier:'lod'});
     this.assets.geometries.roof.dispose();this.assets.geometries.roof=gableRoof();
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#b8d8d2');
+    this.diceTray=new DiceTray3D({assets:this.assets,scene:this.scene,onWake:()=>this.invalidate()});
+    this.pieceAnimations=[];
+    this.pieceLocalMatrix=new THREE.Matrix4();this.pieceAnimationMatrix=new THREE.Matrix4();
+    this.blockedFxLayer=new THREE.Group();this.harvestFxLayer=new THREE.Group();this.scene.add(this.blockedFxLayer,this.harvestFxLayer);
     this.camera=new THREE.PerspectiveCamera(34,1,.1,150);
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.type=THREE.PCFShadowMap;this.renderer.shadowMap.autoUpdate=false;
@@ -117,7 +124,7 @@ export class Board {
     canvas.addEventListener('pointerleave',()=>{if(!this.pointers.size)this.selectSite(null);},options);
     window.addEventListener('blur',()=>this.stutter.suspend(performance.now()),options);
     window.addEventListener('focus',()=>this.stutter.suspend(performance.now()),options);
-    document.addEventListener('visibilitychange',()=>{this.stutter.suspend(performance.now());if(document.hidden){this.update(0);this.environmentLast=0;this.stopFrame();this.stopAmbient();this.stopScene();}else {this.scheduleAmbient();this.syncScene();this.invalidate();}},options);
+    document.addEventListener('visibilitychange',()=>{this.stutter.suspend(performance.now());if(document.hidden){this.clearTransientAnimations();this.update(0);this.environmentLast=0;this.stopFrame();this.stopAmbient();this.stopScene();}else {this.scheduleAmbient();this.syncScene();this.invalidate();}},options);
     this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(container);
     this.intersection=new IntersectionObserver(entries=>{
       this.stutter.suspend(performance.now());this.visible=entries[0].isIntersecting;if(this.visible){this.scheduleAmbient();this.syncScene();this.invalidate();}else {this.stopFrame();this.stopAmbient();this.stopScene();}
@@ -135,6 +142,7 @@ export class Board {
   }
   stopFrame() {cancelAnimationFrame(this.frame);this.frame=0;this.animationFrameMs=0;this.stutter.suspend(performance.now());}
   setAmbient(enabled,{reducedMotion=false,sceneEnabled=enabled}={}) {
+    if(reducedMotion&&!this.reducedMotion)this.clearTransientAnimations();
     this.reducedMotion=reducedMotion;this.syncEnvironmentQuality();if(reducedMotion)this.environment.update(0,true);
     this.syncWarmLights(this.environment.getState());
     this.autoOrbitEnabled=Boolean(enabled);
@@ -242,6 +250,7 @@ export class Board {
         this.controls.target.lerpVectors(shot.fromTarget,shot.target,ease);this.camera.position.lerpVectors(shot.from,shot.position,ease);
         if(t===1)this.focusAnimation=null;
       }
+      const fxActive=this.tickGameFeel(now);
       const feedbackAge=now-(this.feedbackStart||0);
       if(this.feedback&&feedbackAge<1250&&!this.reducedMotion&&!this.lowPower){const opacity=.72+.28*Math.sin(Math.PI*feedbackAge/1250);this.assets.materials.get('feedback').transparent=true;this.assets.materials.get('feedback').opacity=opacity;}
       const controlsChanged=this.controls.update();
@@ -256,7 +265,7 @@ export class Board {
       if(this.diagnosticsEnabled)this.flushDiagnostics();
       if(projectionChanged)this.onProjectionChange?.();
       const homeAnimating=Boolean(this.homeShowcase&&this.ambientEnabled&&this.demoParts);
-      const directAnimation=Boolean((controlsChanged&&this.pointers.size)||this.focusAnimation||environmentActive||(this.feedback&&!this.reducedMotion&&feedbackAge<1250));
+      const directAnimation=Boolean((controlsChanged&&this.pointers.size)||this.focusAnimation||environmentActive||fxActive||(this.feedback&&!this.reducedMotion&&feedbackAge<1250));
       const slow=this.stutter.sample(now,{
         active:!this.lowPower&&!this.reducedMotion&&!this.environmentPaused&&(directAnimation||homeAnimating||scheduledAnimationMs>0),
         targetMs:directAnimation?1000/60:(scheduledAnimationMs||1000/(this.mobile?20:24)),
@@ -264,8 +273,228 @@ export class Board {
         settled:Boolean(this.renderer.domElement.dataset.modelLoad)&&!this.modelsDirty&&!hadReveal&&!terrainAnimating,
       });
       if(slow)this.onQualitySuggestion?.();
-      if(terrainAnimating||environmentActive||this.focusAnimation||(this.feedback&&!this.reducedMotion&&!this.lowPower&&feedbackAge<1250))this.invalidate();
+      if(terrainAnimating||environmentActive||fxActive||this.focusAnimation||(this.feedback&&!this.reducedMotion&&!this.lowPower&&feedbackAge<1250))this.invalidate();
     });
+  }
+  canAnimateGameFeel(){
+    return Boolean(this.board&&!this.disposed&&!this.reducedMotion&&!this.lowPower&&!this.homeShowcase&&
+      !this.environmentPaused&&!globalThis.document?.hidden);
+  }
+  hasActiveGameFeel(){
+    return Boolean(this.diceTray?.active||this.pieceAnimations?.length||this.robberHop||this.blockedShake||this.harvestGlow);
+  }
+  playDiceRoll(values,{rollId=0}={}){
+    if(!this.canAnimateGameFeel()||!this.diceTray)return false;
+    const started=this.diceTray.roll(values,{board:this.board,camera:this.camera,target:this.controls.target,
+      boardScale:this.boardScale,rollId});
+    if(started)this.invalidate();
+    return started;
+  }
+  animateNewRoad(edgeId){
+    if(!this.canAnimateGameFeel())return false;
+    const board=this.board,edge=board.edges[edgeId];
+    if(!edge?.owner)return false;
+    const endpoints=[board.vertices[edge.a],board.vertices[edge.b]];
+    const attached=vertex=>vertex.owner===edge.owner||(!vertex.owner&&
+      vertex.edges.some(id=>id!==edgeId&&board.edges[id].owner===edge.owner));
+    const from=endpoints.find(attached)||endpoints[0],to=endpoints.find(vertex=>vertex!==from);
+    const rotation=-Math.atan2(to.z-from.z,to.x-from.x);
+    const frames=new Map([['road',createPivotFrame(from.x,.2675,from.z,rotation)]]);
+    return this.startPieceAnimation(this.roadPieces,'road',edgeId,ROAD_STRETCH_DURATION,piece=>{
+      if(piece.kind==='road'&&piece.id===edgeId)return frames.get('road');
+      if(piece.kind!=='junction'||piece.edges.length!==2||!piece.edges.includes(edgeId))return null;
+      if(!frames.has(piece.id)){
+        const vertex=board.vertices[piece.id];
+        frames.set(piece.id,{...createPivotFrame(vertex.x,.2675,vertex.z),junction:true,far:vertex===to});
+      }
+      return frames.get(piece.id);
+    });
+  }
+  animateNewBuilding(vertexId,{isCity=false}={}){
+    if(!this.canAnimateGameFeel())return false;
+    const vertex=this.board.vertices[vertexId];
+    if(!vertex?.owner)return false;
+    const frame=createPivotFrame(vertex.x,.27,vertex.z);
+    return this.startPieceAnimation(this.buildingPieces,'building',vertexId,buildingDropDuration(isCity),
+      piece=>piece.kind==='building'&&piece.id===vertexId?frame:null,isCity);
+  }
+  startPieceAnimation(layer,kind,id,duration,frameFor,isCity=false){
+    const animations=this.pieceAnimations??=[];
+    const prior=animations.findIndex(animation=>animation.kind===kind&&animation.id===id);
+    if(prior>=0){
+      this.writePieceAnimation(animations[prior],1);
+      animations.splice(prior,1);
+    }
+    const rows=[];
+    for(const mesh of layer.children)mesh.userData.pieces?.forEach((piece,index)=>{
+      const pivot=piece&&frameFor(piece);
+      if(!pivot)return;
+      // Two new roads in one snapshot can share a junction. Keep the first
+      // reveal's original matrix as the only base for that instance.
+      if(pivot.junction&&animations.some(animation=>animation.layer===layer&&
+        animation.rows.some(row=>row.mesh===mesh&&row.index===index)))return;
+      const base=new THREE.Matrix4();mesh.getMatrixAt(index,base);
+      rows.push({mesh,index,base,...pivot});
+    });
+    if(!rows.length)return false;
+    const animation={layer,kind,id,duration,isCity,rows,start:performance.now()};
+    animations.push(animation);
+    this.writePieceAnimation(animation,0);
+    this.invalidate();
+    return true;
+  }
+  writePieceAnimation(animation,progress){
+    const local=this.pieceLocalMatrix??=new THREE.Matrix4(),out=this.pieceAnimationMatrix??=new THREE.Matrix4();
+    if(animation.kind==='building'&&progress<1)buildingDropTransform(progress,animation,local);
+    for(const {mesh,index,base,frame,inverse,junction,far} of animation.rows){
+      if(progress===1)mesh.setMatrixAt(index,base);
+      else {
+        if(animation.kind==='road'){
+          if(junction)local.makeScale(1,roadStretchScale(far?(progress-.55)/.45:progress),1);
+          else local.makeScale(roadStretchScale(progress),1,1);
+        }
+        mesh.setMatrixAt(index,applyPivotTransform(base,frame,inverse,local,out));
+      }
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+  }
+  dropPieceAnimations(layer){
+    if(!this.pieceAnimations)return;
+    this.pieceAnimations=this.pieceAnimations.filter(animation=>animation.layer!==layer);
+  }
+  animateRobberHop(fromTileId,toTileId){
+    if(!this.canAnimateGameFeel()||fromTileId===toTileId||this.robberTile!==toTileId)return false;
+    const fromTile=this.board.tiles[fromTileId],toTile=this.board.tiles[toTileId];
+    if(!fromTile||!toTile)return false;
+    const fromPose=this.models.robberPose(this.board,fromTile,this.terrainPresentation.displayedGroups());
+    const start=performance.now();
+    this.robberHop={fromTile,toTile,fromPose,toPose:this.robberPose,start};
+    this.tickRobberEffects(start);
+    this.invalidate();
+    return true;
+  }
+  animateBlockedTiles(tileIds){
+    if(!this.canAnimateGameFeel()||!Array.isArray(tileIds))return false;
+    const tiles=[...new Set(tileIds)].map(id=>this.board.tiles[id]).filter(Boolean);
+    if(!tiles.length)return false;
+    this.clearBlockedShake();
+    const layer=this.blockedFxLayer??=new THREE.Group();
+    if(!layer.parent)this.scene.add(layer);
+    const material=this.assets.materials.get('robber-feedback').clone();
+    material.transparent=true;
+    const rings=tiles.map(tile=>{
+      const ring=new THREE.Group();ring.position.set(tile.x,0,tile.z);layer.add(ring);
+      this.addTileFeedbackRing(ring,tile,material,true,{x:tile.x,z:tile.z,y:.303});
+      return ring;
+    });
+    const start=performance.now();
+    this.blockedShake={start,material,rings,tileIds:new Set(tiles.map(tile=>tile.id))};
+    this.tickRobberEffects(start);
+    this.invalidate();
+    return true;
+  }
+  clearBlockedShake(){
+    if(!this.blockedShake)return;
+    this.blockedShake.material.dispose();
+    clearLayer(this.blockedFxLayer);
+    this.blockedShake=null;
+  }
+  animateHarvestTiles(tileIds){
+    if(!this.canAnimateGameFeel()||!Array.isArray(tileIds))return false;
+    const tiles=[...new Set(tileIds)].map(id=>this.board.tiles[id]).filter(Boolean);
+    if(!tiles.length)return false;
+    this.clearHarvestGlow();
+    const layer=this.harvestFxLayer??=new THREE.Group();
+    if(!layer.parent)this.scene.add(layer);
+    const material=this.assets.materials.get('feedback').clone();
+    material.transparent=true;material.opacity=0;
+    const rings=tiles.map(tile=>{
+      const ring=new THREE.Group();ring.position.set(tile.x,0,tile.z);layer.add(ring);
+      this.addTileFeedbackRing(ring,tile,material,false,{x:tile.x,z:tile.z,y:.301});
+      return ring;
+    });
+    const start=performance.now();
+    this.harvestGlow={start,duration:540,material,rings};
+    this.tickHarvestGlow(start);
+    this.invalidate();
+    return true;
+  }
+  clearHarvestGlow(){
+    if(!this.harvestGlow)return;
+    this.harvestGlow.material.dispose();
+    clearLayer(this.harvestFxLayer);
+    this.harvestGlow=null;
+  }
+  tickHarvestGlow(now){
+    const glow=this.harvestGlow;
+    if(!glow)return false;
+    const t=THREE.MathUtils.clamp((now-glow.start)/glow.duration,0,1);
+    if(t>=1){this.clearHarvestGlow();return false;}
+    const envelope=t<.24?t/.24:t<.52?1:(1-(t-.52)/.48)**1.6;
+    glow.material.opacity=.92*envelope;
+    const scale=1+.022*Math.sin(Math.PI*Math.min(1,t/.6));
+    for(const ring of glow.rings)ring.scale.set(scale,1,scale);
+    return true;
+  }
+  restoreRobberPose(){
+    const tile=this.board?.tiles[this.robberTile];
+    if(tile&&this.robberPose)this.models.updateRobberTransform(this.robberPieces,tile,this.robberPose);
+  }
+  tickRobberEffects(now){
+    const hop=this.robberHop,shake=this.blockedShake;
+    if(!hop&&!shake)return false;
+    const travel=hop?THREE.MathUtils.clamp((now-hop.start)/ROBBER_HOP_DURATION,0,1):1;
+    const tremor=shake?THREE.MathUtils.clamp((now-shake.start)/BLOCKED_SHAKE_DURATION,0,1):1;
+    const offset=tremor<1?blockedTileShakeOffset(tremor):null;
+    if(hop&&travel===1){this.robberHop=null;this.environment.lighting.markDirty();}
+    if(shake){
+      if(!offset)this.clearBlockedShake();
+      else {
+        shake.material.opacity=(.48+offset.pulse*.34)*(1-tremor);
+        for(const ring of shake.rings){const scale=1+.024*offset.pulse;ring.scale.set(scale,1,scale);}
+      }
+    }
+    const shakeRobber=shake?.tileIds.has(this.robberTile);
+    const tile=this.board.tiles[this.robberTile],pose=this.robberPose;
+    if(tile&&pose&&(this.robberHop||shakeRobber&&offset)){
+      const world=this.robberHop?robberHopPose(hop.fromTile,hop.fromPose,hop.toTile,hop.toPose,travel):
+        {x:tile.x+pose.x,y:pose.y,z:tile.z+pose.z,rotationY:pose.rotationY};
+      if(shakeRobber&&offset){world.x+=offset.dx;world.z+=offset.dz;}
+      const haloY=this.robberHop?THREE.MathUtils.lerp(hop.fromPose.y,hop.toPose.y,travel):pose.y;
+      this.models.applyRobberPose(this.robberPieces,world,tile,
+        {x:world.x-tile.x,y:haloY,z:world.z-tile.z,rotationY:world.rotationY},world.haloScale);
+    }else if(hop||shakeRobber){this.restoreRobberPose();this.environment.lighting.markDirty();}
+    return Boolean(this.robberHop||this.blockedShake);
+  }
+  tickGameFeel(now){
+    const diceAnimating=this.diceTray?.tick(now)&&this.diceTray.phase!=='resting';
+    const animations=this.pieceAnimations;
+    let shadowSettled=false;
+    for(let i=(animations?.length??0)-1;i>=0;i--){
+      const animation=animations[i],progress=THREE.MathUtils.clamp((now-animation.start)/animation.duration,0,1);
+      this.writePieceAnimation(animation,progress);
+      if(progress===1){
+        if(animation.kind==='building')shadowSettled=true;
+        animations.splice(i,1);
+      }
+    }
+    if(shadowSettled)this.environment.lighting.markDirty();
+    const robberAnimating=this.tickRobberEffects(now);
+    const harvestAnimating=this.tickHarvestGlow(now);
+    return Boolean(diceAnimating||animations?.length||robberAnimating||harvestAnimating);
+  }
+  clearTransientAnimations(){
+    if(!this.hasActiveGameFeel())return;
+    const hadShadowMotion=Boolean(this.robberHop||this.blockedShake?.tileIds.has(this.robberTile)||this.pieceAnimations?.some(animation=>animation.kind==='building'));
+    this.diceTray?.clear();
+    for(const animation of this.pieceAnimations||[])this.writePieceAnimation(animation,1);
+    if(this.pieceAnimations)this.pieceAnimations.length=0;
+    if(this.robberHop||this.blockedShake)this.restoreRobberPose();
+    this.robberHop=null;
+    this.clearBlockedShake();
+    this.clearHarvestGlow();
+    if(hadShadowMotion)this.environment.lighting.markDirty();
+    this.invalidate();
   }
   captureProjectionChange(){
     const {position,view}=this.camera,target=this.controls.target;
@@ -289,11 +518,14 @@ export class Board {
       programs:info.programs?.length||0,environment:this.environment.getState(),bufferWidth:domElement.width,
       bufferHeight:domElement.height,dpr:this.renderer.getPixelRatio(),shadows:shadowMap.enabled},
       camera:this.camera.position.toArray(),cameraTarget:this.controls.target.toArray(),cameraView:this.camera.view?{...this.camera.view}:null,
+      gameFeel:{active:this.hasActiveGameFeel(),dice:this.diceTray?.getState()??{active:false,phase:'idle',values:[]},pieces:this.pieceAnimations?.length??0,
+        robberHop:Boolean(this.robberHop),blockedShake:Boolean(this.blockedShake),harvestGlow:Boolean(this.harvestGlow)},
       cameraFocus:this.focusAnimation?'moving':this.viewMode||'overview',cameraEvent:this.focusEvent||'',roadLights:this.roadLights.getState()};
   }
   flushDiagnostics(){
-    for(const [key,value] of Object.entries(this.getDiagnostics()))
-      this.renderer.domElement.dataset[key==='stats'?'renderStats':key]=typeof value==='string'?value:JSON.stringify(value);
+    const {stats,gameFeel,...view}=this.getDiagnostics(),dataset=this.renderer.domElement.dataset;
+    dataset.renderStats=JSON.stringify({...stats,gameFeel});
+    for(const [key,value] of Object.entries(view))dataset[key]=typeof value==='string'?value:JSON.stringify(value);
   }
   setDiagnostics(enabled){this.diagnosticsEnabled=Boolean(enabled);if(this.diagnosticsEnabled)this.flushDiagnostics();}
   desiredTerrainTier(){
@@ -338,7 +570,7 @@ export class Board {
     }
     this.invalidate();
   }
-  setQuality({quality,lowPower=this.lowPower}={}) {this.quality=quality===undefined?(lowPower?'low':'high'):normalizeQuality(quality);this.lowPower=this.quality==='low';this.stutter.suspend(performance.now());this.resize();}
+  setQuality({quality,lowPower=this.lowPower}={}) {this.quality=quality===undefined?(lowPower?'low':'high'):normalizeQuality(quality);const low=this.quality==='low';if(low&&!this.lowPower)this.clearTransientAnimations?.();this.lowPower=low;this.stutter.suspend(performance.now());this.resize();}
   setEnvironment(next={}) {
     this.sceneOverride=true;this.stopScene();
     this.environment.setEnvironment(next,this.reducedMotion||this.environmentPaused||document.hidden);
@@ -484,7 +716,20 @@ export class Board {
     this.renderer.domElement.dataset.selectedPort=port?String(port.id):'';
     this.renderer.domElement.dataset.selectedSite=key;this.invalidate();
   }
+  addTileFeedbackRing(layer,tile,material,shadow,{x=0,z=0,y=.294}={}){
+    for(let i=0;i<tile.vertices.length;i++){
+      const va=this.board.vertices[tile.vertices[i]],vb=this.board.vertices[tile.vertices[(i+1)%tile.vertices.length]];
+      const ax=tile.x+(va.x-tile.x)*.94,az=tile.z+(va.z-tile.z)*.94;
+      const bx=tile.x+(vb.x-tile.x)*.94,bz=tile.z+(vb.z-tile.z)*.94;
+      const mesh=new THREE.Mesh(this.assets.geometries.box,material);
+      mesh.position.set((ax+bx)/2-x,y,(az+bz)/2-z);
+      mesh.scale.set(Math.hypot(bx-ax,bz-az)*(shadow?.82:.93),.025,.055);
+      mesh.rotation.y=-Math.atan2(bz-az,bx-ax);
+      mesh.renderOrder=23;mesh.raycast=()=>{};layer.add(mesh);
+    }
+  }
   setFeedback(event,{reducedMotion=this.reducedMotion??false}={}) {
+    if(reducedMotion&&!this.reducedMotion)this.clearTransientAnimations();
     this.feedback=event;this.reducedMotion=reducedMotion;this.controls.enableDamping=!reducedMotion;
     const key=JSON.stringify([event?.id,event?.kind,event?.targets||[]]);if(key===this.feedbackKey)return;this.feedbackKey=key;
     clearLayer(this.feedbackLayer);this.feedbackStart=performance.now();
@@ -502,11 +747,13 @@ export class Board {
         }
       } else if(target.kind==='tile') {
         const tile=this.board.tiles[target.id];
-        // Trace the actual shared-edge hexagon, not a circle through its trees.
-        for(let i=0;i<tile.vertices.length;i++) {
-          const va=this.board.vertices[tile.vertices[i]],vb=this.board.vertices[tile.vertices[(i+1)%tile.vertices.length]],a={x:tile.x+(va.x-tile.x)*.94,z:tile.z+(va.z-tile.z)*.94},b={x:tile.x+(vb.x-tile.x)*.94,z:tile.z+(vb.z-tile.z)*.94};
-          const mesh=new THREE.Mesh(this.assets.geometries.box,this.assets.materials.get(shadow?'robber-feedback':'feedback'));
-          mesh.position.set((a.x+b.x)/2,.294,(a.z+b.z)/2);mesh.scale.set(Math.hypot(b.x-a.x,b.z-a.z)*(shadow?.82:.93),.025,.055);mesh.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x);mesh.renderOrder=23;this.feedbackLayer.add(mesh);
+        this.addTileFeedbackRing(this.feedbackLayer,tile,this.assets.materials.get(shadow?'robber-feedback':'feedback'),shadow);
+      } else if(target.kind==='port'){
+        const port=this.board.ports.find(port=>port.id===target.id),{landmark,a,b}=portGeometry(this.board,port);
+        for(const [point,y,radius] of [[landmark,.13,.29],[a,.323,.16],[b,.323,.16]]){
+          const mesh=new THREE.Mesh(this.assets.geometries.ring,this.assets.materials.get('feedback'));
+          mesh.position.set(point.x,y,point.z);mesh.rotation.x=-Math.PI/2;
+          mesh.scale.setScalar(radius);mesh.renderOrder=23;mesh.raycast=()=>{};this.feedbackLayer.add(mesh);
         }
       } else {
         const p=this.board.vertices[target.id],mesh=new THREE.Mesh(this.assets.geometries.ring,this.assets.materials.get(shadow?'robber-feedback':'feedback'));
@@ -736,9 +983,9 @@ export class Board {
     const key=JSON.stringify([b.edges.map(e=>e.owner),arms.map(a=>a.owner),blockedJoins,
       state.players.map(p=>[p.id,p.color]),this.homeShowcase]);
     if(key===this.roadsKey)return false;
-    this.roadsKey=key;clearLayer(this.roadPieces);
+    this.roadsKey=key;this.dropPieceAnimations(this.roadPieces);clearLayer(this.roadPieces);
     const batch=new Batches(this.assets),color=id=>state.players.find(p=>p.id===id)?.color||'#e57c54';
-    this.connectedRoads=this.homeShowcase?this.demoParts.connections:addRoadNetwork(batch,b,color);
+    this.connectedRoads=this.homeShowcase?this.demoParts.connections:addRoadNetwork(batch,b,color,{tagPieces:true});
     if(!this.homeShowcase)this.roadLights.setBoard(b);
     for(const {owner,from:a,to:c} of arms)if(owner)
       batch.add('box',color(owner),(a.x+c.x)/2,.225,(a.z+c.z)/2,Math.hypot(c.x-a.x,c.z-a.z),.025,.07,-Math.atan2(c.z-a.z,c.x-a.x),'pieces');
@@ -749,9 +996,9 @@ export class Board {
     const key=JSON.stringify([vertices.map(v=>[v.id,v.owner,v.level,this.models.ready.has(ARCHITECTURE_URL+buildingAsset(v)+'.glb')]),
       state.players.map(p=>[p.id,p.color]),this.homeShowcase]);
     if(key===this.buildingsKey)return false;
-    this.buildingsKey=key;this.models.releaseLayer(this.buildingPieces);clearLayer(this.buildingPieces);
+    this.buildingsKey=key;this.dropPieceAnimations(this.buildingPieces);this.models.releaseLayer(this.buildingPieces);clearLayer(this.buildingPieces);
     const batch=new Batches(this.assets),color=id=>state.players.find(p=>p.id===id)?.color||'#e57c54';
-    if(!this.homeShowcase)addBoardBuildings(batch,vertices,color,this.models,this.buildingPieces);
+    if(!this.homeShowcase)addBoardBuildings(batch,vertices,color,this.models,this.buildingPieces,{tagPieces:true});
     batch.finish(this.buildingPieces);this.metrics.buildingBuilds++;this.metrics.pieceBuilds++;this.siteHintsDirty=true;return true;
   }
   updateRobber(state){
@@ -762,6 +1009,7 @@ export class Board {
     const pose=tile&&this.models.robberPose(state.board,tile,this.terrainPresentation.displayedGroups());
     const key=tile?(loaded?'hooded':'fallback'):'absent';
     if(key===this.robberKey&&tile?.id===this.robberTile&&pose===this.robberPose)return false;
+    this.robberHop=null;
     if(key!==this.robberKey){
       this.models.releaseLayer(layer);clearLayer(layer);
       if(tile){
@@ -785,20 +1033,23 @@ export class Board {
     this.siteHintsDirty=true;return true;
   }
   set(state,mode) {
-    const b=state.board;if(!b||this.disposed)return;const previousMode=this.mode;this.board=b;this.mode=mode;this.latestState=state;
-    if(this.environmentPaused!==Boolean(state.room?.paused)){
-      this.environmentPaused=Boolean(state.room?.paused);this.syncEnvironmentQuality();
+    const b=state.board;if(!b||this.disposed)return;
+    const previousMode=this.mode,paused=Boolean(state.room?.paused);
+    const sceneChanged=Boolean(state.homeDemo)!==Boolean(this.homeShowcase);
+    const key=JSON.stringify([b.tiles.map(t=>[t.id,t.x,t.z,t.resource,t.number]),b.vertices.map(v=>[v.x,v.z]),b.ports]);
+    const mapChanged=key!==this.landKey;
+    if(mapChanged||sceneChanged||paused&&!this.environmentPaused)this.clearTransientAnimations();
+    this.board=b;this.mode=mode;this.latestState=state;
+    if(this.environmentPaused!==paused){
+      this.environmentPaused=paused;this.syncEnvironmentQuality();
     }
     this.sceneClock.receive(state.room?.sceneClock||{elapsedMs:Math.max(0,(state.turnNo||1)-1)*15000,sampledAt:state.turnNo||0,running:false},performance.now());if(this.environmentPaused)this.update(0);
-    const sceneChanged=Boolean(state.homeDemo)!==Boolean(this.homeShowcase);
     if(sceneChanged){
       this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.clearDemo();
       this.homeShowcase=Boolean(state.homeDemo);this.homeTime=0;this.homeSceneElapsed=0;this.homeSceneLast=0;this.sceneOverride=false;this.homeAngle=.25;this.viewMode='overview';
       this.homeFitPoints=this.homeShowcase?showcaseEnvelope(b):null;
     }
-    const key=JSON.stringify([b.tiles.map(t=>[t.id,t.x,t.z,t.resource,t.number]),b.vertices.map(v=>[v.x,v.z]),b.ports]);
     let changed=false;
-    const mapChanged=key!==this.landKey;
     if(mapChanged||this.refreshModels) {
       this.refreshModels=false;
       if(mapChanged){this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.ambientOffset=null;this.followBaseline=null;this.viewMode='overview';}
@@ -871,11 +1122,11 @@ export class Board {
     if(changed){this.siteHintsDirty=true;this.environment.lighting.markDirty();this.invalidate();}
   }
   dispose() {
-    if(this.disposed)return;this.disposed=true;this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
+    if(this.disposed)return;this.disposed=true;this.clearTransientAnimations();this.diceTray.dispose();this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
     const root=typeof document!=='undefined'?document.documentElement:null;
     if(root?.style){root.style.removeProperty('--scene-warmth');delete root.dataset.sceneAtmosphere;}
     this.loadGeneration=(this.loadGeneration||0)+1;this.terrainPresentation.dispose();this.models.dispose();this.modelStatus.remove();
-    for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer])clearLayer(group);
+    for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer,this.blockedFxLayer,this.harvestFxLayer])clearLayer(group);
     this.numberFaces=[];
     this.roadLights.dispose();this.nightLights.dispose();this.environment.dispose();this.scene.clear();this.assets.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();
   }

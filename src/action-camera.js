@@ -1,3 +1,5 @@
+import {portGeometry} from './ports.js';
+
 // Public map coordinates only. This module never inspects hands, cards or trades.
 export function feedbackPoints(board,event) {
   const points=[];
@@ -12,6 +14,10 @@ export function feedbackPoints(board,event) {
       const tile=board?.tiles[target.id];if(!tile)continue;
       points.push({...tile,y:.6});
       for(const id of tile.vertices||[])if(board.vertices[id])points.push({...board.vertices[id],y:.6});
+    } else if(target.kind==='port') {
+      const port=board?.ports?.find(p=>p.id===target.id);if(!port)continue;
+      const {landmark,a,b}=portGeometry(board,port);
+      points.push({...landmark,y:.5},{...a,y:.5},{...b,y:.5});
     }
   }
   return points.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z));
