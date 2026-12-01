@@ -23,7 +23,7 @@ body.at-table { position:fixed; inset:0; overflow:hidden; overscroll-behavior:no
 #play-dock .build-button.selected { background:var(--surface-alt); box-shadow:inset 0 0 0 2px var(--wood); }
 #play-dock .turn-actions { display:flex; gap:5px; margin:0; }
 #play-dock .turn-actions button { min-width:92px; min-height:52px; padding:7px 12px; font-size:12px; }
-.playing .hand-tray { position:absolute; bottom:calc(74px + max(12px,env(safe-area-inset-bottom))); left:12px; right:12px; max-width:none; margin:auto; pointer-events:none; }
+.playing .hand-tray { position:absolute; bottom:calc(84px + max(12px,env(safe-area-inset-bottom))); left:12px; right:12px; max-width:none; margin:auto; pointer-events:none; }
 .playing .resource-hand { display:flex; gap:5px; justify-content:center; }
 .playing .resource-card { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:4px; width:61px; height:42px; padding:4px; border-radius:8px; border-top-width:2px; }
 .playing .resource-art, .playing .resource-art .resource-illustration { width:29px; height:29px; margin:0; }
@@ -114,7 +114,7 @@ dialog { max-height:calc(var(--visual-height) - 24px); overscroll-behavior:conta
 .reduced-action-motion *, .reduced-action-motion *::before, .reduced-action-motion *::after { transition:none!important; animation:none!important; scroll-behavior:auto!important; }
 @media (max-width: 640px) {
   .stage-primary { gap:5px; }
-  #camera-toolbar { padding:0; }
+  #camera-toolbar { padding:3px; }
   #camera-toolbar button { padding:4px; }
 }
 @media (max-width: 640px) {
@@ -289,9 +289,9 @@ dialog { max-height:calc(var(--visual-height) - 24px); overscroll-behavior:conta
 .waiting-banner>span { font-size: 11px; }
 }
 .at-home .topbar { gap: 12px; }
-.at-home .topbar .brand { background: var(--paper); border-radius: 14px; padding: 6px 12px 6px 6px; }
+.at-home .topbar .brand { background-color: var(--ui-surface); background-image: var(--paper-grain); border: 1px solid var(--chart-border); border-radius: 14px; padding: 6px 12px 6px 6px; box-shadow: var(--chart-inset), var(--shadow-1); }
 .at-home .brand-mark { width: 40px; height: 44px; border-radius: var(--radius-sm); }
-.at-home .topbar nav { background: var(--paper); border-radius: 12px; gap: 4px; }
+.at-home .topbar nav { background-color: var(--ui-surface); background-image: var(--paper-grain); border: 1px solid var(--chart-border); border-radius: 12px; gap: 4px; box-shadow: var(--shadow-1); }
 .at-home .topbar nav button { border-radius: var(--radius-sm); }
 @media (max-width: 640px) {
 .at-home .topbar { gap: 8px; }
@@ -308,11 +308,16 @@ dialog { max-height:calc(var(--visual-height) - 24px); overscroll-behavior:conta
 .at-home .topbar { height: calc(66px + env(safe-area-inset-top)); padding-top: calc(8px + env(safe-area-inset-top)); }
 }
 .at-home .topbar nav button > .icon-fragment { display: contents; }
-.at-table :is(.stage-utilities, #camera-toolbar, #play-dock) { border-color: color-mix(in srgb, var(--paper) 80%, transparent); box-shadow: 0 6px 20px color-mix(in srgb, var(--ink) 9%, transparent); }
-.at-table .turn-banner { border-left: 3px solid var(--muted); box-shadow: var(--shadow-2); width: max-content; min-width: 230px; max-width: calc(100vw - 24px); padding: 6px 12px; border-radius: var(--ui-radius); }
+.at-table :is(.stage-utilities, #camera-toolbar, #play-dock) { border-color: var(--chart-border); box-shadow: var(--chart-inset), var(--shadow-2); }
+.at-table .turn-banner { position: relative; border: 1px solid var(--chart-border); border-left: 3px solid var(--muted); background-color: var(--ui-surface); background-image: var(--paper-grain); box-shadow: var(--shadow-2); width: max-content; min-width: 230px; max-width: calc(100vw - 24px); padding: 6px 12px; border-radius: var(--ui-radius); }
+.at-table .turn-banner::after { content: ''; position: absolute; inset: 3px 3px 3px 4px; border: 1px solid var(--chart-rule); border-radius: calc(var(--ui-radius) - 3px); pointer-events: none; }
 .at-table .turn-banner.your-turn { border-left-color: var(--player); }
-.at-table .turn-banner:not(.your-turn) strong { color: var(--muted); }
-.at-table .turn-banner strong { font-size: 14px; }
+.at-table .turn-banner.your-turn strong, .at-table .turn-banner.needs-attention strong { color: var(--focus); }
+.at-table .turn-banner:not(.your-turn) strong { color: var(--ui-muted); }
+.at-table .turn-banner strong { font-family: var(--font-display); font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+.at-table .turn-banner .turn-dot { border: 1.5px solid var(--ui-paper-raised); box-shadow: 0 0 0 1px color-mix(in oklab, var(--ui-brass) 65%, var(--ink)); }
+.at-table .turn-banner .turn-description { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.at-table .turn-banner .icon-fragment { display: contents; }
 .at-table .turn-description { font-size: 12px; }
 .at-table .turn-banner > .starting-player-copy { display: block !important; min-width: 0; }
 .at-table .turn-banner .starting-player-note { display: block; white-space: normal; overflow-wrap: anywhere; }

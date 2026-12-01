@@ -48,7 +48,7 @@ export function CameraControls({ model: m }: { model: UIModel }) {
         }
         title="仅控制镜头，不会暂停对局；拖动或缩放后进入手动视角"
       >
-        <svg className="icon camera-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v14H4Z" /><circle cx="12" cy="13" r="4" /></svg>
+        <Icon name="follow" className="camera-state-icon" />
         <span>
           {!m.autoFollow ? "关闭" : m.followPaused ? "手动" : "跟随"}
         </span>

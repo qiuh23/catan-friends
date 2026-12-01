@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-30T14:40:00+08:00",
-  "title": "卡坦岛 · 海岸实体桌",
+  "generatedAt": "2026-12-01T23:40:00+08:00",
+  "title": "卡坦岛 · 海图羊皮纸实体桌",
   "extensions": {
     "fonts": [
       {
@@ -26,18 +26,18 @@
     "shadows": [
       {
         "name": "shadow-1",
-        "value": "0 3px 14px #173b3b14",
-        "purpose": "静置卡片、顶栏胶囊、归航芯片与房间码芯片"
+        "value": "0 2px 0 color-mix(in oklab, var(--ui-paper-edge) 92%, transparent), 0 4px 12px color-mix(in oklab, var(--ink) 14%, transparent)",
+        "purpose": "静置实体纸卡、顶栏铭牌、归航芯片与票根房间码芯片（带 2px 纸板厚边）"
       },
       {
         "name": "shadow-2",
-        "value": "0 7px 24px #21483b12",
-        "purpose": "浮动面板、浮岛动作坞、下拉与回合横幅"
+        "value": "0 3px 0 color-mix(in oklab, var(--ui-paper-edge) 94%, transparent), 0 9px 24px color-mix(in oklab, var(--ink) 18%, transparent)",
+        "purpose": "底部浮岛动作坞、对局动作托盘、海图回合铭牌（带 3px 木/纸承托厚边）"
       },
       {
         "name": "shadow-3",
-        "value": "0 16px 44px #173b3b26",
-        "purpose": "原生 top-layer 弹窗"
+        "value": "0 4px 0 color-mix(in oklab, var(--ui-paper-edge) 92%, transparent), 0 18px 46px color-mix(in oklab, var(--ink) 30%, transparent)",
+        "purpose": "原生 top-layer 羊皮纸卷轴弹窗（带 4px 装帧厚边）"
       }
     ],
     "motion": [
@@ -75,26 +75,50 @@
       "--font": "\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif",
       "--font-display": "\"Noto Serif SC\",\"Songti SC\",SimSun,serif",
       "--ink": "#173b3d",
-      "--muted": "#65776b",
-      "--paper": "#f7f6f0",
+      "--muted": "#58695e",
+      "--muted-night": "#4f5d52",
+      "--paper": "#f5f0e3",
+      "--paper-raised": "#faf6eb",
+      "--paper-edge": "#dfd4bc",
+      "--paper-night": "#eee0c8",
+      "--paper-raised-night": "#f5ead6",
+      "--paper-edge-night": "#c2aa83",
       "--ocean": "#b8d8d2",
-      "--surface-alt": "#e9ede3",
+      "--surface-alt": "#eae3d2",
+      "--surface-alt-night": "#e0cfa9",
       "--accent": "#b65c35",
+      "--accent-deep": "#8b4021",
       "--on-accent": "#ffffff",
       "--focus": "#9a4c26",
+      "--brass": "#b8914b",
+      "--brass-deep": "#8b6a32",
+      "--brass-night": "#cfa252",
       "--wood": "#397456",
       "--brick": "#ae674a",
       "--sheep": "#66863e",
       "--wheat": "#a28027",
       "--ore": "#637e8c",
-      "--line": "#d6ded3",
+      "--line": "#cdc2a9",
+      "--line-night": "#b99e74",
       "--feedback-gain": "#c99b3f",
       "--feedback-robber": "#493e57",
       "--feedback-select": "#c99b3f",
-      "--ui-surface": "color-mix(in srgb, var(--paper) 95%, transparent)",
-      "--ui-control-hover": "color-mix(in srgb, var(--ink) 10%, var(--surface-alt))",
-      "--ui-control-active": "color-mix(in srgb, var(--wood) 10%, var(--paper))",
+      "--scene-warmth": "0",
+      "--ui-paper": "color-mix(in oklab, var(--paper), var(--paper-night) calc(var(--scene-warmth) * 100%))",
+      "--ui-paper-raised": "color-mix(in oklab, var(--paper-raised), var(--paper-raised-night) calc(var(--scene-warmth) * 100%))",
+      "--ui-paper-edge": "color-mix(in oklab, var(--paper-edge), var(--paper-edge-night) calc(var(--scene-warmth) * 100%))",
+      "--ui-surface-alt": "color-mix(in oklab, var(--surface-alt), var(--surface-alt-night) calc(var(--scene-warmth) * 100%))",
+      "--ui-line": "color-mix(in oklab, var(--line), var(--line-night) calc(var(--scene-warmth) * 100%))",
+      "--ui-brass": "color-mix(in oklab, var(--brass), var(--brass-night) calc(var(--scene-warmth) * 100%))",
+      "--ui-muted": "color-mix(in oklab, var(--muted), var(--muted-night) calc(var(--scene-warmth) * 100%))",
+      "--ui-surface": "color-mix(in oklab, var(--ui-paper) 97%, transparent)",
+      "--ui-control-hover": "color-mix(in oklab, var(--ink) 8%, var(--ui-surface-alt))",
+      "--ui-control-active": "color-mix(in oklab, var(--wood) 12%, var(--ui-paper))",
       "--ui-focus": "var(--focus)",
+      "--paper-grain": "linear-gradient(180deg, color-mix(in oklab, var(--ui-paper-raised) 72%, transparent) 0%, transparent 48%, color-mix(in oklab, var(--ui-paper-edge) 26%, transparent) 100%), repeating-linear-gradient(115deg, color-mix(in oklab, var(--brass-deep) 2.5%, transparent) 0 1px, transparent 1px 6px)",
+      "--chart-border": "color-mix(in oklab, var(--ink) 20%, var(--ui-line))",
+      "--chart-rule": "color-mix(in oklab, var(--ui-brass) 42%, transparent)",
+      "--chart-inset": "inset 0 1px 0 color-mix(in oklab, var(--ui-paper-raised) 86%, transparent), inset 0 0 0 2px color-mix(in oklab, var(--ui-paper) 88%, transparent), inset 0 0 0 3px var(--chart-rule)",
       "--font-size-11": "11px",
       "--font-size-12": "12px",
       "--font-size-13": "13px",
@@ -127,9 +151,9 @@
       "--space-4": "16px",
       "--space-5": "24px",
       "--space-6": "32px",
-      "--shadow-1": "0 3px 14px #173b3b14",
-      "--shadow-2": "0 7px 24px #21483b12",
-      "--shadow-3": "0 16px 44px #173b3b26",
+      "--shadow-1": "0 2px 0 color-mix(in oklab, var(--ui-paper-edge) 92%, transparent), 0 4px 12px color-mix(in oklab, var(--ink) 14%, transparent)",
+      "--shadow-2": "0 3px 0 color-mix(in oklab, var(--ui-paper-edge) 94%, transparent), 0 9px 24px color-mix(in oklab, var(--ink) 18%, transparent)",
+      "--shadow-3": "0 4px 0 color-mix(in oklab, var(--ui-paper-edge) 92%, transparent), 0 18px 46px color-mix(in oklab, var(--ink) 30%, transparent)",
       "--z-base": "0",
       "--z-sticky": "10",
       "--z-dock": "20",
@@ -178,7 +202,7 @@
     {
       "name": "lobby-return-chip",
       "size": "44px",
-      "surface": "paper",
+      "surface": "ui-paper + paper-grain + chart-inset",
       "radius": "radius-md",
       "shadow": "shadow-1",
       "familyMark": "2x2 tilted tiles using accent/wood/wheat/ink",
@@ -186,45 +210,54 @@
     },
     {
       "name": "room-code-chip",
-      "surface": "paper 96% alpha",
+      "surface": "ui-surface + paper-grain",
       "radius": "radius-md",
       "shadow": "shadow-1",
-      "ticketBorder": "inset 3px 1px dashed accent 28% alpha",
+      "ticketBorder": "inset 3px 1px dashed accent 32% alpha",
       "action": "copies public prefixed code via Clipboard API with manual copy modal fallback"
     },
     {
       "name": "home-dock",
-      "surface": "paper 95% alpha",
+      "surface": "ui-surface + paper-grain + chart-inset",
       "shadow": "shadow-2",
       "radius": "radius-panel",
       "maxWidth": "440px",
       "identity": "top compact nickname row (CN random dice / Global editable input)",
       "actions": "strict 3-column grid: 创建房间 / 加入房间 / 单人练习",
       "primary": {
-        "background": "accent",
+        "background": "accent terracotta wax-seal with accent-deep bottom lip",
         "text": "on-accent",
         "hover": "focus"
       },
-      "secondary": "surface-alt",
+      "secondary": "ui-surface-alt with tactile bottom lip",
       "demotedStrip": "single-line resume link (conditional) + default-collapsed public rooms disclosure"
     },
     {
       "name": "play-dock-turn-cue",
       "radius": "radius-lg",
-      "activeBorder": "accent 55% alpha",
+      "tray": "recessed build-section slot well + tactile terracotta wax-seal primary action",
+      "activeBorder": "accent 58% alpha + brass rim",
       "pulse": "single 900ms breathing ring pulse; static highlight under reduced-motion",
       "audio": "lightweight Web Audio woodblock turn/dice/place cues, toggleable and deduplicated"
     },
     {
       "name": "turn-banner",
+      "surface": "ui-surface + paper-grain + chart-inset nautical plaque",
       "shadow": "shadow-2",
       "currentPlayerMarker": "3px var(--player)",
-      "waitingMarker": "muted"
+      "waitingMarker": "muted",
+      "dice": "carved ivory tiles with brass rim and serif total"
+    },
+    {
+      "name": "player-orbit",
+      "surface": "enamel identity ring with brass outer bezel and warm parchment medallion face",
+      "scoreBadge": "heraldic shield plaque with serif numeral",
+      "activeAura": "warm candlelit brass-terracotta ring glow"
     },
     {
       "name": "resource-hand",
-      "surface": "paper",
-      "quantity": "18px/700",
+      "surface": "ui-paper cardstock with low-saturation resource header band and tactile bottom lip",
+      "quantity": "18px/700 Noto Serif SC tabular-nums",
       "unavailable": {
         "filter": "saturate(.4)",
         "quantityColor": "muted"
@@ -258,13 +291,13 @@
     }
   ],
   "narrative": {
-    "northStar": "海岸实体桌",
-    "overview": "全屏海面与活体 3D 海岸岛屿构成主视野，暖纸浮岛动作坞与 top-layer 原生弹窗承载房间、玩家与操作，承接「一起玩」家族器物工艺与空间操作文法。",
+    "northStar": "海图 × 羊皮纸 × 陶釉/黄铜实体桌游",
+    "overview": "全屏海面与活体 3D 海岸岛屿构成主视野，温润棉纸微肌理、海图双细线黄铜内框、陶橙火漆主印章与实体纸板厚边将界面器物化，随场景昼夜平滑过渡为烛光羊皮纸，与 3D 微缩沙盘浑然一体。",
     "keyCharacteristics": [
-      "棋盘主导与活体 3D 海岸舞台",
-      "资源颜色与实体地形一致",
-      "双频道 NoticeQueue 与地图避让气泡",
-      "家族三件套：唯一左上归航芯片、可复制房间码芯片与木质回合提示"
+      "海图双细线黄铜内框与棉纸微肌理器物工艺",
+      "场景昼夜氛围平滑联动（日光海岸棉纸 ↔ 烛光羊皮纸，正文对比度始终 ≥7:1）",
+      "自托管 Noto Serif SC 书卷衬线字阶与统一版画蚀刻桌游图标",
+      "家族三件套：唯一左上归航芯片、票根房间码芯片与木质回合提示"
     ],
     "rules": [
       {
@@ -284,8 +317,8 @@
       "保持国内站与海外站双站构建与独立业务策略"
     ],
     "donts": [
-      "不把 3D 模型当成规则状态来源",
-      "不在公共玩家面板展示隐藏手牌",
+      "不使用紫蓝渐变、玻璃拟态或 emoji 装饰",
+      "不把 3D 模型当成规则状态来源，不在公共玩家面板展示隐藏手牌",
       "不把返回大厅与退出房间合并或给顶栏图标添加汉字标签"
     ]
   }

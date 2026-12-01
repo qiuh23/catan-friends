@@ -703,7 +703,9 @@ export function ResultPanel({ model }: { model: RoomModel }) {
     ranked = [...s.players].sort((a, b) => b.points - a.points);
   return (
     <section className="winner">
-      <Icon name="flag" />
+      <span className="winner-crest" aria-hidden="true">
+        <Icon name="trophy" />
+      </span>
       <h2>{winner?.name} 获胜</h2>
       <p>{winner?.points} 个胜利点</p>
       <div className="result-actions">

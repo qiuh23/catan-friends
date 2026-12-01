@@ -1,39 +1,49 @@
 const paths={
-  play:'m8 4 12 8-12 8Z',
-  chat:'M8 18 3 21l1.2-5A8 8 0 1 1 8 18Z M8 9h.01 M12 9h.01 M16 9h.01',
-  log:'M5 3h14v18H5Z M8 7h8 M8 11h8 M8 15h6',
-  settings:'M9 3h6l1 4 4 1v8l-4 1-1 4H9l-1-4-4-1V8l4-1Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
-  island:'M12 3 21 8v9l-9 5-9-5V8Z M8 16l4-7 4 7Z',
+  play:'m8 4.5 11.5 7.5L8 19.5Z',
+  chat:'M7.5 18.2 3 21l1.4-4.8A8 8 0 1 1 7.5 18.2Z M8.5 10.5h.01 M12 10.5h.01 M15.5 10.5h.01',
+  log:'M5.5 3.5h13a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V5a1.5 1.5 0 0 1 1.5-1.5Z M8 8h8 M8 12h8 M8 16h5',
+  settings:'M9.2 3.2h5.6l.9 3.6 3.5 1.2 1.8 4.9-3.1 2.2-.2 3.7-5.7 1.8-5.7-1.8-.2-3.7-3.1-2.2 1.8-4.9 3.5-1.2Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  // Cartographic hex island with twin coastal peaks and sea swells
+  island:'M12 2.5 20.5 7.3v9.4L12 21.5l-8.5-4.8V7.3Z M6.8 15.2l3.8-6.4 2.8 4.5 1.8-2.6 2 4.5 M7.5 17.8q2.2 1.1 4.5 0t4.5 0',
   wood:'M12 2 6 10h3l-5 7h6v5h4v-5h6l-5-7h3Z',
   brick:'M3 8h18v12H3Z M3 14h18 M12 8v6 M7 14v6 M17 14v6',
   sheep:'M7 9a4 4 0 0 1 7-3 4 4 0 0 1 5 5 4 4 0 0 1-1 7H7a4 4 0 0 1 0-9Z M7 18v3 M16 18v3 M3 11l4 1',
   wheat:'M12 22V3 M12 8C5 8 5 3 5 3c7 0 7 5 7 5Z M12 13C5 13 5 8 5 8 M12 18C5 18 5 13 5 13 M12 8c7 0 7-5 7-5 M12 13c7 0 7-5 7-5 M12 18c7 0 7-5 7-5',
   ore:'m3 17 5-12 7-2 6 11-7 7Z M8 5l6 16 M8 5l13 9 M3 17l18-3',
-  road:'M4 3h5v18H4Z M15 3h5v18h-5Z M12 3v3 M12 10v4 M12 18v3',
-  settlement:'m3 11 9-8 9 8 M5 10v11h14V10 M10 21v-7h4v7',
-  city:'M3 21V8h9v13 M12 21V3h9v18 M1 21h22 M6 12h3 M6 16h3 M15 7h3 M15 11h3 M15 15h3',
-  development:'M6 3h13v17H6Z M3 6v17h13 M12.5 7l1.2 2.7 3 .3-2.2 2 .6 3-2.6-1.5L10 15l.5-3-2.2-2 3-.3Z',
-  arrow:'M4 12h16 M14 6l6 6-6 6',
-  back:'M20 12H4 M10 6l-6 6 6 6',
+  // Winding cobblestone ancient road in perspective with stepped stone pavers
+  road:'M4.5 20.5c1.2-5 3.6-8.4 5.5-17 M19.5 20.5c-1.2-5-3.6-8.4-5.5-17 M9.2 7.5h5.6 M7.6 12.2h8.8 M6.1 17h11.8 M12 7.5v4.7 M9.8 12.2v4.8 M14.4 12.2v4.8',
+  // Steep pitched timber cottage with chimney, overhanging eaves, and arched door
+  settlement:'M2.5 11.5 12 3.2l9.5 8.3 M16.5 4.5v3.1 M5 10v10.5h14V10 M9.8 20.5v-5.3a2.2 2.2 0 0 1 4.4 0v5.3 M3 20.5h18',
+  // Fortified double-tower brick citadel with battlements, keep spire, and gatehouse
+  city:'M2.5 20.5h19 M4 20.5v-9h7v9 M3.5 11.5V9h2v1.2h2V9h2v2.5 M11 20.5V5.5h8.5v15 M11 5.5V3.5h2v1.2h2.2V3.5h2.2v1.2H19.5v.8 M14.2 20.5v-4.2a1.3 1.3 0 0 1 2.6 0v4.2 M14.5 9.5h2 M14.5 12.8h2 M6.8 14.5h1.6',
+  // Rolled parchment scroll stamped with a circular wax seal and twin ribbons
+  development:'M6 4.5a2 2 0 0 1 2-2h10.5a2 2 0 0 1 0 4H8a2 2 0 0 1-2-2Z M6 4.5v13a2.5 2.5 0 0 0 2.5 2.5h4.2 M18.5 6.5v5.2 M9.2 9.5h6 M9.2 13h4 M17.5 15.8a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Z M13.8 18.2 12.8 21.5 M16.1 18.2 17.2 21.5',
+  arrow:'M4.5 12h15 M14 6.5 19.5 12 14 17.5',
+  back:'M19.5 12h-15 M10 6.5 4.5 12 10 17.5',
   users:'M16 21v-3a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v3 M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M17 3a4 4 0 0 1 0 8 M22 21v-3a4 4 0 0 0-3-3',
   link:'m9 15 6-6 M7 17H6a5 5 0 0 1 0-10h4 M14 7h4a5 5 0 0 1 0 10h-4',
-  dice:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M8 7v1 M16 7v1 M12 11v2 M8 16v1 M16 16v1',
-  trade:'M3 7h17 M16 3l4 4-4 4 M21 17H4 M8 13l-4 4 4 4',
-  book:'M12 5C8 2 4 3 2 4v16c4-2 7-1 10 1 3-2 6-3 10-1V4c-4-2-7-1-10 1Z M12 5v16',
-  reset:'M3 10a9 9 0 1 1 1 8 M3 3v7h7',
+  // Beveled tabletop die with crisp recessed pips
+  dice:'M5 3.5h14a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5Z M8.2 8.2h.01 M15.8 8.2h.01 M12 12h.01 M8.2 15.8h.01 M15.8 15.8h.01',
+  // Maritime merchant balance scales with brass beam and hanging pans
+  trade:'M12 3.5v16 M8.5 19.5h7 M4.5 7.5h15 M12 3.5a1.2 1.2 0 1 0 0 .01 M6.2 7.5 3.6 13.2h5.2Z M17.8 7.5l-2.6 5.7h5.2Z M3.6 13.2a2.8 2.8 0 0 0 5.2 0 M15.2 13.2a2.8 2.8 0 0 0 5.2 0',
+  book:'M12 5.2C8.2 2.8 4.4 3.4 2.5 4.4v15.4c3.6-1.6 6.8-.9 9.5 1 2.7-1.9 5.9-2.6 9.5-1V4.4c-1.9-1-5.7-1.6-9.5.8Z M12 5.2v15.6 M15.5 7.5v5.5l1.5-1 1.5 1V7.5',
+  reset:'M3.5 10.2a8.8 8.8 0 1 1 1.3 7.5 M3.5 3.5v6.7h6.7',
   close:'m6 6 12 12 M6 18 18 6',
-  flag:'M5 22V3 M5 3c5-3 8 3 14 0v10c-6 3-9-3-14 0',
-  check:'m5 12 4 4L19 6',
+  flag:'M5.5 21.5V3.5 M5.5 4c4.5-2.2 8.2 2.4 13.5 0v9.5c-5.3 2.4-9-2.2-13.5 0',
+  check:'m5 12.2 4.2 4.3L19 6.5',
   bot:'M5 7h14v13H5Z M12 7V3 M9 12v2 M15 12v2 M9 17h6 M2 11v5 M22 11v5',
   zoom:'M12 5v14 M5 12h14',
   minus:'M5 12h14',
-  focus:'M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M8 12h8 M12 8v8',
-  follow:'M3 11h4 M17 11h4 M12 2v4 M12 16v5 M17 11a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
+  // Cartographic 4-point nautical compass rose inside bearing ring (overview)
+  focus:'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 1 0 0-19Z M12 5.2 13.9 10.1 18.8 12l-4.9 1.9L12 18.8l-1.9-4.9L5.2 12l4.9-1.9Z M12 12h.01',
+  // Nautical directional compass needle with cardinal ticks (camera follow)
+  follow:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3Z M12 3v2 M12 19v2 M3 12h2 M19 12h2',
   pause:'M8 5v14 M16 5v14',
-  cards:'m3 7 12-4 6 15-12 4Z M5 4l10-2',
-  trophy:'M7 3h10v7a5 5 0 0 1-10 0Z M7 5H3v3a5 5 0 0 0 5 5 M17 5h4v3a5 5 0 0 1-5 5 M12 15v6 M7 21h10',
-  harbor:'M12 3v17 M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 13c0 5 4 8 9 8s9-3 9-8 M3 13l-1 4 M3 13l4 1 M21 13l1 4 M21 13l-4 1',
-  anchor:'M12 3v17 M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 13c0 5 4 8 9 8s9-3 9-8 M3 13l-1 4 M3 13l4 1 M21 13l1 4 M21 13l-4 1',
+  cards:'m3.5 7.2 11.2-3.6 5.8 14.2-11.2 3.6Z M6 4.5 14.5 2',
+  // Ceremonial victory chalice flanked by laurel handles
+  trophy:'M7.5 3.5h9v6.2a4.5 4.5 0 0 1-9 0Z M7.5 5.2H4.2a2.6 2.6 0 0 0 2.6 4.8h.7 M16.5 5.2h3.3a2.6 2.6 0 0 1-2.6 4.8h-.7 M12 14.2v5.3 M8.2 19.5h7.6 M6.5 21.5h11',
+  harbor:'M12 3.2v17.3 M9.5 5.6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M3.5 13.5c0 4.5 3.8 7.5 8.5 7.5s8.5-3 8.5-7.5 M3.5 13.5 2.6 17 M3.5 13.5l3.5 1 M20.5 13.5l.9 3.5 M20.5 13.5l-3.5 1',
+  anchor:'M12 3.2v17.3 M9.5 5.6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M3.5 13.5c0 4.5 3.8 7.5 8.5 7.5s8.5-3 8.5-7.5 M3.5 13.5 2.6 17 M3.5 13.5l3.5 1 M20.5 13.5l.9 3.5 M20.5 13.5l-3.5 1',
   knight:'M6 21V10l5-7h5l-1 4 4 4-4 3-3-2-2 4h7v5Z M13 7h.01',
   offline:'M4 4l16 16 M9 5a9 9 0 0 1 11 6 M4 10a9 9 0 0 0 5 9 M14 16l3 3 M12 12h.01',
   send:'m3 3 18 9-18 9 4-9Z M7 12h14',
@@ -43,12 +53,12 @@ const paths={
   enter:'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4 M10 17l5-5-5-5 M15 12H3',
   exit:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9',
   chevronDown:'m6 9 6 6 6-6',
-  shield:'m12 2 8 4v6c0 5-5 9-8 10-3-1-8-5-8-10V6Z M12 7v6 M12 17h.01',
+  shield:'m12 2.5 8 3.8v5.8c0 4.9-4.8 8.7-8 9.9-3.2-1.2-8-5-8-9.9V6.3Z M12 7.5v5.5 M12 16.8h.01',
 };
-export const icon=(name,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.island}"/></svg>`;
+export const icon=(name,cls='')=>`<svg class="icon${cls?` ${cls}`:''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.island}"/></svg>`;
 
-const pipPositions={1:[[12,12]],2:[[7,7],[17,17]],3:[[7,7],[12,12],[17,17]],4:[[7,7],[17,7],[7,17],[17,17]],5:[[7,7],[17,7],[12,12],[7,17],[17,17]],6:[[7,6],[17,6],[7,12],[17,12],[7,18],[17,18]]};
-export const dieFace=value=>`<svg class="die-face" viewBox="0 0 24 24" aria-hidden="true">${(pipPositions[value]||[]).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.8" fill="currentColor"/>`).join('')}</svg>`;
+const pipPositions={1:[[12,12]],2:[[7,7],[17,17]],3:[[7,7],[12,12],[17,17]],4:[[7,7],[17,7],[7,17],[17,17]],5:[[7,7],[17,7],[12,12],[7,17],[17,17]],6:[[7,6.2],[17,6.2],[7,12],[17,12],[7,17.8],[17,17.8]]};
+export const dieFace=value=>`<svg class="die-face" viewBox="0 0 24 24" aria-hidden="true">${(pipPositions[value]||[]).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${value===1?2.35:1.85}" fill="${value===1?'var(--accent)':'currentColor'}"/>`).join('')}</svg>`;
 
 // Original, code-drawn resource artwork. No CATAN reference images are embedded.
 const illustrations={

@@ -104,7 +104,9 @@ test('the SVG board renders tokens, dual pier arms and keyboard port selection w
   const view=Object.assign(Object.create(FlatBoard.prototype),{container,zoom:1,pan:{x:0,y:0},onSelect:selection=>selections.push(selection),setFeedback(){}});
   view.set({board,players:[],robber:null},'');
   assert.equal((container.innerHTML.match(/<g data-tile=/g)||[]).length,board.tiles.length);
-  assert.equal((container.innerHTML.match(/r="18" fill="#fff5d9"/g)||[]).length,board.tiles.filter(t=>t.number).length);
+  const numberedTiles=board.tiles.filter(t=>t.number).length;
+  assert.equal((container.innerHTML.match(/r="18" fill="#fbf3df"/g)||[]).length,numberedTiles);
+  assert.equal((container.innerHTML.match(/r="15\.4" fill="none" stroke="#(?:d4826e|cbb88f)"/g)||[]).length,numberedTiles);
   assert.equal((container.innerHTML.match(/<g data-port=/g)||[]).length,board.ports.length);
   assert.equal((container.innerHTML.match(/<line /g)||[]).length,board.ports.length*4);
   assert.match(container.innerHTML,/>2:1<\/text>/);assert.match(container.innerHTML,/>3:1<\/text>/);

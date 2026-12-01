@@ -1,12 +1,12 @@
-/* The same semantic vocabulary as Wizard, with Catan's sea-glass palette.
+/* Nautical chart x parchment x glazed terracotta & brass tabletop craft.
    Tokens style the interface; the existing map and camera own the scene. */
 :root {
   --ui-font: var(--font);
   --ui-text: var(--ink);
-  --ui-text-muted: var(--muted);
-  --ui-control: var(--surface-alt);
-  --ui-border: var(--line);
-  --ui-control-border: var(--line);
+  --ui-text-muted: var(--ui-muted);
+  --ui-control: var(--ui-surface-alt);
+  --ui-border: var(--chart-border);
+  --ui-control-border: var(--ui-line);
   --ui-accent: var(--accent);
   --ui-radius: var(--radius-lg);
   --ui-space: var(--space-1);
@@ -20,11 +20,20 @@
   -webkit-font-smoothing: antialiased;
 }
 
+body {
+  background: var(--ui-paper);
+  color: var(--ink);
+}
 button,
 input,
 select {
   font-family: var(--font);
   font-variant-numeric: tabular-nums;
+}
+input,
+select {
+  background: var(--ui-paper-raised);
+  border-color: var(--ui-line);
 }
 button {
   touch-action: manipulation;
@@ -32,27 +41,132 @@ button {
   transition:
     background-color var(--ui-duration) var(--ease),
     border-color var(--ui-duration) var(--ease),
-    box-shadow var(--ui-duration) var(--ease);
+    box-shadow var(--ui-duration) var(--ease),
+    transform var(--duration-1) var(--ease);
 }
 :is(button, a, input, select, summary):focus-visible {
   outline: 3px solid var(--ui-focus);
   outline-offset: 3px;
 }
 button:active:not(:disabled) {
-  filter: brightness(1.08);
+  transform: translateY(1px);
+}
+button.primary {
+  border: 1px solid var(--accent-deep);
+  background: var(--accent);
+  background-image: linear-gradient(180deg, var(--accent) 0%, color-mix(in oklab, var(--accent) 88%, var(--accent-deep)) 100%);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--paper-raised) 30%, transparent), inset 0 0 0 2px color-mix(in oklab, var(--accent-deep) 20%, transparent), 0 3px 0 var(--accent-deep), 0 6px 14px color-mix(in oklab, var(--accent-deep) 24%, transparent);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--focus);
+  background-image: linear-gradient(180deg, var(--focus) 0%, var(--accent-deep) 100%);
+  color: var(--on-accent);
+}
+button.primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--ink) 26%, transparent), 0 1px 0 var(--accent-deep);
+}
+button.primary:disabled {
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--accent-deep) 55%, transparent);
+}
+button.secondary {
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface-alt);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ui-paper-raised) 78%, transparent), 0 2px 0 var(--ui-paper-edge);
+}
+button.secondary:hover:not(:disabled) {
+  background: var(--ui-control-hover);
+}
+button.secondary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--ink) 14%, transparent);
+}
+
+/* Extended self-hosted Noto Serif SC display hierarchy (<=2 families). */
+.brand,
+.waiting-banner > strong,
+dialog .dialog-heading h2,
+#stage-dialog-title,
+.create-heading h2,
+#practice-title,
+.choice-panel h2,
+.rules-copy h3,
+.player-detail h3,
+.winner h2,
+.winner p,
+.result-ranking li > strong,
+.at-table .resource-card > strong,
+.at-table .hand-entry b,
+.at-table .circle-score,
+.at-table .dice-pair > b,
+.game-goal > strong,
+.score b,
+.public-stats b,
+.piece-stock b,
+.count-buttons b,
+.practice-seats b {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.rules-copy h3 {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--chart-rule);
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+.rules-costs {
+  border: 1px solid var(--chart-rule);
+  background: var(--ui-surface-alt);
+}
+
+.brand-mark {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ui-brass) 65%, transparent);
 }
 dialog {
   max-width: min(440px, calc(100vw - var(--ui-space-3) * 2));
   max-height: calc(var(--visual-height) - var(--ui-space-3) * 2);
   border-radius: var(--radius-panel);
-  box-shadow: var(--ui-shadow);
+  box-shadow: var(--chart-inset), var(--shadow-3);
 }
 dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 #stage-dialog {
   border-color: var(--ui-border);
   border-radius: var(--radius-panel);
-  box-shadow: var(--ui-shadow);
+  box-shadow: var(--chart-inset), var(--shadow-3);
+}
+#practice-dialog .dialog-heading,
+#report-dialog .dialog-heading {
+  background-color: var(--ui-paper);
+  background-image: var(--paper-grain);
+}
+#stage-dialog-content #chat-form,
+.decision-submit {
+  background: var(--ui-paper);
+  border-top-color: var(--chart-rule);
+}
+.count-buttons label > span,
+.variant-card {
+  border-color: var(--ui-line);
+  background: var(--ui-paper-raised);
+  box-shadow: 0 2px 0 var(--ui-paper-edge);
+}
+.count-buttons input:checked + span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper-raised);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ui-brass) 60%, transparent), 0 2px 0 color-mix(in oklab, var(--ink) 70%, black);
+}
+.variant-card:has(input:checked) {
+  border-color: var(--wood);
+  background: color-mix(in oklab, var(--wood) 10%, var(--ui-paper-raised));
+  box-shadow: inset 3px 0 var(--wood), 0 2px 0 color-mix(in oklab, var(--wood) 28%, var(--ui-paper-edge));
+}
+.practice-seats {
+  border: 1px solid var(--chart-rule);
+  background: var(--ui-surface-alt);
 }
 
 /* Static SVG bridges do not add flex/grid cells. The explicit child selectors
@@ -85,36 +199,89 @@ button .icon {
   flex-basis: auto;
 }
 
-/* Compact floating controls keep the map as the largest surface. */
+/* Tactile nautical parchment tabletop controls keep the island as hero. */
 .at-table button {
-  border-radius: 12px;
+  border-radius: var(--radius-md);
+}
+.at-table :is(.stage-utilities, #camera-toolbar) {
+  border: 1px solid var(--chart-border);
+  background-color: var(--ui-surface);
+  background-image: var(--paper-grain);
+  box-shadow: var(--chart-inset), var(--shadow-1);
 }
 .at-table .stage-utilities button {
   width: var(--ui-touch-size);
   min-width: var(--ui-touch-size);
   height: var(--ui-touch-size);
   min-height: var(--ui-touch-size);
+  border-radius: var(--radius-control);
+}
+.at-table #camera-toolbar button {
+  border-radius: var(--radius-control);
 }
 .at-table :is(.stage-utilities, #camera-toolbar) button:hover:not(:disabled) {
   background: var(--ui-control-hover);
+}
+.at-table .waiting-banner {
+  border: 1px solid var(--chart-border);
+  background-color: var(--ui-surface);
+  background-image: var(--paper-grain);
+  box-shadow: var(--chart-inset), var(--shadow-2);
+}
+.at-table .dice-pair > span {
+  border: 1px solid color-mix(in oklab, var(--ui-brass) 58%, var(--ui-line));
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--ui-paper-raised) 0%, var(--ui-paper) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--on-accent) 85%, transparent), 0 2px 0 var(--ui-paper-edge), 0 2px 5px color-mix(in oklab, var(--ink) 16%, transparent);
+}
+.at-table .dice-pair > b {
+  color: var(--ink);
+  font-weight: 700;
 }
 .at-table .player-circle {
   width: 48px;
   height: 48px;
   min-height: 48px;
+  border: 3px solid var(--player);
   border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--ui-paper-raised) 0%, var(--ui-paper) 78%);
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--ui-brass) 68%, var(--ink)), 0 3px 0 color-mix(in oklab, var(--ui-paper-edge) 88%, transparent), 0 6px 14px color-mix(in oklab, var(--ink) 22%, transparent);
+}
+.at-table .player-circle[aria-current=true]:not(:focus-visible) {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ui-paper-raised), 0 0 0 4.5px var(--feedback-gain), 0 0 16px color-mix(in oklab, var(--feedback-gain) 52%, transparent), 0 4px 12px color-mix(in oklab, var(--ink) 24%, transparent);
+}
+.at-table .circle-turn {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1.5px solid var(--ui-paper-raised);
+  box-shadow: 0 2px 5px color-mix(in oklab, var(--ink) 28%, transparent);
+}
+.at-table .circle-self {
+  border: 1px solid var(--ui-brass);
+  background: var(--ink);
+  color: var(--ui-paper-raised);
 }
 .at-table .circle-score {
   min-width: 22px;
   height: 22px;
-  font-size: 16px;
-  font-weight: 600;
+  border: 1.5px solid color-mix(in oklab, var(--ui-brass) 72%, var(--ink));
+  border-radius: 4px 4px 10px 10px;
+  background: linear-gradient(180deg, var(--ui-paper-raised) 0%, var(--ui-paper) 100%);
+  color: var(--ink);
+  box-shadow: 0 2px 4px color-mix(in oklab, var(--ink) 22%, transparent);
+  font-size: 14px;
+  font-weight: 700;
 }
 .at-table:not(.domestic-site) .circle-face {
   font-size: 20px;
 }
 .at-table #play-dock {
+  border: 1px solid var(--chart-border);
   border-radius: var(--radius-lg);
+  background-color: var(--ui-surface);
+  background-image: var(--paper-grain);
+  box-shadow: var(--chart-inset), var(--shadow-2);
   gap: var(--ui-space-2);
   padding: 6px;
 }
@@ -124,6 +291,35 @@ button .icon {
 }
 .at-table #play-dock .build-section {
   gap: var(--ui-space);
+  padding: 2px;
+  border: 1px solid color-mix(in oklab, var(--ui-line) 85%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--ui-surface-alt) 78%, transparent);
+  box-shadow: inset 0 1px 3px color-mix(in oklab, var(--ink) 12%, transparent);
+}
+.at-table #play-dock .build-button {
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+}
+.at-table #play-dock .build-button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--ui-paper-raised) 82%, transparent);
+  border-color: var(--chart-rule);
+}
+.at-table #play-dock .build-button.selected {
+  background: var(--ui-paper-raised);
+  border-color: var(--wood);
+  box-shadow: inset 0 0 0 2px var(--wood), 0 2px 0 color-mix(in oklab, var(--wood) 28%, var(--ui-paper-edge));
+}
+.at-table .resource-card {
+  height: 45px;
+  padding: 5px 5px 4px;
+  border: 1px solid color-mix(in oklab, var(--resource) 42%, var(--ui-line));
+  border-top: 3px solid var(--resource);
+  border-radius: var(--radius-control);
+  background-color: var(--ui-paper);
+  background-image: linear-gradient(180deg, color-mix(in oklab, var(--resource) 26%, var(--ui-paper-raised)) 0 6px, color-mix(in oklab, var(--resource) 8%, var(--ui-paper)) 6px 100%);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ui-paper-raised) 85%, transparent), 0 3px 0 color-mix(in oklab, var(--resource) 24%, var(--ui-paper-edge)), 0 5px 12px color-mix(in oklab, var(--ink) 16%, transparent);
 }
 .at-table .resource-card > strong {
   font-size: 18px;
@@ -131,13 +327,30 @@ button .icon {
   min-width: 2ch;
   flex-shrink: 0;
 }
-.at-table .resource-card.unavailable { filter: saturate(.4); }
+.at-table .resource-card.unavailable {
+  filter: saturate(.4);
+  opacity: .8;
+  box-shadow: 0 1px 0 var(--ui-paper-edge), 0 2px 6px color-mix(in oklab, var(--ink) 10%, transparent);
+}
 .at-table .resource-card.unavailable > strong { color: var(--muted); }
 .at-table .resource-hand {
   gap: 6px;
 }
 .at-table .hand-entry {
   font-size: 16px;
+  border: 1px solid color-mix(in oklab, var(--ui-brass) 52%, var(--ui-line));
+  border-top: 3px solid var(--ui-brass);
+  border-radius: var(--radius-control);
+  background-color: var(--ui-paper);
+  background-image: linear-gradient(180deg, color-mix(in oklab, var(--ui-brass) 24%, var(--ui-paper-raised)) 0 6px, var(--ui-paper) 6px 100%);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ui-paper-raised) 85%, transparent), 0 3px 0 color-mix(in oklab, var(--ui-brass) 24%, var(--ui-paper-edge)), 0 5px 12px color-mix(in oklab, var(--ink) 16%, transparent);
+}
+.at-table .hand-entry:hover:not(:disabled) {
+  background-color: var(--ui-paper-raised);
+}
+.at-table .hand-entry:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ui-paper-edge);
 }
 .at-table .tile-hint {
   display: none;
@@ -157,6 +370,15 @@ button .icon {
 }
 #stage-dialog-content .player-management > .remove-bot {
   min-width: var(--ui-touch-size);
+}
+#stage-dialog-content .piece-stock {
+  border: 1px solid var(--chart-rule);
+  background: var(--ui-surface-alt);
+}
+#stage-dialog-content .development-hand button {
+  border: 1px solid color-mix(in oklab, var(--ui-brass) 45%, var(--ui-line));
+  background: linear-gradient(180deg, var(--ui-paper-raised) 0%, var(--ui-surface-alt) 100%);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--ui-paper) 85%, transparent), 0 2px 0 var(--ui-paper-edge);
 }
 .cost-resources b {
   font-size: 14px;
@@ -182,7 +404,7 @@ button .icon {
   min-height: var(--ui-touch-size);
 }
 .exchange .resource-pick {
-  min-height: 64px;
+  min-height: 54px;
 }
 .exchange .resource-label {
   font-size: 12px;
@@ -204,16 +426,42 @@ button .icon {
   flex: none;
 }
 
-/* The winner and primary actions appear first; all public scores remain easy
-   to scan below them without exposing anyone's hidden cards. */
+/* Ceremonial nautical wax-seal & laurel winner plaque. */
 .winner {
   margin: 0;
-  padding: 16px;
+  padding: 20px 16px 16px;
+  border: 1px solid var(--chart-border);
   border-radius: var(--ui-radius);
+  background-color: var(--ui-paper);
+  background-image: var(--paper-grain);
+  box-shadow: var(--chart-inset), var(--shadow-1);
+}
+.winner-crest {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto;
+  border-radius: var(--radius-circle);
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ui-brass);
+  background: radial-gradient(circle at 34% 28%, color-mix(in oklab, var(--accent) 82%, var(--feedback-gain)), var(--accent-deep));
+  color: var(--paper-raised);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ui-brass) 32%, transparent), 0 4px 12px color-mix(in oklab, var(--accent-deep) 28%, transparent);
+}
+.winner > span .icon {
+  color: var(--paper-raised);
 }
 .winner h2 {
-  margin-top: var(--ui-space-2);
+  margin-top: var(--space-3);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: .04em;
   overflow-wrap: anywhere;
+}
+.winner p {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--focus);
 }
 .result-actions {
   display: flex;
@@ -235,7 +483,8 @@ button .icon {
   display: grid;
   gap: var(--ui-space-2);
   margin: 20px 0 0;
-  padding: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--chart-rule);
   list-style: none;
   counter-reset: result-rank;
   text-align: left;
@@ -247,27 +496,48 @@ button .icon {
   gap: var(--ui-space-2);
   min-height: 44px;
   padding: 8px 10px;
+  border: 1px solid var(--ui-line);
   border-left: 4px solid var(--player);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  border-radius: var(--radius-control);
+  background: var(--ui-surface-alt);
+  box-shadow: 0 1px 0 var(--ui-paper-edge);
+}
+.result-ranking li:first-child {
+  border-color: var(--ui-brass);
+  border-left: 4px solid var(--player);
+  background: color-mix(in oklab, var(--feedback-gain) 14%, var(--ui-paper-raised));
 }
 .result-ranking li::before {
   content: counter(result-rank);
-  width: 18px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
   flex: none;
-  color: var(--ui-text-muted);
-  font-size: 14px;
-  font-weight: 600;
+  border: 1px solid var(--chart-rule);
+  border-radius: var(--radius-circle);
+  background: var(--ui-paper-raised);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+}
+.result-ranking li:first-child::before {
+  border-color: var(--accent-deep);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .result-ranking li > span {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 14px;
+  font-weight: 600;
 }
 .result-ranking li > strong {
   flex: none;
   font-size: 18px;
+  font-weight: 700;
 }
 .result-ranking small {
   font-size: 12px;
@@ -282,7 +552,7 @@ button .icon {
   .at-table .stage-utilities {
     flex-wrap: nowrap;
     align-self: start;
-    padding: 0;
+    padding: 2px;
     gap: 0;
   }
   .at-table .playing.compact-hud .stage-primary {
@@ -315,9 +585,17 @@ button .icon {
   }
   .at-table #play-dock .build-section {
     gap: 2px;
+    padding: 1px;
+  }
+  .at-table #play-dock .build-button {
+    width: auto;
+    min-width: 44px;
+    padding: 4px 5px;
+    white-space: nowrap;
   }
   .at-table #play-dock .turn-actions button {
     min-width: 48px;
+    white-space: nowrap;
   }
   .at-table .hand-tray {
     bottom: calc(75px + max(8px, env(safe-area-inset-bottom)));
@@ -585,16 +863,17 @@ button .icon {
   min-width: var(--touch-size);
   min-height: var(--touch-size);
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--chart-border);
   border-radius: var(--radius-md);
-  background: var(--paper);
+  background-color: var(--ui-surface);
+  background-image: var(--paper-grain);
   color: var(--ink);
-  box-shadow: var(--shadow-1), inset 0 1px 0 color-mix(in srgb, var(--on-accent) 70%, transparent);
+  box-shadow: var(--chart-inset), var(--shadow-1);
   pointer-events: auto;
   transition: background-color var(--duration-2) var(--ease), transform var(--duration-1) var(--ease);
 }
-.lobby-return-button:hover { background: var(--surface-alt); }
-.lobby-return-button:active { transform: translateY(1px); }
+.lobby-return-button:hover { background-color: var(--ui-surface-alt); }
+.lobby-return-button:active { transform: translateY(2px); }
 .lobby-family-mark {
   position: absolute;
   top: 5px;
@@ -605,7 +884,7 @@ button .icon {
   height: 10px;
   gap: 1.5px;
   transform: rotate(-9deg);
-  opacity: .48;
+  opacity: .56;
   transition: opacity var(--duration-2) var(--ease), transform var(--duration-2) var(--ease);
 }
 .lobby-family-mark i { border-radius: 1.5px; }
@@ -624,9 +903,10 @@ button .icon {
   gap: var(--space-1);
   min-height: var(--touch-size);
   padding: 0 var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+  border: 1px solid color-mix(in oklab, var(--accent) 38%, var(--chart-border));
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--paper) 96%, transparent);
+  background-color: var(--ui-surface);
+  background-image: var(--paper-grain);
   color: var(--ink);
   box-shadow: var(--shadow-1);
   font-size: 13px;
@@ -640,22 +920,22 @@ button .icon {
   content: '';
   position: absolute;
   inset: 3px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 28%, transparent);
+  border: 1px dashed color-mix(in oklab, var(--accent) 34%, transparent);
   border-radius: var(--radius-sm);
   pointer-events: none;
 }
-.room-code-chip .icon { --icon-size: var(--icon-inline); color: var(--muted); }
+.room-code-chip .icon { --icon-size: var(--icon-inline); color: var(--ui-muted); }
 .room-code-chip:hover .icon { color: var(--accent); }
 .room-code-chip[data-copied] .icon { color: var(--wood); }
 .decision-dismiss { margin-top: var(--space-3); }
 
 .at-table #play-dock.your-turn {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent), var(--shadow-2);
+  border-color: color-mix(in oklab, var(--accent) 58%, var(--ui-brass));
+  box-shadow: var(--chart-inset), 0 0 0 2px color-mix(in oklab, var(--accent) 24%, transparent), var(--shadow-2);
 }
 #play-dock.turn-pulse { animation: dock-turn-pulse 900ms var(--ease) 1; }
 @keyframes dock-turn-pulse {
-  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 28%, transparent), var(--shadow-2); }
+  50% { box-shadow: var(--chart-inset), 0 0 0 6px color-mix(in oklab, var(--accent) 30%, transparent), var(--shadow-2); }
 }
 .reduced-action-motion #play-dock.turn-pulse { animation: none; }
 .reduced-action-motion .lobby-return-button:is(:hover, :focus-visible) .lobby-family-mark { transform: rotate(-9deg); }
@@ -663,4 +943,11 @@ button .icon {
   #play-dock.turn-pulse { animation: none; }
   .lobby-family-mark { transition: none; }
   .lobby-return-button:is(:hover, :focus-visible) .lobby-family-mark { transform: rotate(-9deg); }
+}
+@media (forced-colors: active) {
+  .at-table #play-dock.your-turn,
+  .at-table .player-circle[aria-current=true] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }

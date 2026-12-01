@@ -2,12 +2,12 @@ import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import { icon, resourceIllustration, dieFace } from "../icons.js";
 import type { Resource } from "./types";
 // Closed, static SVG vocabulary; player text is always rendered by React.
-export function Icon({ name }: { name: string }) {
+export function Icon({ name, className = "" }: { name: string; className?: string }) {
   return (
     <span
       className="icon-fragment"
       aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: icon(name) }}
+      dangerouslySetInnerHTML={{ __html: icon(name, className) }}
     />
   );
 }

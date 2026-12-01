@@ -12,7 +12,7 @@ const normalize = text => text.replace(/\s+/g, '');
 
 // Resolve the source-order declarations for an exact selector. This exercises
 // component media branches, not browser pixel layout or computed specificity.
-function matches(query, width, height) {
+function matches(query, width, height, forcedColors = 'none') {
   return query.split(',').some(branch => [...branch.matchAll(/\(([^)]+)\)/g)].every(([, condition]) => {
     const [feature, value] = condition.split(':').map(s => s.trim());
     if (feature === 'orientation') return value === (width > height ? 'landscape' : 'portrait');
@@ -21,6 +21,7 @@ function matches(query, width, height) {
     if (feature === 'max-height') return height <= parseFloat(value);
     if (/^width > /.test(feature)) return width > parseFloat(feature.slice(8));
     if (feature === 'prefers-reduced-motion') return false;
+    if (feature === 'forced-colors') return value === forcedColors;
     throw new Error('Unhandled media condition: ' + condition);
   }));
 }
@@ -77,6 +78,25 @@ test('icons share one sizing/stroke owner and the design records retain 180ms mo
     assert.ok(markdown.includes('`' + name + '` | `' + value + '`'), name);
     assert.ok(!theme.includes(name + ':'), name);
   }
+  const frontmatterColors = markdown.match(/^colors:\n([\s\S]*?)^typography:/m)[1];
+  for (const [, name, color] of frontmatterColors.matchAll(/^  ([\w-]+): "(#[\da-f]{6})"$/gmi)) {
+    const token = ['primary','text'].includes(name) ? '--ink' : '--' + name;
+    assert.equal(color, design.extensions.tokens[token], 'DESIGN.md colors.' + name);
+  }
+  const tokenTable = markdown.match(/^## Tokens\n([\s\S]*?)^## /m)[1];
+  for (const row of tokenTable.split('\n').filter(line => line.startsWith('|'))) {
+    const [, , names, values] = row.split('|');
+    const colorTokens = [...names.matchAll(/`(--[\w-]+)`/g)].map(([, name]) => name);
+    const colors = [...values.matchAll(/`(#[\da-f]{6})`/gi)].map(([, color]) => color);
+    if (colors.length) {
+      const expected = colorTokens.map(name => {
+        const value = design.extensions.tokens[name];
+        const alias = value?.match(/^var\((--[\w-]+)\)$/)?.[1];
+        return alias ? design.extensions.tokens[alias] : value;
+      });
+      assert.deepEqual(colors, expected, names);
+    }
+  }
   assert.equal(values['--duration-2'], '180ms');
   assert.equal(design.extensions.motion[1].value, '180ms cubic-bezier(.2,.7,.3,1)');
   assert.match(read('DESIGN.md'), /120ms \/ 180ms \/ 240ms/);
@@ -122,4 +142,10 @@ test('entry, dock, hand, trade and feedback keep their desktop/portrait/landscap
   assert.equal(declarations('.at-table .turn-banner', landscape)['min-width'], '170px');
   assert.equal(declarations('.at-table .turn-banner', [640,390])['min-width'], '140px');
   assert.equal(declarations('.at-table .playing #camera-toolbar', landscape).display, 'flex');
+});
+
+test('forced colors adds a system highlight outline to turn indicators', () => {
+  const selector = '.at-table #play-dock.your-turn, .at-table .player-circle[aria-current=true]';
+  assert.equal(declarations(selector, [1440,900]).outline, undefined);
+  assert.equal(declarations(selector, [1440,900,'active']).outline, '2px solid Highlight');
 });

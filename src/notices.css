@@ -1,5 +1,4 @@
-/* Quiet sea-glass surfaces. No scale/bounce animation and no pointer layer over
-   map actions; modal controls retain their existing 44px touch targets. */
+/* Tactile nautical parchment surfaces and ink nameplates. */
 #toast, .at-table #toast {
   position: fixed;
   z-index: var(--z-toast);
@@ -8,11 +7,11 @@
   width: max-content;
   max-width: min(400px, calc(100vw - 32px));
   padding: 12px 18px;
-  border: 1px solid color-mix(in srgb, var(--line) 20%, transparent);
-  border-radius: 14px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--ink) 98.039%, transparent), color-mix(in srgb, var(--ink) 98.039%, transparent));
-  box-shadow: 0 10px 32px color-mix(in srgb, var(--ink) 20%, transparent), inset 0 1px color-mix(in srgb, var(--paper) 7.843%, transparent);
-  color: var(--paper);
+  border: 1px solid color-mix(in oklab, var(--ui-brass) 50%, var(--ink));
+  border-radius: var(--radius-lg);
+  background: var(--ink);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--ui-brass) 24%, transparent), 0 10px 30px color-mix(in oklab, var(--ink) 28%, transparent);
+  color: var(--ui-paper);
   font-size: 13px;
   line-height: 1.6;
   text-align: center;
@@ -29,33 +28,43 @@
    form. One consistent position also prevents inline errors shifting buttons. */
 #toast::backdrop { background: transparent; pointer-events: none; }
 dialog, #stage-dialog {
-  border: 1px solid color-mix(in srgb, var(--paper) 80%, transparent);
-  background: linear-gradient(155deg, var(--paper), var(--surface-alt));
-  box-shadow: 0 24px 72px color-mix(in srgb, var(--ink) 25.098%, transparent), 0 4px 18px color-mix(in srgb, var(--ink) 9.412%, transparent), inset 0 1px var(--paper);
+  border: 1px solid var(--chart-border);
+  background-color: var(--ui-paper);
+  background-image: var(--paper-grain);
+  box-shadow: var(--chart-inset), var(--shadow-3);
 }
-dialog::backdrop { background: color-mix(in srgb, var(--ink) 34.902%, transparent); }
-dialog .dialog-heading { border-bottom-color: color-mix(in srgb, var(--ink) 9.412%, transparent); }
-dialog .dialog-heading h2 { font-weight: 600; letter-spacing: .02em; }
+dialog::backdrop { background: color-mix(in oklab, var(--ink) 38%, transparent); }
+dialog .dialog-heading {
+  border-bottom: 1px solid var(--chart-border);
+  box-shadow: 0 3px 0 -2px var(--ui-paper), 0 4px 0 -2px var(--chart-rule);
+}
+dialog .dialog-heading h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: .03em;
+}
 dialog .dialog-heading .square {
-  border: 1px solid color-mix(in srgb, var(--ink) 7.843%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface-alt) 50.196%, transparent);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-control);
+  background: var(--ui-surface-alt);
   color: var(--ink);
+  box-shadow: 0 2px 0 var(--ui-paper-edge);
 }
-dialog .dialog-heading .square:hover { background: var(--surface-alt); }
-#stage-dialog-content { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+dialog .dialog-heading .square:hover { background: var(--ui-control-hover); }
+#stage-dialog-content { scrollbar-width: thin; scrollbar-color: var(--ui-line) transparent; }
 @media (max-width: 640px) {
   dialog, #stage-dialog { border-radius: var(--radius-panel); }
 }
 .build-cost, .chat-preview button {
-  border-color: var(--line);
-  background: linear-gradient(150deg, var(--paper), var(--surface-alt));
-  border-radius: 14px;
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 12.549%, transparent), inset 0 1px var(--paper);
+  border-color: var(--chart-border);
+  background-color: var(--ui-paper);
+  background-image: var(--paper-grain);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--chart-inset), var(--shadow-2);
 }
 
-/* Public feedback and its map leader: layout, hidden state and sea-glass appearance. */
-#action-feedback { position: absolute; z-index: var(--z-banner); top: 0; left: 0; display: flex; align-items: center; gap: 0; transform: none; width: min(264px, calc(100vw - 32px)); max-width: min(264px, calc(100vw - 32px)); min-height: 56px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--line) 18.039%, transparent); border-radius: 14px; background: linear-gradient(145deg, color-mix(in srgb, var(--ink) 96.863%, transparent), color-mix(in srgb, var(--ink) 96.863%, transparent)); color: var(--paper); box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 16.863%, transparent), inset 0 1px color-mix(in srgb, var(--paper) 7.843%, transparent); pointer-events: none; transition: none; }
+/* Public feedback and its map leader: layout, hidden state and cartographer ink plaque. */
+#action-feedback { position: absolute; z-index: var(--z-banner); top: 0; left: 0; display: flex; align-items: center; gap: 0; transform: none; width: min(264px, calc(100vw - 32px)); max-width: min(264px, calc(100vw - 32px)); min-height: 56px; padding: 11px 14px; border: 1px solid color-mix(in oklab, var(--ui-brass) 48%, var(--ink)); border-radius: var(--radius-lg); background: var(--ink); color: var(--ui-paper); box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--ui-brass) 22%, transparent), 0 10px 28px color-mix(in oklab, var(--ink) 26%, transparent); pointer-events: none; transition: none; }
 #action-feedback[hidden] { display: none; }
 #action-feedback p { min-width: 0; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; font-weight: 500; line-height: 1.55; -webkit-line-clamp: 3; }
 #action-feedback-leader { position: absolute; inset: 0; width: 100%; height: 100%; z-index: calc(var(--z-banner) - 1); pointer-events: none; overflow: hidden; }
