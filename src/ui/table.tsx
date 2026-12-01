@@ -1,7 +1,7 @@
 import { QualityChoice } from "./quality";
 import { RESOURCES, LABELS, total } from "../../shared/board.js";
-import { COSTS, DEV_NAMES } from "../../shared/game.js";
-import { buildAvailability } from "../commerce.js";
+import { COSTS, DEV_NAMES, SHORT_LABELS } from "../../shared/game.js";
+import { buildAvailability, tradeRestriction } from "../commerce.js";
 import { portOwners } from "../ports.js";
 import { rulesLabel, remainingTime } from "../room-ui.js";
 import { Icon, Button, ResourceArt, Die, playerStyle, LobbyReturnChip, RoomCodeChip, SoundToggle } from "./primitives";
@@ -9,6 +9,7 @@ import {
   ownPlayer,
   type Build,
   type Resource,
+  type RollLedger,
   type RoomModel,
   type UIModel,
 } from "./types";
@@ -16,6 +17,7 @@ import { PlayerDetail, PlayerList, RoomSettings, ResultPanel } from "./entry";
 import { TradePanel, CostPanel } from "./commerce";
 
 const resources = RESOURCES as Resource[];
+const shortLabels = SHORT_LABELS as Record<Resource, string>;
 const buildNames: Record<Build, string> = {
   road: "道路",
   settlement: "村庄",
@@ -112,30 +114,47 @@ export function StageTools({ model: m }: { model: RoomModel }) {
 export function GameControls({ model: m }: { model: RoomModel }) {
   const s = m.state,
     disabled = m.busy || m.status !== "connected" || s.room?.paused;
-  if (m.inspectedBuild) return <CostPanel model={m} kind={m.inspectedBuild} />;
+  const activeCost = m.inspectedBuild || m.selectedBuild;
+  const offerCount = s.offer ? 1 + (s.offer.counters?.length || 0) : 0;
   return (
     <>
+      {activeCost && <CostPanel model={m} kind={activeCost} />}
       <section className="build-section" aria-label="建造">
         {(Object.keys(buildNames) as Build[]).map((k) => {
+          const info = buildAvailability(s, k);
           const cost = Object.entries(COSTS[k])
             .map(([r, n]) => `${LABELS[r as Resource]} ${n}`)
             .join("，");
+          const placing = m.selectedBuild === k;
+          const inspecting = m.inspectedBuild === k;
+          const active = placing || inspecting;
           return (
             <button
               key={k}
               type="button"
-              className={`build-button ${m.selectedBuild === k ? "selected" : ""}`}
-              data-build={m.selectedBuild === k ? undefined : k}
-              data-action={m.selectedBuild === k ? "closeCost" : undefined}
-              aria-label={m.selectedBuild === k ? `取消${buildNames[k]}建造` : `建造${buildNames[k]}，${cost}`}
-              aria-pressed={m.selectedBuild === k}
-              title={`${buildNames[k]} · ${cost}`}
+              className={`build-button status-${info.status}${active ? " selected" : ""}${placing ? " placing" : ""}`}
+              data-build={k}
+              data-status={info.status}
+              aria-label={
+                placing
+                  ? `取消放置${buildNames[k]}`
+                  : `建造${buildNames[k]}，${cost}${info.badge ? `，${info.badge}` : ""}`
+              }
+              aria-pressed={active}
+              title={`${buildNames[k]} · ${cost}${info.reason ? `（${info.reason}）` : ""}`}
               aria-description={
-                buildAvailability(s, k).reason || "点击查看费用"
+                info.reason === "资源不足"
+                  ? info.shortageText
+                  : info.reason || (info.free ? "本次免费" : "点击建造并查看费用")
               }
             >
               <Icon name={k} />
-              <span>{m.selectedBuild === k ? `取消${buildNames[k]}` : buildNames[k]}</span>
+              <span className="build-name">{buildNames[k]}</span>
+              {info.badge && (
+                <small className={`build-badge status-${info.status}`}>
+                  {info.badge}
+                </small>
+              )}
             </button>
           );
         })}
@@ -143,7 +162,7 @@ export function GameControls({ model: m }: { model: RoomModel }) {
       <div className="turn-actions">
         <Button action="trade" className="secondary" aria-label="资源交易">
           <Icon name="trade" />
-          <span>交易{s.offer ? " · 1" : ""}</span>
+          <span>交易{offerCount ? ` · ${offerCount}` : ""}</span>
         </Button>
         {s.phase === "roll" && m.myTurn ? (
           <Button
@@ -264,24 +283,8 @@ export function Banner({ model: m }: { model: RoomModel }) {
           </span>
         )}
       </div>
-      {s.room?.paused && m.isHost ? (
-        <Button
-          action="resumeGame"
-          className="task-shortcut"
-          disabled={m.busy || m.status !== "connected"}
-        >
-          继续对局
-        </Button>
-      ) : task ? (
-        <Button action="focusTask" className="task-shortcut">
-          {s.phase === "discard" ? "继续弃牌" : "继续选择"}
-        </Button>
-      ) : s.phase === "finished" ? (
-        <Button action="openResult" className="task-shortcut">
-          结算
-        </Button>
-      ) : (
-        s.dice && (
+      <div className="banner-trailing">
+        {s.dice && s.phase !== "finished" && (
           <div
             className="dice-pair"
             role="img"
@@ -292,8 +295,25 @@ export function Banner({ model: m }: { model: RoomModel }) {
             ))}
             <b>{totalDice(s.dice)}</b>
           </div>
-        )
-      )}
+        )}
+        {s.room?.paused && m.isHost ? (
+          <Button
+            action="resumeGame"
+            className="task-shortcut"
+            disabled={m.busy || m.status !== "connected"}
+          >
+            继续对局
+          </Button>
+        ) : task ? (
+          <Button action="focusTask" className="task-shortcut">
+            {s.phase === "discard" ? "继续弃牌" : "继续选择"}
+          </Button>
+        ) : s.phase === "finished" ? (
+          <Button action="openResult" className="task-shortcut">
+            结算
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -303,13 +323,31 @@ export function Hand({ model: m }: { model: RoomModel }) {
   const me = ownPlayer(m.state);
   const build = m.inspectedBuild || m.selectedBuild;
   const cost = build ? buildAvailability(m.state, build).cost : {};
+  const gainItems = !build && m.handGains?.items?.length ? m.handGains.items : [];
+  const gainedMap = new Map(gainItems.map((item) => [item.resource, item.count]));
   return (
     <div className="hand-tray" aria-label="你的资源与手牌">
+      {gainItems.length > 0 && (
+        <div
+          className="hand-gain-strip"
+          role="status"
+          aria-live="polite"
+          aria-label={`本次收获 ${gainItems.map((item) => `${LABELS[item.resource]}加${item.count}`).join("，")}`}
+          data-roll-id={m.handGains?.id}
+        >
+          {gainItems.map(({ resource, count }) => (
+            <span key={resource} className={`hand-gain-chip ${resource}`}>
+              +{shortLabels[resource]}
+              <b>{count}</b>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="resource-hand">
         {resources.map((r) => (
           <div
             key={r}
-            className={`resource-card ${r}${me.hand[r] < (cost[r] || 1) ? " unavailable" : ""}`}
+            className={`resource-card ${r}${me.hand[r] < (cost[r] || 1) ? " unavailable" : ""}${gainedMap.has(r) ? " gained" : ""}`}
             role="img"
             aria-label={`${LABELS[r]} ${me.hand[r]} 张`}
             title={`${LABELS[r]}：${me.hand[r]} 张，银行剩余 ${m.state.bank[r]} 张`}
@@ -723,6 +761,8 @@ function PortDetail({ model: m }: { model: RoomModel }) {
     b = s.board,
     p = b?.ports.find((p) => p.id === m.selectedPort);
   if (!p || !b) return null;
+  const owned = portOwners(b, p).includes(s.me);
+  const tradeBlocked = tradeRestriction(s);
   return (
     <section className="port-detail">
       {p.resource === "any" ? (
@@ -750,11 +790,91 @@ function PortDetail({ model: m }: { model: RoomModel }) {
         })}
       </div>
       <p>
-        {portOwners(b, p).includes(s.me)
+        {owned
           ? "你可使用此港口"
           : "任一端点建村庄或城市即可使用"}
       </p>
+      {owned && (
+        <Button
+          className="primary port-trade-action"
+          action="openPortTrade"
+          data-port-resource={p.resource}
+          disabled={Boolean(tradeBlocked) || m.busy || m.status !== "connected"}
+        >
+          <Icon name="trade" />
+          {tradeBlocked || "使用此港口兑换"}
+        </Button>
+      )}
     </section>
+  );
+}
+function RollLedgerCard({
+  ledger,
+  state,
+}: {
+  ledger: RollLedger;
+  state: RoomModel["state"];
+}) {
+  const roller = state.players.find((player) => player.id === ledger.actorId);
+  return (
+    <article className="roll-ledger-entry" aria-label={`掷骰 ${ledger.sum} 产出账本`}>
+      <div className="roll-ledger-head">
+        <span className="roll-ledger-actor">
+          {roller?.name || "玩家"} 掷出
+        </span>
+        <span className="roll-ledger-dice">
+          {ledger.dice[0]} + {ledger.dice[1]} = <b>{ledger.sum}</b>
+        </span>
+      </div>
+      {ledger.sum === 7 ? (
+        <p className="roll-ledger-note">触发强盗 · 超过 7 张手牌须弃半</p>
+      ) : (
+        <>
+          {ledger.payouts.length > 0 ? (
+            <div className="roll-ledger-payouts">
+              {ledger.payouts.map(({ playerId, resources: bag }) => {
+                const owner = state.players.find((player) => player.id === playerId);
+                return (
+                  <div
+                    key={playerId}
+                    className={`roll-ledger-row${playerId === state.me ? " is-me" : ""}`}
+                    style={playerStyle(owner?.color || "var(--ui-brass)")}
+                  >
+                    <span className="roll-ledger-player">{owner?.name || "玩家"}</span>
+                    <span className="roll-ledger-gains">
+                      {resources
+                        .filter((r) => (bag[r] || 0) > 0)
+                        .map((r) => (
+                          <span key={r} className={`roll-gain-pill ${r}`}>
+                            +{shortLabels[r]}
+                            {bag[r]}
+                          </span>
+                        ))}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="roll-ledger-note">本次无地块产出</p>
+          )}
+          {ledger.blocked.length > 0 && (
+            <p className="roll-ledger-blocked">
+              <Icon name="shield" />
+              强盗阻断：
+              {ledger.blocked
+                .map((b) => `${b.resource === "desert" ? "沙漠" : LABELS[b.resource]}（${b.number}）`)
+                .join("、")}
+            </p>
+          )}
+          {ledger.shortages.length > 0 && (
+            <p className="roll-ledger-shortage">
+              银行缺货未发：{ledger.shortages.map((r) => LABELS[r]).join("、")}
+            </p>
+          )}
+        </>
+      )}
+    </article>
   );
 }
 function SoundPreference({ enabled }: { enabled: boolean }) {
@@ -783,9 +903,13 @@ export function StageContent({ model: m }: { model: RoomModel }) {
   if (m.stagePanel === "log")
     return (
       <div className="activity-log" aria-label="岛屿记事">
-        {s.log.map((l, i) => (
-          <p key={i}>{l.text}</p>
-        ))}
+        {s.log.map((l, i) =>
+          l.ledger ? (
+            <RollLedgerCard key={l.id ?? i} ledger={l.ledger} state={s} />
+          ) : (
+            <p key={l.id ?? i}>{l.text}</p>
+          ),
+        )}
       </div>
     );
   if (m.stagePanel === "settings" && s.phase === "lobby")

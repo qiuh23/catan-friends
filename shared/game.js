@@ -2,6 +2,7 @@ import { RESOURCES, LABELS, COLORS, emptyHand, total, shuffle, createBoard, sett
 import { createRandomStream, randomIndex } from './random.js';
 import { UserError } from './errors.js';
 export { RESOURCES, LABELS, COLORS, total };
+export const SHORT_LABELS = { wood: '木', brick: '砖', sheep: '羊', wheat: '麦', ore: '矿' };
 export const COSTS = { road: { wood: 1, brick: 1 }, settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 }, city: { wheat: 2, ore: 3 }, development: { sheep: 1, wheat: 1, ore: 1 } };
 export const DEV_NAMES = { knight: '骑士', roadBuilding: '道路建设', plenty: '丰收', monopoly: '垄断', victory: '胜利点' };
 const fail = message => { throw new UserError(message); };
@@ -28,7 +29,7 @@ export function optionsForPlayers(options, count) {
 export function targetPoints(g) { return g.options?.harbormaster ? 11 : 10; }
 export function createGame(options = {}, seed) {
   const rules = normalizeOptions(options), profile=ruleProfile(rules);
-  return { version: 1, random:createRandomStream(seed), options: rules, targetPoints: rules.harbormaster ? 11 : 10, harbormaster: null, phase: 'lobby', players: [], board: null, turn: 0, primaryTurn:0, pairStep:'primary', turnNo: 0, dice: null, bank: emptyHand(profile.resourceCount), deck: [], robber: null, discards: {}, setupIndex: 0, setupVertex: null, playedDev: false, freeRoads: 0, resumePhase: null, longest: null, army: null, offer: null, winner: null, log: [] };
+  return { version: 1, random:createRandomStream(seed), options: rules, targetPoints: rules.harbormaster ? 11 : 10, harbormaster: null, phase: 'lobby', players: [], board: null, turn: 0, primaryTurn:0, pairStep:'primary', turnNo: 0, dice: null, lastRoll: null, rollSequence: 0, bank: emptyHand(profile.resourceCount), deck: [], robber: null, discards: {}, setupIndex: 0, setupVertex: null, playedDev: false, freeRoads: 0, resumePhase: null, longest: null, army: null, offer: null, winner: null, log: [] };
 }
 export function addPlayer(g, id, name, bot = false) {
   requireRule(g.phase === 'lobby', '对局已经开始，不能加入新玩家。');
@@ -37,7 +38,12 @@ export function addPlayer(g, id, name, bot = false) {
   requireRule(!g.players.some(p => p.id === id), '该玩家已在房间。');
   g.players.push({ id, name: name.trim(), color: COLORS.find(c => !g.players.some(p => p.color === c)), bot, ready: bot, hand: emptyHand(), dev: [], knights: 0, roadLength: 0 });
 }
-function log(g, text) { g.log.push({ id: (g.log.at(-1)?.id || 0)+1, text }); g.log = g.log.slice(-80); }
+function log(g, text, ledger) {
+  const entry = { id: (g.log.at(-1)?.id || 0)+1, text };
+  if (ledger) entry.ledger = ledger;
+  g.log.push(entry);
+  g.log = g.log.slice(-80);
+}
 function chooseStartingPlayer(g, random) {
   let candidates = g.players.map((_, index) => index);
   // A broken fixture/source must fail atomically, never hang or silently favor
@@ -127,13 +133,21 @@ function robberSites(g) {
 function finishRobber(g) { g.phase = g.resumePhase || 'action'; g.resumePhase = null; }
 function produce(g, sum) {
   const productiveTiles = new Set();
+  const gainedByPlayer = new Map();
+  const shortages = [];
   for (const r of RESOURCES) {
     const demand = g.players.map(p => ({ p, n: g.board.vertices.filter(v => v.owner === p.id).reduce((n,v) => n + v.level * v.tiles.filter(id => { const t = g.board.tiles[id]; return id !== g.robber && t.number === sum && t.resource === r; }).length,0) })).filter(d => d.n > 0);
     const need = demand.reduce((n,d) => n+d.n,0);
     const paid=new Map();
     if (need <= g.bank[r]) { for (const {p,n} of demand) {take(g,p,r,n);paid.set(p.id,n);} }
-    else if (demand.length === 1) {const n=g.bank[r];take(g,demand[0].p,r,n);paid.set(demand[0].p.id,n);}
-    else if (need) log(g, `${LABELS[r]}库存不足，本次该资源不分发。`);
+    else if (demand.length === 1) {const n=g.bank[r];if(n>0){take(g,demand[0].p,r,n);paid.set(demand[0].p.id,n);}else shortages.push(r);}
+    else if (need) { shortages.push(r); log(g, `${LABELS[r]}库存不足，本次该资源不分发。`); }
+    for (const [playerId, n] of paid) {
+      if (n <= 0) continue;
+      const bag = gainedByPlayer.get(playerId) || {};
+      bag[r] = (bag[r] || 0) + n;
+      gainedByPlayer.set(playerId, bag);
+    }
     // Stable attribution for a partial single-player payout. Unpaid tiles
     // cannot receive harvest feedback, even when their dice number matches.
     for(const t of g.board.tiles.filter(t=>t.id!==g.robber&&t.number===sum&&t.resource===r))for(const id of t.vertices){
@@ -141,7 +155,15 @@ function produce(g, sum) {
       if(n){productiveTiles.add(t.id);paid.set(v.owner,paid.get(v.owner)-n);}
     }
   }
-  return g.board.tiles.filter(t => productiveTiles.has(t.id)).map(t => ({ kind: 'tile', id: t.id }));
+  const targets = g.board.tiles.filter(t => productiveTiles.has(t.id)).map(t => ({ kind: 'tile', id: t.id }));
+  const payouts = g.players
+    .filter(p => gainedByPlayer.has(p.id))
+    .map(p => ({ playerId: p.id, resources: gainedByPlayer.get(p.id) }));
+  const robberTile = g.board.tiles[g.robber];
+  const blocked = robberTile?.number === sum && robberTile.vertices.some(id => g.board.vertices[id].owner)
+    ? [{ tileId: robberTile.id, resource: robberTile.resource, number: robberTile.number }]
+    : [];
+  return { targets, payouts, blocked, shortages };
 }
 export function legal(g, id) {
   if (!g.board) return { settlement: [], road: [], city: [], robber: [], victims: [] };
@@ -197,11 +219,61 @@ export function act(source, actorId, action, fixtureRandom) {
   }
   if (type === 'acceptTrade') {
     requireRule(g.pairStep!=='secondary','配对玩家二不能与其他玩家交易。');
-    requireRule(g.phase === 'action' && g.offer && g.offer.id === action.offerId && g.offer.from !== actorId,'交易已失效。');
+    requireRule(g.phase === 'action' && g.offer && typeof action.offerId === 'string' && g.offer.id === action.offerId && (g.offer.turnNo === undefined || g.offer.turnNo === g.turnNo) && g.offer.from !== actorId,'交易已失效。');
+    requireRule(!(Array.isArray(g.offer.declinedBy) && g.offer.declinedBy.includes(actorId)),'你已拒绝该报价，可改价还价或等待新报价。');
     const from = g.players.find(v => v.id === g.offer.from), {give,want} = g.offer;
     requireRule(afford(from.hand,give) && afford(p.hand,want),'其中一方资源不足，无法成交。');
     for (const r of RESOURCES) { from.hand[r] += want[r]-give[r]; p.hand[r] += give[r]-want[r]; }
     log(g, `${from.name} 与 ${p.name} 完成交易。`); present(g,'trade',actorId,`${from.name} 与 ${p.name} 完成交易。`); g.offer = null; return g;
+  }
+  if (type === 'declineTrade') {
+    requireRule(g.pairStep!=='secondary','配对玩家二不能与其他玩家交易。');
+    requireRule(g.phase === 'action' && g.offer && typeof action.offerId === 'string' && g.offer.id === action.offerId && (g.offer.turnNo === undefined || g.offer.turnNo === g.turnNo),'交易已失效。');
+    if (action.counterId !== undefined) {
+      requireRule(g.offer.from === actorId,'只有报价发起方可以拒绝还价。');
+      g.offer.counters = Array.isArray(g.offer.counters) ? g.offer.counters : [];
+      const index = g.offer.counters.findIndex(c => typeof action.counterId === 'string' && c.id === action.counterId && c.offerId === g.offer.id);
+      requireRule(index >= 0,'该还价已失效。');
+      const [removed] = g.offer.counters.splice(index, 1);
+      const sender = g.players.find(v => v.id === removed.from);
+      log(g, `${p.name} 拒绝了 ${sender?.name || '对手'} 的还价。`);
+      present(g,'trade',actorId,`${p.name} 拒绝了 ${sender?.name || '对手'} 的还价。`);
+      return g;
+    }
+    requireRule(g.offer.from !== actorId,'请使用撤销报价取消自己发出的交易。');
+    g.offer.declinedBy = Array.isArray(g.offer.declinedBy) ? g.offer.declinedBy : [];
+    requireRule(!g.offer.declinedBy.includes(actorId),'你已拒绝该报价。');
+    g.offer.declinedBy.push(actorId);
+    if (Array.isArray(g.offer.counters)) g.offer.counters = g.offer.counters.filter(c => c.from !== actorId);
+    const from = g.players.find(v => v.id === g.offer.from);
+    log(g, `${p.name} 拒绝了 ${from?.name || '对手'} 的报价。`);
+    present(g,'trade',actorId,`${p.name} 拒绝了 ${from?.name || '对手'} 的报价。`);
+    return g;
+  }
+  if (type === 'counterTrade') {
+    requireRule(g.pairStep!=='secondary','配对玩家二不能与其他玩家交易。');
+    requireRule(g.phase === 'action' && g.offer && typeof action.offerId === 'string' && g.offer.id === action.offerId && (g.offer.turnNo === undefined || g.offer.turnNo === g.turnNo) && g.offer.from !== actorId,'交易已失效。');
+    const give = bundle(action.give,ruleProfile(g).resourceCount), want = bundle(action.want,ruleProfile(g).resourceCount);
+    requireRule(total(give)>0 && total(want)>0 && afford(p.hand,give) && RESOURCES.every(r => !give[r] || !want[r]),'请提供自己持有的资源，并选择不同的所需资源。');
+    g.offer.declinedBy = (Array.isArray(g.offer.declinedBy) ? g.offer.declinedBy : []).filter(id => id !== actorId);
+    g.offer.counters = (Array.isArray(g.offer.counters) ? g.offer.counters : []).filter(c => c.from !== actorId);
+    g.offer.counters.push({ id: crypto.randomUUID(), offerId: g.offer.id, from: actorId, give, want, turnNo: g.turnNo });
+    const from = g.players.find(v => v.id === g.offer.from);
+    log(g, `${p.name} 向 ${from?.name || '对手'} 提出了改价还价。`);
+    present(g,'trade',actorId,`${p.name} 提出了改价还价。`);
+    return g;
+  }
+  if (type === 'acceptCounterTrade') {
+    requireRule(g.pairStep!=='secondary','配对玩家二不能与其他玩家交易。');
+    requireRule(g.players[g.turn].id === actorId && g.phase === 'action' && g.offer && typeof action.offerId === 'string' && g.offer.id === action.offerId && g.offer.from === actorId && (g.offer.turnNo === undefined || g.offer.turnNo === g.turnNo),'交易已失效。');
+    const counter = (Array.isArray(g.offer.counters) ? g.offer.counters : []).find(c => typeof action.counterId === 'string' && c.id === action.counterId && c.offerId === g.offer.id && (c.turnNo === undefined || c.turnNo === g.turnNo));
+    requireRule(counter && counter.from !== actorId,'该还价已失效。');
+    const counterparty = g.players.find(v => v.id === counter.from);
+    requireRule(counterparty && afford(p.hand,counter.want) && afford(counterparty.hand,counter.give),'其中一方资源不足，无法成交。');
+    for (const r of RESOURCES) { p.hand[r] += counter.give[r]-counter.want[r]; counterparty.hand[r] += counter.want[r]-counter.give[r]; }
+    log(g, `${p.name} 与 ${counterparty.name} 按还价完成交易。`);
+    present(g,'trade',actorId,`${p.name} 与 ${counterparty.name} 完成交易。`);
+    g.offer = null; return g;
   }
   requireRule(g.players[g.turn].id === actorId,'请等待你的回合。');
   const sites = legal(g,actorId);
@@ -235,18 +307,31 @@ export function act(source, actorId, action, fixtureRandom) {
     pay(g,p,COSTS.city); g.board.vertices[action.vertex].level = 2; log(g,`${p.name} 将村庄升级为城市。`); present(g,'city',actorId,`${p.name} 将村庄升级为城市。`,[{kind:'vertex',id:action.vertex}]); updateAwards(g);
   } else if (type === 'roll') {
     requireRule(g.phase === 'roll','当前不能掷骰。');
-    g.dice = [1+randomIndex(6,random),1+randomIndex(6,random)]; const sum = g.dice[0]+g.dice[1]; log(g,`${p.name} 掷出了 ${g.dice[0]} + ${g.dice[1]} = ${sum}。`);
+    g.dice = [1+randomIndex(6,random),1+randomIndex(6,random)]; const sum = g.dice[0]+g.dice[1];
+    g.rollSequence = (g.rollSequence || 0) + 1;
     if (sum === 7) {
+      const rollLedger = { id: g.rollSequence, turnNo: g.turnNo, actorId, dice: [g.dice[0], g.dice[1]], sum, payouts: [], blocked: [], shortages: [] };
+      g.lastRoll = rollLedger;
+      log(g,`${p.name} 掷出了 ${g.dice[0]} + ${g.dice[1]} = ${sum}。`, rollLedger);
       g.discards = Object.fromEntries(g.players.filter(v => total(v.hand)>7).map(v => [v.id,Math.floor(total(v.hand)/2)]));
       g.resumePhase = 'action'; g.phase = Object.keys(g.discards).length ? 'discard' : 'robber';
       present(g,'roll',actorId,`${p.name} 掷出 7，等待弃牌与移动强盗。`);
     } else {
-      const targets=produce(g,sum); g.phase = 'action';
-      const owners=new Set(targets.flatMap(t=>g.board.tiles[t.id].vertices.map(id=>g.board.vertices[id].owner)).filter(Boolean));
+      const { targets, payouts, blocked, shortages } = produce(g,sum); g.phase = 'action';
+      const rollLedger = { id: g.rollSequence, turnNo: g.turnNo, actorId, dice: [g.dice[0], g.dice[1]], sum, payouts, blocked, shortages };
+      g.lastRoll = rollLedger;
+      const payoutCopy = payouts.map(({ playerId, resources }) => {
+        const owner = g.players.find(v => v.id === playerId);
+        const gains = RESOURCES.filter(r => resources[r] > 0).map(r => `+${SHORT_LABELS[r]}${resources[r]}`).join(' ');
+        return `${owner?.name || '玩家'} ${gains}`;
+      }).join('；');
+      const blockedCopy = blocked.length ? `强盗阻断${LABELS[blocked[0].resource]}地块` : '';
+      const rollDetails = [payoutCopy || '本次无地块产出', blockedCopy].filter(Boolean).join(' · ');
+      log(g,`${p.name} 掷出了 ${g.dice[0]} + ${g.dice[1]} = ${sum}：${rollDetails}。`, rollLedger);
+      const owners=new Set(payouts.map(entry=>entry.playerId));
       const names=g.players.filter(player=>owners.has(player.id)).map(player=>player.name).join('、');
       present(g,targets.length?'production':'roll',actorId,targets.length?`${p.name} 掷出 ${sum} · ${names} 收获，${targets.length} 处地块产出。`:`${p.name} 掷出 ${sum}，本次没有地块产出。`,targets);
-      const blocked=g.board.tiles[g.robber];
-      if(blocked?.number===sum&&blocked.vertices.some(id=>g.board.vertices[id].owner))present(g,'blocked',actorId,'强盗阻断 · 此处没有产出。',[{kind:'tile',id:blocked.id}]);
+      if(blocked.length)present(g,'blocked',actorId,'强盗阻断 · 此处没有产出。',blocked.map(item=>({kind:'tile',id:item.tileId})));
     }
   } else if (type === 'moveRobber') {
     requireRule(sites.robber.includes(action.tile),g.options?.friendlyRobber ? '友善强盗不能影响公开分不超过 2 分的玩家；无合法地块时须退回沙漠。' : '请选择强盗当前所在格以外的地块。');
@@ -267,7 +352,7 @@ export function act(source, actorId, action, fixtureRandom) {
     requireRule(g.pairStep!=='secondary','配对玩家二不能与其他玩家交易。');
     const give = bundle(action.give,ruleProfile(g).resourceCount), want = bundle(action.want,ruleProfile(g).resourceCount);
     requireRule(total(give)>0 && total(want)>0 && afford(p.hand,give) && RESOURCES.every(r => !give[r] || !want[r]),'请提供自己持有的资源，并选择不同的所需资源。');
-    g.offer = {id: crypto.randomUUID(), from:actorId, give, want}; log(g,`${p.name} 发起了一笔资源交易。`);
+    g.offer = {id: crypto.randomUUID(), from:actorId, give, want, turnNo:g.turnNo, declinedBy:[], counters:[]}; log(g,`${p.name} 发起了一笔资源交易。`);
   } else if (type === 'cancelTrade') {
     requireRule(g.phase === 'action','当前不能取消交易。'); g.offer = null;
   } else if (type === 'buyDevelopment') {
@@ -305,12 +390,56 @@ export function act(source, actorId, action, fixtureRandom) {
   } else fail('未知操作。');
   victory(g); return g;
 }
+function projectRollLedger(roll) {
+  if (!roll || !Array.isArray(roll.dice) || roll.dice.length !== 2) return null;
+  return {
+    id: roll.id,
+    turnNo: roll.turnNo,
+    actorId: roll.actorId,
+    dice: [roll.dice[0], roll.dice[1]],
+    sum: roll.sum,
+    payouts: (Array.isArray(roll.payouts) ? roll.payouts : []).map(({ playerId, resources }) => ({
+      playerId,
+      resources: Object.fromEntries(RESOURCES.filter(r => Number.isInteger(resources?.[r]) && resources[r] > 0).map(r => [r, resources[r]])),
+    })).filter(entry => Object.keys(entry.resources).length > 0),
+    blocked: (Array.isArray(roll.blocked) ? roll.blocked : []).map(({ tileId, resource, number }) => ({ tileId, resource, number })),
+    shortages: (Array.isArray(roll.shortages) ? roll.shortages : []).filter(r => RESOURCES.includes(r)),
+  };
+}
+function projectOffer(offer) {
+  if (!offer) return null;
+  const cleanBundle = b => Object.fromEntries(RESOURCES.map(r => [r, Number(b?.[r]) || 0]));
+  return {
+    id: offer.id,
+    from: offer.from,
+    give: cleanBundle(offer.give),
+    want: cleanBundle(offer.want),
+    ...(offer.turnNo !== undefined ? { turnNo: offer.turnNo } : {}),
+    declinedBy: Array.isArray(offer.declinedBy) ? [...offer.declinedBy] : [],
+    counters: Array.isArray(offer.counters)
+      ? offer.counters.map(c => ({
+          id: c.id,
+          offerId: c.offerId,
+          from: c.from,
+          give: cleanBundle(c.give),
+          want: cleanBundle(c.want),
+          ...(c.turnNo !== undefined ? { turnNo: c.turnNo } : {}),
+        }))
+      : [],
+  };
+}
 export function viewFor(g, id) {
   const {deck,players,presentation} = structuredClone(g), rest={};
   // Allowlist rather than spreading authority state (including future secrets).
-  for (const key of ['version','options','targetPoints','harbormaster','phase','board','turn','primaryTurn','pairStep','turnNo','dice','bank','robber','discards','setupIndex','setupVertex','playedDev','freeRoads','resumePhase','longest','army','offer','winner','log','hostId']) {
+  for (const key of ['version','options','targetPoints','harbormaster','phase','board','turn','primaryTurn','pairStep','turnNo','dice','bank','robber','discards','setupIndex','setupVertex','playedDev','freeRoads','resumePhase','longest','army','winner','hostId']) {
     if (g[key]!==undefined) rest[key]=structuredClone(g[key]);
   }
+  rest.offer = projectOffer(g.offer);
+  rest.lastRoll = projectRollLedger(g.lastRoll);
+  rest.log = (Array.isArray(g.log) ? g.log : []).map(entry => {
+    const ledger = entry?.ledger ? projectRollLedger(entry.ledger) : null;
+    return { ...(entry?.id !== undefined ? { id: entry.id } : {}), text: String(entry?.text || ''), ...(ledger ? { ledger } : {}) };
+  });
   // An explicit projection keeps future internal metadata out of public views.
   const publicPresentation = presentation ? {epoch:presentation.epoch,sequence:presentation.sequence,events:presentation.events.map(({id,kind,actorId,text,targets})=>({id,kind,actorId,text,targets:targets.map(({kind,id})=>({kind,id}))}))} : undefined;
   // Publish only the already-rolled result, never a stream or future metadata.

@@ -4,6 +4,7 @@ import { afford, tradeRatio } from "../../shared/game.js";
 import {
   buildAvailability,
   buildNames,
+  shortResourceNames,
   tradeRestriction,
 } from "../commerce.js";
 import { Button, Icon, ResourceArt, playerStyle } from "./primitives";
@@ -12,6 +13,7 @@ import type { Build, Bundle, GameView, Resource, RoomModel } from "./types";
 
 const resources = RESOURCES as Resource[];
 const labels = LABELS as Record<Resource, string>;
+const shortLabels = shortResourceNames as Record<Resource, string>;
 type TradeSide = "give" | "want";
 type Amounts = Partial<Bundle>;
 
@@ -95,11 +97,13 @@ function ResourcePicker({
   values,
   opposite,
   state,
+  prefix = "",
 }: {
   side: TradeSide;
   values: Bundle;
   opposite: Bundle;
   state: GameView;
+  prefix?: "" | "counter-";
 }) {
   const me = ownPlayer(state),
     direction = side === "give" ? "付出" : "获得";
@@ -123,6 +127,7 @@ function ResourcePicker({
               className="resource-pick"
               data-resource={resource}
               data-side={side}
+              data-draft-prefix={prefix || undefined}
               data-delta="1"
               aria-label={`增加${direction}${labels[resource]}`}
               title={side === "give" ? holding : `选择获得${labels[resource]}`}
@@ -130,12 +135,14 @@ function ResourcePicker({
             >
               <ResourceArt resource={resource} />
               <span className="resource-label">{labels[resource]}</span>
+              <span className="pick-plus-hint" aria-hidden="true">+</span>
             </button>
             <div className="exchange-stepper">
               <button
                 type="button"
                 data-resource={resource}
                 data-side={side}
+                data-draft-prefix={prefix || undefined}
                 data-delta="-1"
                 aria-label={`减少${direction}${labels[resource]}`}
                 disabled={!count}
@@ -149,6 +156,7 @@ function ResourcePicker({
                 type="button"
                 data-resource={resource}
                 data-side={side}
+                data-draft-prefix={prefix || undefined}
                 data-delta="1"
                 aria-label={`增加${direction}${labels[resource]}`}
                 disabled={blocked}
@@ -175,24 +183,31 @@ function bankResource(
 function BankPicker({
   side,
   selected,
+  opposite,
   state,
 }: {
   side: TradeSide;
   selected: Resource;
+  opposite: Resource;
   state: GameView;
 }) {
   const me = ownPlayer(state);
   return (
-    <div className="exchange-resources bank-choices">
+    <div className={`exchange-resources bank-choices bank-${side}`}>
       {resources.map((resource) => {
         const count =
           side === "give" ? me.hand[resource] : state.bank[resource];
-        const stock = `${side === "give" ? "持有" : "库存"} ${count} 张${labels[resource]}`;
+        const ratio = side === "give" ? tradeRatio(state, state.me, resource) : 0;
+        const canExchange = side === "give" ? count >= ratio : count > 0 && resource !== opposite;
+        const stock =
+          side === "give"
+            ? `持有 ${count} 张${labels[resource]}，当前汇率 ${ratio}:1${canExchange ? "，可兑换" : "，不足"}`
+            : `银行库存 ${count} 张${labels[resource]}`;
         return (
           <button
             key={resource}
             type="button"
-            className={`exchange-card ${resource}${selected === resource ? " chosen" : ""}`}
+            className={`exchange-card ${resource}${selected === resource ? " chosen" : ""}${canExchange ? " can-exchange" : " insufficient"}`}
             data-bank-side={side}
             data-resource={resource}
             aria-pressed={selected === resource}
@@ -200,10 +215,19 @@ function BankPicker({
             title={stock}
           >
             <ResourceArt resource={resource} />
-            <span className="resource-label">{labels[resource]}</span>
-            <small aria-label={stock}>
-              {count || side === "give" ? count : "缺货"}
-            </small>
+            <span className="resource-label">{shortLabels[resource]}</span>
+            {side === "give" ? (
+              <span className="bank-card-meta">
+                <b>{count}</b>
+                <em className={`bank-rate${ratio < 4 ? " port-rate" : ""}`}>
+                  {ratio}:1
+                </em>
+              </span>
+            ) : (
+              <small aria-label={stock}>
+                {count ? `余 ${count}` : "缺货"}
+              </small>
+            )}
           </button>
         );
       })}
@@ -211,33 +235,44 @@ function BankPicker({
   );
 }
 
-export function TradePanel({ model }: { model: RoomModel }) {
-  const { state, draft, tradeView: view, tradePage: page } = model,
-    me = ownPlayer(state);
-  const offline = model.busy || model.status !== "connected";
+function readBundleDraft(
+  draft: Map<string, string | boolean>,
+  hand: Bundle,
+  prefix: "" | "counter-" = "",
+): { give: Bundle; want: Bundle } {
   const give = Object.fromEntries(
     resources.map((resource) => [
       resource,
-      Math.min(me.hand[resource], Number(draft.get(`give-${resource}`)) || 0),
+      Math.min(hand[resource], Number(draft.get(`${prefix}give-${resource}`)) || 0),
     ]),
   ) as Bundle;
   const want = Object.fromEntries(
     resources.map((resource) => [
       resource,
-      give[resource] ? 0 : Number(draft.get(`want-${resource}`)) || 0,
+      give[resource] ? 0 : Number(draft.get(`${prefix}want-${resource}`)) || 0,
     ]),
   ) as Bundle;
+  return { give, want };
+}
+
+export function TradePanel({ model }: { model: RoomModel }) {
+  const { state, draft, tradeView: view, tradePage: page } = model,
+    me = ownPlayer(state);
+  const offline = model.busy || model.status !== "connected";
+  const { give, want } = readBundleDraft(draft, me.hand, "");
+  const { give: counterGive, want: counterWant } = readBundleDraft(draft, me.hand, "counter-");
   let body: ReactNode;
   if (view === "bank") {
     const from = bankResource(draft.get("bank-give"), "wood"),
       to = bankResource(draft.get("bank-want"), "ore");
     const ratio = tradeRatio(state, state.me, from);
+    const maxRepeats = from !== to ? Math.min(Math.floor(me.hand[from] / ratio), state.bank[to]) : 0;
     const reason =
       tradeRestriction(state) ||
       (from === to
         ? "选择两种不同资源"
         : me.hand[from] < ratio
-          ? "付款资源不足"
+          ? `还差 ${ratio - me.hand[from]} 张${labels[from]}（需 ${ratio}:1）`
           : !state.bank[to]
             ? "银行暂时缺货"
             : "");
@@ -252,9 +287,14 @@ export function TradePanel({ model }: { model: RoomModel }) {
               :1
             </small>
           </h3>
-          <BankPicker side="give" selected={from} state={state} />
-          <h3>你获得</h3>
-          <BankPicker side="want" selected={to} state={state} />
+          <BankPicker side="give" selected={from} opposite={to} state={state} />
+          <h3>
+            你获得
+            {maxRepeats >= 2 && !reason && (
+              <small className="bank-repeat-hint">可连续换 ×{maxRepeats}</small>
+            )}
+          </h3>
+          <BankPicker side="want" selected={to} opposite={from} state={state} />
         </div>
         <div className={`exchange-footer ${reason || offline ? "trade-unavailable" : "trade-ready"}`}>
           <ExchangePreview give={{ [from]: ratio }} want={{ [to]: 1 }} />
@@ -277,10 +317,17 @@ export function TradePanel({ model }: { model: RoomModel }) {
     const restriction = tradeRestriction(state, true),
       offer = state.offer,
       isMine = offer?.from === state.me;
+    const counters = offer?.counters || [];
+    const declinedBy = offer?.declinedBy || [];
+    const iDeclined = Boolean(offer && !isMine && declinedBy.includes(state.me));
+    const myCounter = offer && !isMine ? counters.find((c) => c.from === state.me) || null : null;
     const canCompose =
       state.players[state.turn]?.id === state.me && !restriction;
+    const validCounterTarget =
+      Boolean(offer) && !isMine && (!model.counterOfferId || model.counterOfferId === offer?.id);
+    const activePage = page === "counter" && !validCounterTarget ? "offers" : page;
     let content: ReactNode;
-    if (page === "compose") {
+    if (activePage === "compose") {
       const reason = !canCompose
         ? restriction || "等待你的回合，可查看当前报价"
         : !total(give) || !total(want)
@@ -321,10 +368,64 @@ export function TradePanel({ model }: { model: RoomModel }) {
           </div>
         </>
       );
+    } else if (activePage === "counter" && offer && !isMine) {
+      const proposer = state.players.find((player) => player.id === offer.from);
+      const reason = restriction || (!total(counterGive) || !total(counterWant) ? "两边各选至少一种资源" : "");
+      content = (
+        <>
+          <div className="exchange-body">
+            <h3>你付出（还价给 {proposer?.name || "对方"}）</h3>
+            <ResourcePicker
+              side="give"
+              values={counterGive}
+              opposite={counterWant}
+              state={state}
+              prefix="counter-"
+            />
+            <h3>你获得</h3>
+            <ResourcePicker
+              side="want"
+              values={counterWant}
+              opposite={counterGive}
+              state={state}
+              prefix="counter-"
+            />
+          </div>
+          <div className={`exchange-footer ${reason || offline ? "trade-unavailable" : "trade-ready"}`}>
+            <ExchangePreview give={counterGive} want={counterWant} />
+            {reason && (
+              <p className="exchange-reason" role="status">
+                {reason}
+              </p>
+            )}
+            <div className="exchange-actions">
+              <Button className="secondary" action="cancelCounter">
+                返回报价
+              </Button>
+              <Button
+                className="primary"
+                action="submitCounter"
+                data-offer-id={model.counterOfferId || offer.id}
+                disabled={Boolean(reason) || offline}
+              >
+                发送还价
+              </Button>
+            </div>
+          </div>
+        </>
+      );
     } else if (offer) {
       const reason =
         restriction ||
-        (!isMine && !afford(me.hand, offer.want) ? "你的付款资源不足" : "");
+        (iDeclined
+          ? "你已拒绝该报价，可改价还价或等待新报价"
+          : !isMine && !afford(me.hand, offer.want)
+            ? "你的付款资源不足"
+            : "");
+      const declinedNames = declinedBy
+        .map((id) => state.players.find((player) => player.id === id)?.name)
+        .filter(Boolean);
+      const nonProposerCount = state.players.filter((player) => player.id !== offer.from).length;
       content = (
         <>
           <div className={`exchange-body current-offer ${isMine ? "trade-pending" : reason || offline ? "trade-unavailable" : "trade-ready"}`}>
@@ -338,20 +439,118 @@ export function TradePanel({ model }: { model: RoomModel }) {
               want={isMine ? offer.want : offer.give}
               headings
             />
-            <p>{isMine ? "等待其他玩家接受" : "接受后立即成交"}</p>
+            {isMine ? (
+              <p className="offer-status-note">
+                {declinedNames.length >= nonProposerCount && nonProposerCount > 0
+                  ? "其余玩家均已拒绝，可改价重发或撤销"
+                  : declinedNames.length
+                    ? `已拒绝：${declinedNames.join("、")}`
+                    : "等待其他玩家接受或还价"}
+              </p>
+            ) : (
+              <p className="offer-status-note">
+                {myCounter
+                  ? "你已发出改价还价，等待对方回应（仍可直接接受原报价）"
+                  : iDeclined
+                    ? "你已拒绝此报价，仍可改价还价"
+                    : "接受后立即成交，也可拒绝或改价还价"}
+              </p>
+            )}
+            {!isMine && myCounter && (
+              <div className="counter-card my-counter">
+                <div className="counter-head">
+                  <strong>你发出的还价</strong>
+                  <small>等待对方回应</small>
+                </div>
+                <ExchangePreview give={myCounter.give} want={myCounter.want} />
+              </div>
+            )}
+            {isMine && counters.length > 0 && (
+              <div className="counter-list" aria-label="收到的还价">
+                {counters.map((counter) => {
+                  const sender = state.players.find((player) => player.id === counter.from);
+                  const canAccept = !restriction && !offline && afford(me.hand, counter.want);
+                  return (
+                    <div
+                      key={counter.id}
+                      className="counter-card"
+                      style={playerStyle(sender?.color || "var(--ui-brass)")}
+                    >
+                      <div className="counter-head">
+                        <strong>
+                          <span className="counter-dot" aria-hidden="true" />
+                          {sender?.name || "对手"} 还价
+                        </strong>
+                        {!afford(me.hand, counter.want) && <small className="counter-short">你的资源不足</small>}
+                      </div>
+                      <ExchangePreview give={counter.want} want={counter.give} />
+                      <div className="counter-actions">
+                        <Button
+                          className="secondary"
+                          action="declineCounter"
+                          data-offer-id={offer.id}
+                          data-counter-id={counter.id}
+                          disabled={Boolean(restriction) || offline}
+                        >
+                          拒绝还价
+                        </Button>
+                        <Button
+                          className="primary"
+                          action="acceptCounterTrade"
+                          data-offer-id={offer.id}
+                          data-counter-id={counter.id}
+                          disabled={!canAccept}
+                        >
+                          接受还价
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <div className={`exchange-footer ${isMine ? "trade-pending" : reason || offline ? "trade-unavailable" : "trade-ready"}`}>
             <p className="exchange-reason" role="status">
               {reason || "资源未锁定，成交以最新状态为准"}
             </p>
-            <Button
-              className={isMine ? "secondary" : "primary"}
-              action={isMine ? "cancelTrade" : "acceptTrade"}
-              data-offer-id={offer.id}
-              disabled={Boolean(reason) || offline}
-            >
-              {isMine ? "撤销报价" : "接受并成交"}
-            </Button>
+            {isMine ? (
+              <Button
+                className="secondary"
+                action="cancelTrade"
+                data-offer-id={offer.id}
+                disabled={Boolean(reason) || offline}
+              >
+                撤销报价
+              </Button>
+            ) : (
+              <div className="exchange-actions">
+                <Button
+                  className="secondary"
+                  action="declineTrade"
+                  data-offer-id={offer.id}
+                  disabled={Boolean(restriction) || offline || iDeclined}
+                >
+                  {iDeclined ? "已拒绝" : "拒绝"}
+                </Button>
+                <Button
+                  className="secondary"
+                  action="startCounter"
+                  data-offer-id={offer.id}
+                  disabled={Boolean(restriction) || offline}
+                >
+                  {myCounter ? "修改还价" : "改价还价"}
+                </Button>
+                <Button
+                  className="primary"
+                  action="acceptTrade"
+                  data-offer-id={offer.id}
+                  disabled={Boolean(reason) || offline}
+                >
+                  接受并成交
+                </Button>
+              </div>
+            )}
           </div>
         </>
       );
@@ -362,14 +561,19 @@ export function TradePanel({ model }: { model: RoomModel }) {
           <p>暂无公开报价</p>
         </div>
       );
+    const offerCountLabel = offer
+      ? counters.length
+        ? `当前报价 · ${1 + counters.length}`
+        : "当前报价 · 1"
+      : "当前报价";
     body = (
       <>
         <TradeTabs
           items={[
             ["compose", "发起交易"],
-            ["offers", `当前报价${offer ? " · 1" : ""}`],
+            ["offers", offerCountLabel],
           ]}
-          selected={page}
+          selected={activePage === "counter" ? "offers" : activePage}
         />
         {content}
       </>
@@ -394,16 +598,37 @@ export function CostPanel({ model, kind }: { model: RoomModel; kind: Build }) {
   const { state } = model,
     info = buildAvailability(state, kind),
     me = ownPlayer(state),
-    shortNames: Record<Resource, string> = { wood: "木", brick: "砖", sheep: "羊", wheat: "麦", ore: "矿" },
-    missing = Object.entries(info.cost)
-      .filter(([key, value]) => me.hand[key as Resource] < Number(value))
-      .map(([key, value]) => `${shortNames[key as Resource]}${Number(value) - me.hand[key as Resource]}`),
-    reason = info.reason === "资源不足" ? `缺${missing.join("、")}` : info.reason,
-    placing = model.selectedBuild === kind;
+    reason = info.reason === "资源不足" ? info.shortageText : info.reason,
+    mandatory = info.free && info.can,
+    placing = model.selectedBuild === kind && !mandatory,
+    canQuickTrade =
+      !placing &&
+      info.status === "shortage" &&
+      Boolean(info.missing[0]) &&
+      state.phase === "action" &&
+      model.myTurn &&
+      !state.room?.paused;
   return (
-    <section className="build-cost" role="region" aria-label={`${buildNames[kind]}费用`}>
+    <section
+      className={`build-cost${placing || mandatory ? " is-placing" : " is-inspecting"}${info.free ? " is-free" : ""}`}
+      role="region"
+      aria-label={
+        placing
+          ? `正在放置${buildNames[kind]}`
+          : mandatory
+            ? `必放${buildNames[kind]}`
+            : `${buildNames[kind]}费用`
+      }
+    >
       <div className="cost-summary">
-        <strong><Icon name={kind} />{buildNames[kind]}</strong>
+        <strong>
+          <Icon name={kind} />
+          {placing
+            ? `正在放置${buildNames[kind]}`
+            : mandatory
+              ? `放置${buildNames[kind]}`
+              : buildNames[kind]}
+        </strong>
         <div className="cost-resources" aria-label="所需资源">
           {info.free ? <span className="cost-free">本次免费</span> : Object.entries(info.cost).map(([key, value]) => {
             const resource = key as Resource, count = Number(value), short = me.hand[resource] < count;
@@ -416,12 +641,42 @@ export function CostPanel({ model, kind }: { model: RoomModel; kind: Build }) {
         </div>
       </div>
       <p role="status" title={reason || undefined}>
-        {reason || (kind === "development" ? "确认费用后购买" : "点亮起位置建造 · 点空白收起")}
+        {placing
+          ? "点地图高亮处落子 · 点取消或空白退出"
+          : mandatory
+            ? "当前阶段须完成放置 · 点地图高亮处落子"
+            : reason || (kind === "development" ? "确认费用后购买" : "点亮起位置建造")}
       </p>
-      {kind === "development" && <Button className="primary cost-buy" action="buyDevelopment" disabled={!info.can || model.busy || model.status !== "connected"}>购买</Button>}
-      <Button className="cost-dismiss" action="closeCost" aria-label={placing ? "取消建造" : "关闭费用"}>
-        {placing ? "取消" : "关闭"}
-      </Button>
+      <div className="cost-actions">
+        {kind === "development" && (
+          <Button
+            className="primary cost-buy"
+            action="buyDevelopment"
+            disabled={!info.can || model.busy || model.status !== "connected"}
+          >
+            购买
+          </Button>
+        )}
+        {canQuickTrade && (
+          <Button
+            className="secondary cost-trade"
+            action="tradeForShortage"
+            data-resource={info.missing[0].resource}
+            data-build-kind={kind}
+            disabled={model.busy || model.status !== "connected"}
+            aria-label={`去银行兑换${labels[info.missing[0].resource as Resource]}`}
+          >
+            去兑换
+          </Button>
+        )}
+        <Button
+          className="cost-dismiss"
+          action="closeCost"
+          aria-label={placing ? `取消放置${buildNames[kind]}` : mandatory ? "收起费用提示" : "关闭费用"}
+        >
+          {placing ? "取消" : mandatory ? "收起" : "关闭"}
+        </Button>
+      </div>
     </section>
   );
 }

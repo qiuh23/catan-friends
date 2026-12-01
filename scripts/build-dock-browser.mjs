@@ -12,17 +12,18 @@ async function shape(p,isFlat){return isFlat?p.locator('#board [data-id]').first
 async function fits(p,before) {
   const r=await p.evaluate(()=>{
     const box=s=>document.querySelector(s)?.getBoundingClientRect().toJSON();
-    return {dock:box('#play-dock'),cost:box('.build-cost'),hand:box('.hand-tray'),width:innerWidth,height:innerHeight,sw:document.documentElement.scrollWidth,sh:document.documentElement.scrollHeight,
+    return {dock:box('#play-dock'),cost:box('.build-cost'),hand:box('.hand-tray'),buildCount:document.querySelectorAll('#play-dock [data-build]').length,width:innerWidth,height:innerHeight,sw:document.documentElement.scrollWidth,sh:document.documentElement.scrollHeight,
       resources:[...document.querySelectorAll('.cost-resources>span')].map(e=>e.getBoundingClientRect().toJSON()),buttons:[...document.querySelectorAll('.build-cost button')].map(e=>e.getBoundingClientRect().toJSON())};
   });
   assert.ok(r.sw<=r.width+1&&r.sh<=r.height+1,'page overflow');
-  assert.ok(r.cost.top>=r.dock.top&&r.cost.bottom<=r.dock.bottom+1,'cost escaped dock');
-  assert.ok(r.dock.height<=before.height+1,`dock grew over hand: ${JSON.stringify({before,after:r.dock})}`);
-  assert.ok(r.dock.top>=before.top-1,'cost rose into board');
-  for(const b of [...r.resources,...r.buttons])assert.ok(b.left>=r.dock.left&&b.right<=r.dock.right+1&&b.top>=r.dock.top&&b.bottom<=r.dock.bottom+1,'cost content clipped');
+  assert.equal(r.buildCount,4,'build dock buttons replaced while inspecting cost');
+  assert.ok(r.dock.height<=before.height+1,`dock grew: ${JSON.stringify({before,after:r.dock})}`);
+  assert.ok(r.cost.left>=0&&r.cost.right<=r.width+1&&r.cost.top>=0&&r.cost.bottom<=r.dock.top+1,'floating cost popover escaped above dock');
+  for(const b of [...r.resources,...r.buttons])assert.ok(b.left>=r.cost.left-1&&b.right<=r.cost.right+1&&b.top>=r.cost.top-1&&b.bottom<=r.cost.bottom+1,'cost content clipped');
   for(const b of r.buttons)assert.ok(b.width>=44&&b.height>=44,'small touch target');
-  const overlap=Math.max(0,Math.min(r.dock.right,r.hand.right)-Math.max(r.dock.left,r.hand.left))*Math.max(0,Math.min(r.dock.bottom,r.hand.bottom)-Math.max(r.dock.top,r.hand.top));
-  assert.equal(overlap,0,'cost dock overlaps hand');
+  const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+  assert.equal(overlap(r.dock,r.hand),0,'dock overlaps hand');
+  assert.equal(overlap(r.cost,r.hand),0,'cost popover overlaps hand');
   return r;
 }
 async function blank(p){const point=await p.evaluate(()=>{
@@ -69,9 +70,9 @@ try {
     await fits(p,before);await p.screenshot({path:`${out}/${edition}-${name}-${mode}-road.png`});
     await gestures(p);await blank(p);
     assert.equal(await p.locator('.build-cost').count(),0,'blank tap kept costs');
-    assert.equal(await shape(p,isFlat),'road','blank tap canceled placement');
-    assert.equal(await p.getByRole('button',{name:'取消道路建造',exact:true}).count(),1,'cancel is not discoverable after dismissal');
-    await p.getByRole('button',{name:'取消道路建造',exact:true}).click();assert.equal(await p.locator('.build-cost').count(),0);
+    assert.equal(isFlat?await p.locator('#board [data-id]').count():await shape(p,false),isFlat?0:'','blank tap did not cancel placement');
+    await p.locator('[data-build="road"]').click();await settle(p);
+    await p.locator('[data-action="closeCost"]').click();assert.equal(await p.locator('.build-cost').count(),0);
     assert.equal(isFlat?await p.locator('#board [data-id]').count():await shape(p,false),isFlat?0:'','cancel left placement active');
     await p.locator('[data-build="road"]').click();await settle(p);
     // Overview/reset is a control, not blank space; its activation must retain costs.

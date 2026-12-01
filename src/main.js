@@ -13,7 +13,7 @@ import './visual-first.css';
 import './commerce.css';
 import './notices.css';
 import './graphics-quality.css';
-import {buildAvailability,normalizeTradeDraft} from './commerce.js';
+import {buildAvailability,normalizeTradeDraft,bankDraftFromShortage,bankDraftFromPort} from './commerce.js';
 import {installOutsideCostDismissal} from './cost-dismissal.js';
 import {renderUI} from './ui/root';
 import { Board, FlatBoard } from './board.js';
@@ -21,11 +21,11 @@ import { Connection } from './connection.js';
 import { newId } from './id.js';
 import { readRoom, readInvitation, invitationURL } from './invitation.js';
 import { createBoard, RESOURCES } from '../shared/board.js';
-import { DEV_NAMES } from '../shared/game.js';
+import { COSTS, DEV_NAMES } from '../shared/game.js';
 import { variantOptions, remainingTime, gameLobbyURL, safeReturnDescription, leaveDescription, mergeRoomPages, expansionForCount } from './room-ui.js';
 import { requiredTask } from './table-layout.js';
 import { NoticeQueue } from './notice-queue.js';
-import { ActionFeedbackCursor, mergeFeedbackEvents } from './action-feedback.js';
+import { ActionFeedbackCursor, mergeFeedbackEvents, formatFeedbackNotice, rollGainItems } from './action-feedback.js';
 import { installDialogDismissal } from './dialogs.js';
 import { placeMapBubble, BubbleVisibility } from './map-bubble.js';
 import { createHomeExample, homePadding } from './home-showcase.js';
@@ -51,7 +51,8 @@ const homeExample=createHomeExample(getComputedStyle(document.documentElement).g
 const sceneState=()=>state?.board?state:state?state.players.length>4?largePreview:preview:code?preview:homeExample;
 let showcaseInterrupted=false,pageAway=false;
 let stagePanel='', focusedPlayer='';
-let inspectedBuild='',selectedPort=null,tradeView='players',tradePage='compose';
+let inspectedBuild='',selectedPort=null,tradeView='players',tradePage='compose',counterOfferId='';
+let handGains=null,handGainsTimer=0,seenRollKey='';
 const savedBoardViews=new Map();
 const feedbackCursor=new ActionFeedbackCursor(), motionQuery=matchMedia('(prefers-reduced-motion:reduce)');
 let autoFollow=storage.get('auto-follow')!==false, followPaused=false, motionPreference=storage.get('reduce-motion');
@@ -65,7 +66,7 @@ let draftScope='home';
 let viewSaveTimer=0;
 let lastTaskKey='',stagePhase='',practiceOptions={},practiceCount=4,confirmationCopy=null;
 let selectedNickname=DOMESTIC?(NICKNAMES.find(n=>n.id===storage.get('nicknameId'))||randomNickname()):null;
-if(DOMESTIC){storage.set('name',null);const last=storage.get('last');if(last)storage.set('last',{...last,name:undefined});for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith('catan:drafts:')){try{const safe=JSON.parse(sessionStorage.getItem(key)||'[]').filter(([id,value])=>/^(give|want)-(wood|brick|sheep|wheat|ore)$/.test(id)&&/^\d+$/.test(value)||/^bank-(give|want)$/.test(id)&&RESOURCES.includes(value));sessionStorage.setItem(key,JSON.stringify(safe));}catch{sessionStorage.removeItem(key);}}}}
+if(DOMESTIC){storage.set('name',null);const last=storage.get('last');if(last)storage.set('last',{...last,name:undefined});for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith('catan:drafts:')){try{const safe=JSON.parse(sessionStorage.getItem(key)||'[]').filter(([id,value])=>/^(counter-)?(give|want)-(wood|brick|sheep|wheat|ore)$/.test(id)&&/^\d+$/.test(value)||/^bank-(give|want)$/.test(id)&&RESOURCES.includes(value));sessionStorage.setItem(key,JSON.stringify(safe));}catch{sessionStorage.removeItem(key);}}}}
 const entryNickname=()=>DOMESTIC?selectedNickname.id:$('#nickname')?.value.trim();
 let backendId='local',invite='',entryError='';
 let replaceViewURL=url=>history.replaceState(null,'',url);
@@ -113,7 +114,22 @@ async function openReport(message){if(DOMESTIC)return;
   renderReport();
 }
 function mode(){if(!state||!myTurn()||state.room?.paused)return '';if(state.phase==='setup-settlement')return 'settlement';if(['setup-road','road-building'].includes(state.phase))return 'road';if(state.phase==='robber')return 'robber';return state.phase==='action'?selectedBuild:'';}
-function dismissCost(){if(inspectedBuild){inspectedBuild='';render();}}
+function dismissCost(){if(inspectedBuild||selectedBuild){inspectedBuild='';selectedBuild='';render();}}
+function clearHandGains(){clearTimeout(handGainsTimer);handGainsTimer=0;handGains=null;}
+function receiveHandGains(prev,next){
+  const epoch=next.presentation?.epoch||'';
+  const roll=next.lastRoll;
+  if(!roll||!next.board){if(!prev)seenRollKey='';return;}
+  const key=JSON.stringify([code,epoch,roll.id]);
+  if(!prev||status!=='connected'){seenRollKey=key;return;}
+  if(key===seenRollKey)return;
+  seenRollKey=key;
+  const items=rollGainItems(roll,next.me);
+  if(!items.length)return;
+  clearHandGains();
+  handGains={id:roll.id,items};
+  handGainsTimer=setTimeout(()=>{clearHandGains();renderUI(uiModel());},4200);
+}
 function makeBoard(){if(board&&state?.board)savedBoardViews.set(board instanceof FlatBoard,board.exportView?.());board?.dispose();$('#board').innerHTML='';try{board=flat?new FlatBoard($('#board'),select,hover):new Board($('#board'),select,hover,{quality:graphicsQuality.value});}catch(error){flat=true;board=new FlatBoard($('#board'),select,hover);toast('当前设备无法开启 3D，已切换到二维棋盘。');}board.onBlankTap=dismissCost;board.onQualitySuggestion=showQualitySuggestion;board.onManual=()=>{if(!state&&!code){showcaseInterrupted=true;updateAmbient();}else pauseFollowing();};board.onProjectionChange=()=>{chatPreview?.position();positionActionFeedback();if(state?.board&&!viewSaveTimer)viewSaveTimer=setTimeout(saveBoardView,120);};$('#flat-toggle').textContent=flat?'3D':'2D';$('#flat-toggle').setAttribute('aria-label',flat?'切换三维棋盘':'切换二维棋盘');syncViewport();board.set(sceneState(),mode());if(state?.board&&!board.importView?.(storedBoardView()))board.importView?.(savedBoardViews.get(flat));board.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});positionActionFeedback();}
 function dismissQualitySuggestion(){qualityHint=false;clearTimeout(qualityHintTimer);qualityHintTimer=0;render();}
 function chooseGraphicsQuality(value){graphicsQuality.choose(value);board?.setQuality?.({quality:graphicsQuality.value});dismissQualitySuggestion();}
@@ -168,7 +184,7 @@ function paintActionFeedback(){
 function showActionFeedback(event){
   clearTimeout(feedbackRevealTimer);feedbackRevealTimer=0;feedbackVisibility=new BubbleVisibility();
   actionFeedback=event;feedbackPlacement=null;
-  if(event?.count>1)event.text=`${event.latestText} · +${event.count-1} 项（记录）`;
+  if(event)event.text=formatFeedbackNotice(event);
   paintActionFeedback();
   board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});
   // Queued bursts are context, not a backlog of camera moves.
@@ -195,7 +211,7 @@ async function select(target){
 }
 async function send(action){
   if(busy)return;$('#stage-feedback').textContent='';busy=true;render();
-  try{await connection.action(action);if(['buildRoad','buildCity','buildSettlement','buyDevelopment','playDevelopment'].includes(action.type)){inspectedBuild='';selectedBuild='';panel='';cardId='';stagePanel='';$('#stage-dialog').close();}if(action.type==='offerTrade')tradePage='offers';if(action.type==='bankTrade')toast('兑换完成');if(['discard','offerTrade','playDevelopment'].includes(action.type)){const prefix={discard:'discard',offerTrade:'give',playDevelopment:'plenty'}[action.type];for(const key of inputDrafts.keys())if(key.startsWith(prefix+'-')||action.type==='offerTrade'&&key.startsWith('want-'))inputDrafts.delete(key);for(const el of document.querySelectorAll(`[id^="${prefix}-"]${action.type==='offerTrade'?', [id^="want-"]':''}`))if(el.matches('input'))el.value='0';}return true;}catch(error){toast(error.message);if(['offerTrade','acceptTrade','cancelTrade','bankTrade'].includes(action.type))connection.sync();return false;}finally{busy=false;render();}
+  try{await connection.action(action);if(['buildRoad','buildCity','buildSettlement','buyDevelopment','playDevelopment'].includes(action.type)){inspectedBuild='';selectedBuild='';panel='';cardId='';stagePanel='';$('#stage-dialog').close();}if(action.type==='offerTrade'||action.type==='counterTrade'){tradePage='offers';counterOfferId='';}if(action.type==='bankTrade')toast('兑换完成');if(action.type==='declineTrade')toast(action.counterId?'已拒绝还价':'已拒绝报价');if(action.type==='counterTrade')toast('已发送改价还价');if(action.type==='acceptCounterTrade')toast('已按还价成交');if(['discard','offerTrade','counterTrade','playDevelopment'].includes(action.type)){const prefix={discard:'discard',offerTrade:'give',counterTrade:'counter-give',playDevelopment:'plenty'}[action.type];for(const key of inputDrafts.keys())if(key.startsWith(prefix+'-')||action.type==='offerTrade'&&key.startsWith('want-')||action.type==='counterTrade'&&key.startsWith('counter-want-'))inputDrafts.delete(key);for(const el of document.querySelectorAll(`[id^="${prefix}-"]${action.type==='offerTrade'?', [id^="want-"]':''}`))if(el.matches('input'))el.value='0';}return true;}catch(error){toast(error.message);if(['offerTrade','acceptTrade','cancelTrade','declineTrade','counterTrade','acceptCounterTrade','bankTrade'].includes(action.type))connection.sync();return false;}finally{busy=false;render();}
 }
 function setSoundEnabled(enabled){
   soundEnabled=enabled;
@@ -227,6 +243,9 @@ function resetRoomCues(){
   audioSnapshot=null;
   audioKeys={};
   clearTurnPulse();
+  clearHandGains();
+  seenRollKey='';
+  counterOfferId='';
   clearTimeout(copiedTimer);
   codeCopied=false;
   copyAttempt++;
@@ -298,8 +317,21 @@ function connect(room,token,name){
     storage.set(`token:${code}`,token);
     if(old?.turnNo!==next.turnNo||old?.turn!==next.turn||old?.phase!==next.phase){
       selectedBuild='';inspectedBuild='';if(panel!=='trade')panel='';cardId='';
+      if(old?.turnNo!==next.turnNo)clearHandGains();
+    }
+    if(counterOfferId&&next.offer?.id!==counterOfferId){
+      const wasEditing=tradePage==='counter';
+      counterOfferId='';
+      for(const key of [...inputDrafts.keys()])if(key.startsWith('counter-give-')||key.startsWith('counter-want-'))inputDrafts.delete(key);
+      if(wasEditing){tradePage='offers';if(next.offer&&next.offer.from!==next.me)toast('原报价已更新，请重新核对');}
     }
     if(old&&next.offer&&next.offer.from!==next.me&&old.offer?.id!==next.offer.id)toast('收到新报价 · 点交易查看');
+    if(old&&next.offer&&next.offer.from===next.me){
+      const oldIds=new Set((old.offer?.id===next.offer.id?old.offer.counters:[])?.map(c=>c.id)||[]);
+      const incoming=(next.offer.counters||[]).find(c=>!oldIds.has(c.id));
+      if(incoming){const sender=next.players.find(p=>p.id===incoming.from)?.name||'对手';toast(`收到 ${sender} 的改价还价 · 点交易查看`);}
+    }
+    receiveHandGains(old,next);
     receiveAudioCues(next);
     render();
     if(!old)restoreBoardView();
@@ -407,7 +439,7 @@ function prepareStage(task){
 function stageTitle(){return !state?'':({chat:'围桌聊聊',players:`本桌玩家 · ${state.players.length} 人`,log:'岛屿记事',settings:'对局设置',hand:'你的手牌',port:'海岸港口',result:'本局结算',decision:requiredTask(state)?.title||(panel==='development'?DEV_NAMES[mine().dev.find(c=>c.id===cardId)?.type]||'发展卡':panel==='trade'?'交换资源':'交换与行动')})[stagePanel]||'';}
 function uiModel(){
   const last=storage.get('last');
-  return {state,domestic:DOMESTIC,backendId,code,publicCode:displayCode(code),status,statusText:statusText(),busy,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,inspectedBuild,panel,cardId,stagePanel,stageTitle:stageTitle(),focusedPlayer,selectedPort,tradeView,tradePage,draft:inputDrafts,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,homeMotion:{hidden:Boolean(state||code),disabled:flat||reducedMotion(),label:(flat||reducedMotion()?'静态展示':showcaseInterrupted?'恢复展示':'暂停展示')+'首页岛屿',glyph:flat||reducedMotion()?'island':showcaseInterrupted?'play':'pause',playing:!state&&!code&&!flat&&!reducedMotion()&&!pageAway&&!document.hidden&&!document.querySelector('dialog[open]')&&!showcaseInterrupted},practiceOptions,practiceCount};
+  return {state,domestic:DOMESTIC,backendId,code,publicCode:displayCode(code),status,statusText:statusText(),busy,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,inspectedBuild,panel,cardId,stagePanel,stageTitle:stageTitle(),focusedPlayer,selectedPort,tradeView,tradePage,counterOfferId,draft:inputDrafts,handGains,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,homeMotion:{hidden:Boolean(state||code),disabled:flat||reducedMotion(),label:(flat||reducedMotion()?'静态展示':showcaseInterrupted?'恢复展示':'暂停展示')+'首页岛屿',glyph:flat||reducedMotion()?'island':showcaseInterrupted?'play':'pause',playing:!state&&!code&&!flat&&!reducedMotion()&&!pageAway&&!document.hidden&&!document.querySelector('dialog[open]')&&!showcaseInterrupted},practiceOptions,practiceCount};
 }
 function syncStage(previousPanel,previousScroll){
   const dialog=$('#stage-dialog'),scroller=$('#stage-dialog-content');
@@ -446,6 +478,7 @@ function render(){
   if(cameraBlocked()){feedbackCanFollow=false;board?.cancelFocus?.();}
   feedbackQueue.pause(Boolean(document.querySelector('dialog[open]')));updateAmbient();paintActionFeedback();
   for(const el of document.querySelectorAll('.activity-log'))el.scrollTop=el.scrollHeight;
+  if(stagePanel==='log'){const scroller=$('#stage-dialog-content');if(scroller&&(previousPanel!=='log'||scroller.scrollHeight-scroller.clientHeight-previousScroll<48))scroller.scrollTop=scroller.scrollHeight;}
   if($('#chat-messages'))$('#chat-messages').scrollTop=followChat?$('#chat-messages').scrollHeight:chatScroll;
   bindForms();
   document.querySelector('[data-action="confirmRoomDialog"]').disabled=busy;
@@ -481,17 +514,26 @@ function bindForms(){
   bindQuantityForms();
 }
 installOutsideCostDismissal(document,dismissCost);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&(inspectedBuild||selectedBuild)&&!document.querySelector('dialog[open]'))dismissCost();});
 document.addEventListener('click',async e=>{
   const nav=e.target.closest('a[data-lobby-link],a[data-home-link]');if(nav&&code){e.preventDefault();openSafeReturn(nav.hasAttribute('data-lobby-link')?'lobby':'home');return;}
   const b=e.target.closest('button');
   if(!b||b.disabled)return;
   if(b.dataset.player){focusedPlayer=b.dataset.player;return openStagePanel('players');}
   if(b.dataset.reportMessage){const message=state?.chat.find(message=>message.id===b.dataset.reportMessage);return openReport(message);}
-  if(b.dataset.build){inspectedBuild=b.dataset.build;selectedBuild=inspectedBuild!=='development'&&buildAvailability(state,inspectedBuild).can?inspectedBuild:'';panel='';return render();}
+  if(b.dataset.build){
+    const next=b.dataset.build;
+    if(inspectedBuild===next||selectedBuild===next){inspectedBuild='';selectedBuild='';return render();}
+    const info=buildAvailability(state,next);
+    inspectedBuild=next;
+    selectedBuild=next!=='development'&&info.can&&!info.free?next:'';
+    panel='';
+    return render();
+  }
   if(b.dataset.tradeView){tradeView=b.dataset.tradeView;return render();}
   if(b.dataset.tradePage){tradePage=b.dataset.tradePage;return render();}
   if(b.dataset.bankSide){inputDrafts.set('bank-'+b.dataset.bankSide,b.dataset.resource);saveDrafts();return render();}
-  if(b.dataset.side){const side=b.dataset.side,r=b.dataset.resource,key=side+'-'+r,other=(side==='give'?'want':'give')+'-'+r,max=side==='give'?mine().hand[r]:state.profile?.resourceCount||19;
+  if(b.dataset.side){const prefix=b.dataset.draftPrefix||'',side=b.dataset.side,r=b.dataset.resource,key=prefix+side+'-'+r,other=prefix+(side==='give'?'want':'give')+'-'+r,max=side==='give'?mine().hand[r]:state.profile?.resourceCount||19;
     if(Number(b.dataset.delta)>0&&Number(inputDrafts.get(other)))return;
     inputDrafts.set(key,String(Math.max(0,Math.min(max,(Number(inputDrafts.get(key))||0)+Number(b.dataset.delta)))));saveDrafts();return render();}
   if(b.dataset.listRoom){
@@ -550,8 +592,42 @@ document.addEventListener('click',async e=>{
   if(action==='confirmRoomDialog')return confirmRoomDialog();
   if(['start','addBot','roll','endTurn','cancelTrade','rematch'].includes(action))return send({type:action});
   if(action==='acceptTrade')return send({type:'acceptTrade',offerId:b.dataset.offerId});
+  if(action==='declineTrade')return send({type:'declineTrade',offerId:b.dataset.offerId});
+  if(action==='declineCounter')return send({type:'declineTrade',offerId:b.dataset.offerId,counterId:b.dataset.counterId});
+  if(action==='acceptCounterTrade')return send({type:'acceptCounterTrade',offerId:b.dataset.offerId,counterId:b.dataset.counterId});
+  if(action==='startCounter'){
+    const offer=state?.offer;if(!offer||offer.from===state.me)return;
+    counterOfferId=offer.id;
+    const existing=(offer.counters||[]).find(c=>c.from===state.me);
+    const baseGive=existing?existing.give:offer.want,baseWant=existing?existing.want:offer.give;
+    for(const r of RESOURCES){
+      const g=Math.min(mine().hand[r],Number(baseGive?.[r])||0);
+      const w=g?0:(Number(baseWant?.[r])||0);
+      inputDrafts.set(`counter-give-${r}`,String(g));
+      inputDrafts.set(`counter-want-${r}`,String(w));
+    }
+    saveDrafts();tradePage='counter';return render();
+  }
+  if(action==='cancelCounter'){counterOfferId='';tradePage='offers';return render();}
+  if(action==='submitCounter'){
+    const targetOfferId=b.dataset.offerId;
+    if(!targetOfferId||targetOfferId!==state?.offer?.id){counterOfferId='';tradePage='offers';toast('原报价已更新，请重新核对');return render();}
+    return send({type:'counterTrade',offerId:targetOfferId,give:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(mine().hand[r],Number(inputDrafts.get('counter-give-'+r))||0)])),want:Object.fromEntries(RESOURCES.map(r=>[r,Number(inputDrafts.get('counter-want-'+r))||0]))});
+  }
   if(action==='publishTrade')return send({type:'offerTrade',give:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(mine().hand[r],Number(inputDrafts.get('give-'+r))||0)])),want:Object.fromEntries(RESOURCES.map(r=>[r,Number(inputDrafts.get('want-'+r))||0]))});
   if(action==='exchangeBank')return send({type:'bankTrade',give:inputDrafts.get('bank-give')||'wood',want:inputDrafts.get('bank-want')||'ore'});
+  if(action==='tradeForShortage'){
+    const {give,want}=bankDraftFromShortage(state,b.dataset.resource,COSTS[b.dataset.buildKind]||{});
+    inputDrafts.set('bank-give',give);inputDrafts.set('bank-want',want);saveDrafts();
+    panel='trade';tradeView='bank';selectedBuild='';inspectedBuild='';
+    return openStagePanel('decision');
+  }
+  if(action==='openPortTrade'){
+    const {give,want}=bankDraftFromPort(state,b.dataset.portResource);
+    inputDrafts.set('bank-give',give);inputDrafts.set('bank-want',want);saveDrafts();
+    panel='trade';tradeView='bank';selectedBuild='';inspectedBuild='';
+    return openStagePanel('decision');
+  }
   if(action==='buyDevelopment')return send({type:'buyDevelopment'});
   if(action==='closeCost'){inspectedBuild='';selectedBuild='';return render();}
   if(action==='rules'){saveDrafts();return $('#rules-dialog').showModal();}if(action==='closeRules'){ $('#rules-dialog').close();return render();}
