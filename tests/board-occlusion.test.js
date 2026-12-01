@@ -190,9 +190,16 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
       assert.deepEqual([map.image.width,map.image.height,map.anisotropy,map.colorSpace],[256,256,8,THREE.SRGBColorSpace]);
       assert.ok(map.image.calls.some(c=>c.method==='fillRect'&&c.fill==='#fbf3df'));
       assert.ok(map.image.calls.some(c=>c.method==='stroke'&&c.width===4&&c.stroke===(red?'#d4826e':'#cbb88f')));
+      const innerRing=map.image.calls.findIndex(c=>c.method==='arc'&&c.args[2]===108);
+      assert.notEqual(innerRing,-1);
+      assert.deepEqual(map.image.calls[innerRing].args,[128,128,108,0,2*Math.PI]);
+      const innerStroke=map.image.calls[innerRing+1];
+      assert.equal(innerStroke.method,'stroke');
+      assert.equal(innerStroke.width,1.8);
+      assert.equal(innerStroke.stroke,red?'rgba(182, 92, 53, 0.42)':'rgba(184, 145, 75, 0.48)');
       const text=map.image.calls.find(c=>c.method==='fillText');
       assert.deepEqual(text.args,[String(number),128,108]);assert.equal(text.fill,ink);
-      assert.equal(text.font,'800 124px "Segoe UI","Microsoft YaHei",system-ui,sans-serif');
+      assert.equal(text.font,'800 124px "Noto Serif SC","Songti SC",Georgia,serif');
       const pips=map.image.calls.filter(c=>c.method==='arc'&&c.args[1]===194);
       assert.equal(pips.length,6-Math.abs(7-number));
       assert.ok(pips.every((pip,j)=>pip.fill===ink&&pip.args[2]===9.5&&pip.args[0]===128+(j-(pips.length-1)/2)*28));
@@ -202,7 +209,7 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
       assert.ok(through.material.transparent&&through.material.depthTest&&!through.material.depthWrite&&through.material.depthFunc===THREE.GreaterDepth);
       assert.ok(through.material.polygonOffset&&through.material.polygonOffsetFactor===-1&&through.material.polygonOffsetUnits===-1);
       assert.ok(tMap.image.calls.some(c=>c.method==='strokeText'&&c.args[0]===String(number)));
-      assert.ok(tMap.image.calls.some(c=>c.method==='fillText'&&c.args[0]===String(number)&&c.fill===ink));
+      assert.ok(tMap.image.calls.some(c=>c.method==='fillText'&&c.args[0]===String(number)&&c.fill===ink&&c.font===text.font));
     }
     const ray=new THREE.Raycaster(new THREE.Vector3(numbered[0].x,3,numbered[0].z),new THREE.Vector3(0,-1,0));
     b.scene.updateMatrixWorld(true);
@@ -218,10 +225,14 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
     b.label=Board.prototype.label;
     const label=b.portToken('any'),portArt=label.material.map.image;
     assert.deepEqual([portArt.width,portArt.height],[256,128]);
-    assert.ok(portArt.calls.some(c=>c.fill==='#d8cab0')&&portArt.calls.some(c=>c.fill==='#fcf5e2'));
-    assert.ok(portArt.calls.some(c=>c.method==='stroke'&&c.width===5&&c.stroke==='#58786a'));
+    assert.deepEqual(portArt.calls.filter(c=>c.method==='fill').map(c=>c.fill),['#dfd4bc','#f5f0e3']);
+    assert.deepEqual(portArt.calls.filter(c=>c.method==='stroke').map(c=>[c.stroke,c.width]),[
+      ['#6e5a3a',5],['#b8914b',2.5],
+    ]);
     const ratio=portArt.calls.find(c=>c.method==='fillText');
-    assert.deepEqual(ratio.args,['3:1',128,64]);assert.match(ratio.font,/^800 60px/);assert.equal(ratio.fill,'#173b3d');
+    assert.deepEqual(ratio.args,['3:1',128,63]);
+    assert.equal(ratio.font,'800 60px "Noto Serif SC","Songti SC",Georgia,serif');
+    assert.equal(ratio.fill,'#173b3d');
     b.label=()=>new THREE.Sprite(b.assets.materials.get('label'));
     const resourceSnapshot=()=>[
       ...Object.entries(b.assets.geometries).filter(([key])=>key.startsWith('number-')).map(([,value])=>value),

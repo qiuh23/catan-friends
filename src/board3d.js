@@ -152,6 +152,17 @@ export class Board {
   syncWarmLights({night,warmth}){
     const settings={lowPower:this.lowPower,warmth};
     this.models.setNight(night,settings);this.nightLights.setNight(night,settings);this.roadLights.setNight(night,settings);
+    this.syncUiAtmosphere(warmth);
+  }
+  syncUiAtmosphere(warmth=0){
+    const root=typeof document!=='undefined'?document.documentElement:null;
+    if(!root?.style)return;
+    const clamped=Math.max(0,Math.min(1,Number(warmth)||0));
+    const quantized=Math.round(clamped*50)/50;
+    if(this.uiWarmth===quantized)return;
+    this.uiWarmth=quantized;
+    root.style.setProperty('--scene-warmth',String(quantized));
+    root.dataset.sceneAtmosphere=quantized>=.72?'night':quantized>=.25?'dusk':'day';
   }
   syncScene(){
     clearTimeout(this.sceneTimer);this.sceneTimer=0;
@@ -658,12 +669,13 @@ export class Board {
   }
   portToken(resource) {
     const sprite=this.label(`port:${resource}`,(c,texture)=>{
-      c.fillStyle='#d8cab0';c.beginPath();c.roundRect(3,3,250,122,17);c.fill();
-      c.fillStyle='#fcf5e2';c.beginPath();c.roundRect(3,3,250,116,17);c.fill();
-      c.beginPath();c.roundRect(3,3,250,122,17);c.strokeStyle='#58786a';c.lineWidth=5;c.stroke();
-      c.fillStyle='#173b3d';c.textAlign='center';c.textBaseline='middle';c.font='800 60px "Segoe UI",sans-serif';c.fillText(resource==='any'?'3:1':'2:1',resource==='any'?128:176,64);
+      c.fillStyle='#dfd4bc';c.beginPath();c.roundRect(3,3,250,122,18);c.fill();
+      c.fillStyle='#f5f0e3';c.beginPath();c.roundRect(3,3,250,115,18);c.fill();
+      c.beginPath();c.roundRect(3,3,250,122,18);c.strokeStyle='#6e5a3a';c.lineWidth=5;c.stroke();
+      c.beginPath();c.roundRect(11,11,234,99,12);c.strokeStyle='#b8914b';c.lineWidth=2.5;c.stroke();
+      c.fillStyle='#173b3d';c.textAlign='center';c.textBaseline='middle';c.font='800 60px "Noto Serif SC","Songti SC",Georgia,serif';c.fillText(resource==='any'?'3:1':'2:1',resource==='any'?128:176,63);
       if(resource!=='any') {
-        const art=new Image();art.onload=()=>{if(this.assets.disposed)return;c.drawImage(art,10,16,96,96);texture.needsUpdate=true;this.invalidate();};
+        const art=new Image();art.onload=()=>{if(this.assets.disposed)return;c.drawImage(art,14,16,92,92);texture.needsUpdate=true;this.invalidate();};
         art.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(resourceIllustration(resource))}`;
       }
     },256,128);sprite.scale.set(.56,.29,1);Object.assign(sprite.userData,{port:resource,hitShape:portHitShape});return sprite;
@@ -860,6 +872,8 @@ export class Board {
   }
   dispose() {
     if(this.disposed)return;this.disposed=true;this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
+    const root=typeof document!=='undefined'?document.documentElement:null;
+    if(root?.style){root.style.removeProperty('--scene-warmth');delete root.dataset.sceneAtmosphere;}
     this.loadGeneration=(this.loadGeneration||0)+1;this.terrainPresentation.dispose();this.models.dispose();this.modelStatus.remove();
     for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer])clearLayer(group);
     this.numberFaces=[];
