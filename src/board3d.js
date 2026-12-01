@@ -1,4 +1,4 @@
-import {numberHitShape,portHitShape,spriteOpaqueAt} from './visuals/sprite-hit.js';
+import {portHitShape,spriteOpaqueAt} from './visuals/sprite-hit.js';
 import {roadSiteHeight} from './visuals/road-geometry.js';
 import {AnimationStutterMonitor,normalizeQuality,boardPixelRatio} from './graphics-quality.js';
 import {SceneClock, HOME_DAY_MS} from './visuals/day-night.js';
@@ -7,7 +7,8 @@ import {createRoadLights} from './visuals/road-lights.js';
 import {portGeometry} from './ports.js';
 import {ROBBER_URL,createRobberHighlight} from './visuals/robber.js';
 import {BoardModels, ARCHITECTURE_URL, PIER_URL, buildingAsset} from './visuals/board-models.js';
-import {terrainFitPoints} from './visuals/terrain-readability.js';
+import {TERRAIN_SURFACE,terrainFitPoints} from './visuals/terrain-readability.js';
+import {NUMBER_TOKEN_RADIUS,addNumberTokens,orientNumberTokens} from './visuals/number-tokens.js';
 import {ProgressiveTerrain} from './visuals/progressive-terrain.js';
 import {createBoardEnvironment} from './visuals/board-environment.js';
 import * as THREE from 'three';
@@ -25,6 +26,10 @@ import { ORBIT_SECONDS, SHOWCASE_SETTLED_SECONDS, showcasePose, showcaseEnvelope
 const cameraViewFields=['enabled','fullWidth','fullHeight','offsetX','offsetY','width','height'];
 const hintHeights=[.90,.92,.86];
 const isPlacement=mode=>mode==='settlement'||mode==='road'||mode==='city';
+const numberOutline=Array.from({length:28},(_,i)=>{
+  const angle=i*Math.PI/14;
+  return [NUMBER_TOKEN_RADIUS*Math.sin(angle),NUMBER_TOKEN_RADIUS*Math.cos(angle)];
+});
 export function resolveDiagnosticsEnabled(){
   const query=new URLSearchParams(globalThis.location?.search);
   const switches=query.getAll('boardDebug');
@@ -50,7 +55,7 @@ export class Board {
     this.frame=0;this.visible=true;this.quality=normalizeQuality(quality);this.lowPower=this.quality==='low';this.stutter=new AnimationStutterMonitor();this.stutter.suspend(performance.now());
     this.metrics={renders:0,landBuilds:0,pieceBuilds:0,roadBuilds:0,buildingBuilds:0,robberBuilds:0,robberMoves:0,markerBuilds:0,shadowUpdates:0};
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'default'});
-    this.assets=new BoardAssets();this.models=new BoardModels();
+    this.assets=new BoardAssets();this.models=new BoardModels({terrainTier:'lod'});
     this.assets.geometries.roof.dispose();this.assets.geometries.roof=gableRoof();
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#b8d8d2');
     this.camera=new THREE.PerspectiveCamera(34,1,.1,150);
@@ -223,6 +228,8 @@ export class Board {
       if(this.feedback&&feedbackAge<1250&&!this.reducedMotion&&!this.lowPower){const opacity=.72+.28*Math.sin(Math.PI*feedbackAge/1250);this.assets.materials.get('feedback').transparent=true;this.assets.materials.get('feedback').opacity=opacity;}
       const controlsChanged=this.controls.update();
       const projectionChanged=this.captureProjectionChange();
+      if(this.board)this.syncTerrainTier();
+      if(projectionChanged)orientNumberTokens(this.numberFaces,this.camera.position,this.controls.target);
       if(this.siteHintsDirty||projectionChanged)this.refreshSiteHints();
       const renderStart=performance.now();
       if(this.renderer.shadowMap.enabled&&this.renderer.shadowMap.needsUpdate)this.metrics.shadowUpdates++;
@@ -271,9 +278,24 @@ export class Board {
       this.renderer.domElement.dataset[key==='stats'?'renderStats':key]=typeof value==='string'?value:JSON.stringify(value);
   }
   setDiagnostics(enabled){this.diagnosticsEnabled=Boolean(enabled);if(this.diagnosticsEnabled)this.flushDiagnostics();}
+  desiredTerrainTier(){
+    if(this.lowPower||this.mobile||this.homeShowcase||!this.fitDistance||this.viewMode==='overview')return 'lod';
+    const ratio=this.camera.position.distanceTo(this.controls.target)/this.fitDistance;
+    if(this.models.terrainTier==='high')return ratio>.78?'lod':'high';
+    return ratio<.65?'high':'lod';
+  }
+  syncTerrainTier({request=true}={}){
+    const next=this.desiredTerrainTier();
+    if(next===this.models.terrainTier)return;
+    this.models.setTerrainTier(next);
+    this.terrainPresentation.retarget();
+    if(request&&this.latestState)this.requestModels(this.latestState,this.landKey);
+  }
   resize() {
-    const w=this.container.clientWidth,h=this.container.clientHeight;if(!w||!h||this.disposed)return;
+    if(this.disposed)return;
     const mobile=this.mobile=matchMedia('(pointer:coarse)').matches||Math.min(innerWidth,innerHeight)<=600;
+    this.syncTerrainTier();
+    const w=this.container.clientWidth,h=this.container.clientHeight;if(!w||!h)return;
     const dpr=boardPixelRatio(w,h,devicePixelRatio,{lowPower:this.lowPower,mobile});
     const changed=w!==this.width||h!==this.height;
     this.width=w;this.height=h;
@@ -385,17 +407,18 @@ export class Board {
     if(!this.board||this.disposed)return [];
     const rect=this.renderer.domElement.getBoundingClientRect(),container=this.container.getBoundingClientRect();
     this.camera.updateMatrixWorld();
-    const right=new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld,1);
+    const point=new THREE.Vector3(),left=rect.left-container.left,top=rect.top-container.top;
     return this.board.tiles.filter(tile=>tile.number).flatMap(tile=>{
-      const center=new THREE.Vector3(tile.x,.43,tile.z),projected=center.clone().project(this.camera);
-      if(projected.z < -1||projected.z > 1)return [];
-      const corners=[];
-      for(const dx of [-.305,.305])for(const dy of [-.305,.305]) {
-        const point=center.clone().addScaledVector(right,dx).addScaledVector(up,dy).project(this.camera);
-        corners.push({x:rect.left-container.left+(point.x+1)*rect.width/2,y:rect.top-container.top+(1-point.y)*rect.height/2});
+      point.set(tile.x,.335,tile.z).project(this.camera);
+      if(point.z < -1||point.z > 1)return [];
+      let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+      for(const [dx,dz] of numberOutline)for(const y of [TERRAIN_SURFACE,.335]){
+        point.set(tile.x+dx,y,tile.z+dz).project(this.camera);
+        minX=Math.min(minX,point.x);minY=Math.min(minY,point.y);
+        maxX=Math.max(maxX,point.x);maxY=Math.max(maxY,point.y);
       }
-      const x=Math.min(...corners.map(p=>p.x))-2,y=Math.min(...corners.map(p=>p.y))-2;
-      return [{x,y,width:Math.max(...corners.map(p=>p.x))-x+2,height:Math.max(...corners.map(p=>p.y))-y+2}];
+      return [{x:left+(minX+1)*rect.width/2-2,y:top+(1-maxY)*rect.height/2-2,
+        width:(maxX-minX)*rect.width/2+4,height:(maxY-minY)*rect.height/2+4}];
     });
   }
   exportView() {
@@ -489,7 +512,7 @@ export class Board {
       this.camera.lookAt(this.controls.target);this.camera.updateMatrixWorld();
       const points=(this.homeShowcase?this.homeFitPoints:this.fitPoints||[]).map(p=>new THREE.Vector3(p.x,p.y,p.z));
       const right=new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld,1);
-      if(!this.homeShowcase)for(const p of this.portBounds||[])for(const dx of [-.46,.46])for(const dy of [-.23,.23])points.push(new THREE.Vector3(p.x,p.y,p.z).addScaledVector(right,dx).addScaledVector(up,dy));
+      if(!this.homeShowcase)for(const p of this.portBounds||[])for(const dx of [-.28,.28])for(const dy of [-.145,.145])points.push(new THREE.Vector3(p.x,p.y,p.z).addScaledVector(right,dx).addScaledVector(up,dy));
       const projected=points.map(p=>p.project(this.camera));
       const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x)),minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
       // Perspective makes the near coast larger. Center its actual projected
@@ -550,9 +573,9 @@ export class Board {
   siteOccluders(){
     const sprites=[],surfaces=[];
     for(const object of this.land.children){
-      if(object.visible)(object.isSprite?sprites:surfaces).push(object);
+      if(object.visible&&!object.userData?.ignoreOcclusion)(object.isSprite?sprites:surfaces).push(object);
     }
-    this.pieces.traverseVisible(object=>{if(object.isMesh)surfaces.push(object);});
+    this.pieces.traverseVisible(object=>{if(object.isMesh&&!object.userData?.ignoreOcclusion)surfaces.push(object);});
     return {sprites,surfaces};
   }
   siteOcclusion(position,{sprites,surfaces}){
@@ -616,29 +639,24 @@ export class Board {
   }
   label(key,draw,width=128,height=128) {
     if(!this.assets.textures.has(key)) {
-      const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+      const canvas=this.assets.createCanvas();canvas.width=width;canvas.height=height;
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
       this.assets.textures.set(key,texture);draw(canvas.getContext('2d'),texture);
       this.assets.materials.set(key,new THREE.SpriteMaterial({map:texture,depthTest:false,depthWrite:false,toneMapped:false}));
     }
     const sprite=new THREE.Sprite(this.assets.materials.get(key));sprite.renderOrder=30;return sprite;
   }
-  numberToken(number) {
-    const sprite=this.label(`number:${number}`,c=>{
-      c.fillStyle='#fff4d5';c.beginPath();c.arc(64,64,59,0,Math.PI*2);c.fill();c.strokeStyle='#b6a479';c.lineWidth=3;c.stroke();
-      c.fillStyle=[6,8].includes(number)?'#a13522':'#213e37';c.textAlign='center';c.textBaseline='middle';c.font='bold 54px "Segoe UI",sans-serif';c.fillText(String(number),64,54);
-      const dots=6-Math.abs(7-number);for(let i=0;i<dots;i++){c.beginPath();c.arc(64+(i-(dots-1)/2)*11,96,3.5,0,Math.PI*2);c.fill();}
-    });sprite.userData.hitShape=numberHitShape;sprite.scale.set(.61,.61,1);return sprite;
-  }
   portToken(resource) {
     const sprite=this.label(`port:${resource}`,(c,texture)=>{
-      c.fillStyle='#fff6df';c.beginPath();c.roundRect(2,2,252,124,18);c.fill();c.strokeStyle='#718f7c';c.lineWidth=3;c.stroke();
-      c.fillStyle='#244940';c.textAlign='center';c.textBaseline='middle';c.font='700 53px "Segoe UI",sans-serif';c.fillText(resource==='any'?'3:1':'2:1',resource==='any'?128:174,68);
+      c.fillStyle='#d8cab0';c.beginPath();c.roundRect(3,3,250,122,17);c.fill();
+      c.fillStyle='#fcf5e2';c.beginPath();c.roundRect(3,3,250,116,17);c.fill();
+      c.beginPath();c.roundRect(3,3,250,122,17);c.strokeStyle='#58786a';c.lineWidth=5;c.stroke();
+      c.fillStyle='#173b3d';c.textAlign='center';c.textBaseline='middle';c.font='800 60px "Segoe UI",sans-serif';c.fillText(resource==='any'?'3:1':'2:1',resource==='any'?128:176,64);
       if(resource!=='any') {
-        const art=new Image();art.onload=()=>{if(this.assets.disposed)return;c.drawImage(art,10,17,94,94);texture.needsUpdate=true;this.invalidate();};
+        const art=new Image();art.onload=()=>{if(this.assets.disposed)return;c.drawImage(art,10,16,96,96);texture.needsUpdate=true;this.invalidate();};
         art.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(resourceIllustration(resource))}`;
       }
-    },256,128);sprite.scale.set(.92,.46,1);Object.assign(sprite.userData,{port:resource,hitShape:portHitShape});return sprite;
+    },256,128);sprite.scale.set(.56,.29,1);Object.assign(sprite.userData,{port:resource,hitShape:portHitShape});return sprite;
   }
   updateModelStatus() {
     const stats=this.terrainPresentation.stats();
@@ -674,14 +692,15 @@ export class Board {
   flushModels() {
     if(!this.modelsDirty||!this.latestState)return;
     this.modelsDirty=false;
-    if(this.terrainPresentation.update({reducedMotion:this.reducedMotion||this.environmentPaused}))this.siteHintsDirty=true;
+    const terrainChanged=this.terrainPresentation.update({reducedMotion:this.reducedMotion||this.environmentPaused});
+    if(terrainChanged)this.siteHintsDirty=true;
     this.updateModelStatus();
     if(this.buildingModelsDirty){
       this.buildingModelsDirty=false;
       this.updateBuildings(this.latestState);
       if(this.homeShowcase)this.buildDemo(this.latestState);
     }
-    if(this.robberModelDirty){this.robberModelDirty=false;this.updateRobber(this.latestState);}
+    if(this.robberModelDirty||terrainChanged){this.robberModelDirty=false;this.updateRobber(this.latestState);}
     this.environment.lighting.markDirty();
   }
   updateRoads(state){
@@ -718,7 +737,7 @@ export class Board {
     const loaded=this.models.ready.has(ROBBER_URL);
     // Poses are cached by terrain asset, rotation and readiness. Their identity
     // changes when the support plane arrives even if the robber hasn't moved.
-    const pose=tile&&this.models.robberPose(state.board,tile,this.terrainPresentation.groups);
+    const pose=tile&&this.models.robberPose(state.board,tile,this.terrainPresentation.displayedGroups());
     const key=tile?(loaded?'hooded':'fallback'):'absent';
     if(key===this.robberKey&&tile?.id===this.robberTile&&pose===this.robberPose)return false;
     if(key!==this.robberKey){
@@ -758,8 +777,9 @@ export class Board {
     const mapChanged=key!==this.landKey;
     if(mapChanged||this.refreshModels) {
       this.refreshModels=false;
-      if(mapChanged){this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.ambientOffset=null;this.followBaseline=null;}
+      if(mapChanged){this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.ambientOffset=null;this.followBaseline=null;this.viewMode='overview';}
       this.landKey=key;this.roadsKey=this.buildingsKey=this.robberKey=this.markerKey=null;this.terrainPresentation.dispose();this.models.releaseLayer(this.land);clearLayer(this.land);this.metrics.landBuilds++;changed=true;
+      this.syncTerrainTier({request:false});
       this.boardScale=b.tiles.length>19?Math.max(...b.tiles.map(t=>Math.hypot(t.x,t.z)+1.5))/5.8:1;
       this.seaBase.scale.set(5.8*this.boardScale,.14,5.8*this.boardScale);
       this.environment.setRadius(this.boardScale);this.nightLights.setBoard(b);
@@ -771,16 +791,17 @@ export class Board {
         // Invisible raycast surfaces share geometry/material and cost no draw calls.
         const hex=new THREE.Mesh(this.assets.geometries.hex,this.assets.material());hex.position.set(t.x,.235,t.z);hex.scale.set(.942,.075,.942);hex.userData={tile:t.id};hex.visible=false;this.land.add(hex);return hex;
       });
-      for(const tile of b.tiles)if(tile.number){const token=this.numberToken(tile.number);token.position.set(tile.x,.43,tile.z);this.land.add(token);}
+      this.numberFaces=addNumberTokens(b.tiles,this.assets,this.land,this.renderer.capabilities?.getMaxAnisotropy());
       this.portBounds=[];this.portTargets=[];
       for(const port of b.ports) {
-        const g=portGeometry(b,port),p={...g.label,y:.4};this.portBounds.push(p);
+        const g=portGeometry(b,port),p={...g.label3d,y:.36};this.portBounds.push(p);
         const label=this.portToken(port.resource);Object.assign(label.userData,{port:port.resource,kind:'port',id:port.id});label.position.set(p.x,p.y,p.z);this.land.add(label);this.portTargets.push(label);
       }
       // A newly created map uses the play canvas's current orientation. The
       // narrow home preview can otherwise carry its low landscape pitch into a
       // portrait game and leave most of the available play area empty.
       this.fitPoints=terrainFitPoints(b);if(mapChanged)this.reset({defaultOrientation:true});
+      orientNumberTokens(this.numberFaces,this.camera.position,this.controls.target);
     }
     if(this.homeShowcase&&(mapChanged||sceneChanged))this.buildDemo(state);
     if(sceneChanged){this.reset({defaultOrientation:true});changed=true;}
@@ -819,6 +840,7 @@ export class Board {
       for(const {mesh,order} of layers){mesh.renderOrder=order;mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();if(sites.length)this.markers.add(mesh);else mesh.dispose();}
       this.renderer.domElement.dataset.siteShape=mode||'';
     }
+    this.syncTerrainTier({request:false});
     this.requestModels(state,key);
     this.targets=[...this.tiles,...this.portTargets];
     this.syncScene();
@@ -828,6 +850,7 @@ export class Board {
     if(this.disposed)return;this.disposed=true;this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
     this.loadGeneration=(this.loadGeneration||0)+1;this.terrainPresentation.dispose();this.models.dispose();this.modelStatus.remove();
     for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer])clearLayer(group);
+    this.numberFaces=[];
     this.roadLights.dispose();this.nightLights.dispose();this.environment.dispose();this.scene.clear();this.assets.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();
   }
 }

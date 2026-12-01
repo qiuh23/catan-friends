@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {spriteOpaqueAt} from '../src/visuals/sprite-hit.js';
+import {numberHitShape,portHitShape,spriteOpaqueAt} from '../src/visuals/sprite-hit.js';
+import {Board} from '../src/board3d.js';
+import {orientNumberTokens} from '../src/visuals/number-tokens.js';
 import {boardScene} from './fixtures/board-scene.js';
 
 // Independent canvas outline oracle, including the half-stroke at each boundary.
@@ -64,7 +66,6 @@ test('production GLB site visibility at 1366x768 across seeded islands and pitch
   }
   for(const size of [19,30]){
     const baseline=rows[size+'/default'],steeper=rows[size+'/38'];
-    assert.ok(baseline.beforeCorners>0&&baseline.opaque>0);
     assert.equal(baseline.afterCorners,0);assert.equal(steeper.afterCorners,0);
     assert.ok(steeper.terrain<baseline.terrain*.85);
     for(const row of [baseline,steeper]){assert.equal(row.raised,row.terrain);assert.ok(row.pickable>0);}
@@ -76,8 +77,11 @@ test('number and port edges, including UV-less intersections and transparent por
   const {b,state,dispose}=boardScene(1);
   try{
     b.set(state,'settlement');
-    const number=b.land.children.find(o=>o.isSprite&&!o.userData.port),port=b.portTargets[0];
+    const number=new THREE.Sprite(),port=b.portTargets[0];
+    number.userData.hitShape=numberHitShape;number.scale.set(.61,.61,1);
     assert.equal(port.userData.kind,'port');assert.equal(port.userData.id,0);
+    assert.equal(port.userData.hitShape,portHitShape);
+    assert.deepEqual(port.scale.toArray(),[.56,.29,1]);assert.equal(port.position.y,.36);
     for(const [sprite,inside,outside] of [[number,[124.5,64],[125,64]],[port,[20,.5],[2,2]]]){
       const {width,height}=sprite.userData.hitShape;
       for(const [pixel,expected] of [[inside,true],[outside,false],[[width/2,height/2],true]]){
@@ -93,12 +97,148 @@ test('number and port edges, including UV-less intersections and transparent por
       }
     }
     assert.equal(spriteOpaqueAt({object:new THREE.Sprite()},b.camera),true);
+    // Small labels need no naturally coincident placement in this layout.
+    // Aim a synthetic site through the actual opaque centre and clear corner.
+    b.scene.updateMatrixWorld(true);
+    const right=new THREE.Vector3().setFromMatrixColumn(b.camera.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(b.camera.matrixWorld,1);
+    for(const [u,v,blocked]of [[.5,.5,true],[.01,.01,false]]){
+      const point=port.position.clone().addScaledVector(right,(u-.5)*.56).addScaledVector(up,(v-.5)*.29);
+      const site=point.clone().lerp(b.camera.position,-.1);
+      assert.equal(b.siteOcclusion(site,{sprites:[port],surfaces:[]}),blocked?'sprite':null);
+      assert.equal(b.raycaster.intersectObject(port).length,1,'a transparent corner still lies inside the sprite quad');
+    }
     const surface=b.tiles[0];
     for(const [uv,expected] of [[new THREE.Vector2(0,0),surface],[new THREE.Vector2(.5,.5),port]]){
       b.raycaster.intersectObjects=()=>[{object:port,uv},{object:surface}];
       assert.equal(b.hit({clientX:683,clientY:384}).object,expected);
     }
   }finally{await dispose();}
+});
+
+test('solid tokens and landmark boats never intercept legal settlement, road, city or robber picks',async()=>{
+  const {b,state,dispose}=boardScene(1);
+  try{
+    await b.models.prepare(state.board);
+    state.legal.city=state.legal.settlement;
+    state.legal.robber=state.board.tiles.map(t=>t.id);
+    for(const mode of ['settlement','road','city','robber']){
+      b.set(state,mode);b.scene.updateMatrixWorld(true);b.refreshSiteHints();
+      const tokens=b.land.children.filter(object=>object.name.startsWith('number-'));
+      const landmarks=b.land.children.filter(object=>object.name.startsWith('PortLandmark:'));
+      assert.ok(tokens.length&&landmarks.length);
+      const art=[...tokens,...landmarks],occluders=b.siteOccluders();
+      assert.ok(art.every(mesh=>mesh.userData.ignoreOcclusion&&!occluders.surfaces.includes(mesh)&&!occluders.sprites.includes(mesh)));
+      const tiles=state.board.tiles.filter(t=>t.number);
+      const points=mode==='robber'?tiles.map(t=>new THREE.Vector3(t.x,.2675,t.z))
+        :b.markerTargets.flatMap(marker=>[marker.position,...(marker.elevatedPosition?[marker.elevatedPosition]:[])]);
+      const events=points.map(point=>point.clone().project(b.camera)).map(p=>({clientX:(p.x+1)*683,clientY:(1-p.y)*384}));
+      const picks=events.map(e=>b.pick(e,false,false));
+      assert.ok(picks.some(p=>p?.kind===({settlement:'vertex',road:'edge',city:'vertex',robber:'tile'})[mode]));
+      if(mode==='robber')for(const [i,tile]of tiles.entries())assert.deepEqual(picks[i],{tile:tile.id,kind:'tile',id:tile.id});
+      for(const mesh of art)mesh.visible=false;
+      assert.deepEqual(events.map(e=>b.pick(e,false,false)),picks);
+      for(const mesh of art)mesh.visible=true;
+    }
+  }finally{await dispose();}
+});
+
+test('number chips match the ceramic profile and readable canvas art and reuse assets over eight land rebuilds',async()=>{
+  const {b,state,dispose}=boardScene(2);
+  b.renderer.capabilities={getMaxAnisotropy:()=>16};
+  try{
+    await b.models.prepare(state.board);
+    b.set(state,'');
+    const body=b.land.getObjectByName('number-disk'),rim=b.land.getObjectByName('number-rim'),shadow=b.land.getObjectByName('number-shadow');
+    const numbered=state.board.tiles.filter(t=>t.number),hot=numbered.filter(t=>t.number===6||t.number===8);
+    assert.equal(b.land.children.filter(m=>m.name==='number-disk').length,1);
+    assert.equal(body.count,numbered.length);assert.equal(rim.count,hot.length);assert.equal(shadow.count,numbered.length);
+    assert.equal(body.geometry.parameters.segments,28);
+    assert.ok(body.material.vertexColors&&body.castShadow&&body.receiveShadow);
+    assert.equal(body.material.roughness,.56);assert.equal(body.material.metalness,.04);
+    const positions=body.geometry.attributes.position,colors=body.geometry.attributes.color,tint=new THREE.Color();
+    for(let i=0;i<positions.count;i++){
+      const y=positions.getY(i),expected=y<=.02400001?0x8d6b46:y<=.06200001?0xe2d2b0:0xf6ebd1;
+      assert.equal(tint.fromBufferAttribute(colors,i).getHex(),expected);
+    }
+    body.geometry.computeBoundingBox();assert.equal(body.geometry.boundingBox.min.y,0);
+    assert.ok(Math.abs(body.geometry.boundingBox.max.y-.078)<1e-6);
+    assert.ok(Math.abs(body.geometry.boundingBox.max.x-.32)<1e-6);
+    assert.deepEqual(rim.geometry.parameters,{innerRadius:.274,outerRadius:.296,thetaSegments:28,phiSegments:1,thetaStart:0,thetaLength:2*Math.PI});
+    assert.equal(rim.material.color.getHex(),0xc45b33);
+    assert.deepEqual([shadow.geometry.parameters.width,shadow.geometry.parameters.height],[.76,.76]);
+    assert.ok(shadow.material.transparent&&shadow.material.polygonOffset&&shadow.material.depthTest);
+    assert.equal(shadow.material.depthWrite,false);
+    assert.deepEqual(shadow.material.map.image.calls.filter(c=>c.method==='addColorStop').map(c=>c.args),[
+      [0,'rgba(26, 20, 14, 0.30)'],[.65,'rgba(26, 20, 14, 0.14)'],[1,'rgba(26, 20, 14, 0)'],
+    ]);
+    const matrix=new THREE.Matrix4();
+    for(const [mesh,tiles,y]of [[body,numbered,.2675],[shadow,numbered,.269],[rim,hot,.3465]])tiles.forEach((tile,i)=>{
+      mesh.getMatrixAt(i,matrix);
+      assert.ok(new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(new THREE.Vector3(tile.x,y,tile.z))<1e-6);
+    });
+    const primaryFaces=b.numberFaces.filter(m=>m.name==='number-face');
+    const throughFaces=b.numberFaces.filter(m=>m.name==='number-face-through');
+    assert.equal(primaryFaces.length,numbered.length);
+    assert.equal(throughFaces.length,numbered.length);
+    for(const [i,face]of primaryFaces.entries()){
+      const {number,x,z}=numbered[i],red=number===6||number===8,ink=red?'#b52a1b':'#173b3d',map=face.material.map;
+      assert.deepEqual(face.position.toArray(),[x,.3485,z]);assert.equal(face.userData.number,number);
+      assert.equal(face.geometry.parameters.radius,.272);assert.equal(face.geometry.parameters.segments,28);
+      assert.equal(face.material.toneMapped,false);
+      assert.ok(face.material.isMeshBasicMaterial&&face.material.depthWrite&&face.material.depthTest&&face.material.polygonOffset);
+      assert.equal(face.material.polygonOffsetFactor,-1);assert.equal(face.material.polygonOffsetUnits,-1);
+      assert.deepEqual([map.image.width,map.image.height,map.anisotropy,map.colorSpace],[256,256,8,THREE.SRGBColorSpace]);
+      assert.ok(map.image.calls.some(c=>c.method==='fillRect'&&c.fill==='#fbf3df'));
+      assert.ok(map.image.calls.some(c=>c.method==='stroke'&&c.width===4&&c.stroke===(red?'#d4826e':'#cbb88f')));
+      const text=map.image.calls.find(c=>c.method==='fillText');
+      assert.deepEqual(text.args,[String(number),128,108]);assert.equal(text.fill,ink);
+      assert.equal(text.font,'800 124px "Segoe UI","Microsoft YaHei",system-ui,sans-serif');
+      const pips=map.image.calls.filter(c=>c.method==='arc'&&c.args[1]===194);
+      assert.equal(pips.length,6-Math.abs(7-number));
+      assert.ok(pips.every((pip,j)=>pip.fill===ink&&pip.args[2]===9.5&&pip.args[0]===128+(j-(pips.length-1)/2)*28));
+      const through=throughFaces[i],tMap=through.material.map;
+      assert.deepEqual(through.position.toArray(),[x,.3485,z]);assert.equal(through.userData.number,number);
+      assert.equal(through.geometry,face.geometry);assert.equal(through.renderOrder,25);
+      assert.ok(through.material.transparent&&through.material.depthTest&&!through.material.depthWrite&&through.material.depthFunc===THREE.GreaterDepth);
+      assert.ok(through.material.polygonOffset&&through.material.polygonOffsetFactor===-1&&through.material.polygonOffsetUnits===-1);
+      assert.ok(tMap.image.calls.some(c=>c.method==='strokeText'&&c.args[0]===String(number)));
+      assert.ok(tMap.image.calls.some(c=>c.method==='fillText'&&c.args[0]===String(number)&&c.fill===ink));
+    }
+    const ray=new THREE.Raycaster(new THREE.Vector3(numbered[0].x,3,numbered[0].z),new THREE.Vector3(0,-1,0));
+    b.scene.updateMatrixWorld(true);
+    assert.deepEqual(ray.intersectObjects([body,rim,shadow,...b.numberFaces]),[]);
+    const top=b.numberFaces[0];
+    for(let i=0;i<16;i++){
+      const angle=i*Math.PI/8,camera=new THREE.Vector3(Math.sin(angle)*5,4,Math.cos(angle)*5),target=new THREE.Vector3();
+      orientNumberTokens(b.numberFaces,camera,target);
+      assert.ok(b.numberFaces.every(face=>face.rotation.y===top.rotation.y));
+      const up=new THREE.Vector3(0,0,-1).applyEuler(top.rotation);
+      assert.ok(up.dot(new THREE.Vector3(-camera.x,0,-camera.z).normalize())>1-1e-9);
+    }
+    b.label=Board.prototype.label;
+    const label=b.portToken('any'),portArt=label.material.map.image;
+    assert.deepEqual([portArt.width,portArt.height],[256,128]);
+    assert.ok(portArt.calls.some(c=>c.fill==='#d8cab0')&&portArt.calls.some(c=>c.fill==='#fcf5e2'));
+    assert.ok(portArt.calls.some(c=>c.method==='stroke'&&c.width===5&&c.stroke==='#58786a'));
+    const ratio=portArt.calls.find(c=>c.method==='fillText');
+    assert.deepEqual(ratio.args,['3:1',128,64]);assert.match(ratio.font,/^800 60px/);assert.equal(ratio.fill,'#173b3d');
+    b.label=()=>new THREE.Sprite(b.assets.materials.get('label'));
+    const resourceSnapshot=()=>[
+      ...Object.entries(b.assets.geometries).filter(([key])=>key.startsWith('number-')).map(([,value])=>value),
+      ...[...b.assets.materials,...b.assets.textures].filter(([key])=>key.startsWith('number-')).map(([,value])=>value),
+    ];
+    const resources=resourceSnapshot();
+    let disposed=0,instances=0;
+    for(const resource of resources)resource.addEventListener('dispose',()=>disposed++);
+    for(let i=0;i<8;i++){
+      b.land.getObjectByName('number-disk').addEventListener('dispose',()=>instances++);
+      b.refreshModels=true;b.set(state,'');
+      resourceSnapshot().forEach((resource,j)=>assert.equal(resource,resources[j]));
+      assert.equal(resourceSnapshot().length,resources.length);assert.equal(disposed,0);
+    }
+    assert.equal(instances,8);
+    await dispose();assert.equal(disposed,resources.length);
+  }finally{if(!b.assets.disposed)await dispose();}
 });
 
 test('selection pitch restores overview and preserves a manual camera and an imported view',async()=>{

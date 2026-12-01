@@ -1,4 +1,10 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+
+export function configureGLTFLoader(loader) {
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  return loader;
+}
 
 // Cache bytes, never live Three.js objects: switching 2D/3D can reuse a download
 // while each Board still owns and disposes its geometry/materials independently.
@@ -27,6 +33,10 @@ export function createModelByteCache({maxBytes=24*1024*1024,ttlMs=5*60*1000,time
 export function modelAssetURL(url){return typeof __MODEL_ASSET_URLS__!=='undefined'?__MODEL_ASSET_URLS__[url]||url:url;}
 const modelBytes=createModelByteCache();
 export class CachedModelLoader extends GLTFLoader {
+  constructor(manager) {
+    super(manager);
+    configureGLTFLoader(this);
+  }
   async loadAsync(url){
     url=modelAssetURL(url);
     const bytes=await modelBytes.load(url);

@@ -1,6 +1,7 @@
 // Offline model preview, not a browser/GPU acceptance result.
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {BoardAssets,Batches} from '../src/terrain.js';
@@ -11,7 +12,7 @@ import {createHomeExample} from '../src/home-showcase.js';
 
 globalThis.ProgressEvent??=class ProgressEvent{};
 globalThis.FileReader=class FileReader{readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend?.();});}readAsDataURL(blob){blob.arrayBuffer().then(data=>{this.result='data:'+blob.type+';base64,'+Buffer.from(data).toString('base64');this.onloadend?.();});}};
-class Loader {async loadAsync(url){const data=await readFile(new URL('../public'+url,import.meta.url));return new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');}}
+class Loader {async loadAsync(url){const data=await readFile(new URL('../public'+url,import.meta.url));return configureGLTFLoader(new GLTFLoader()).parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');}}
 const scene=new THREE.Scene(),assets=new BoardAssets(),models=new BoardModels({Loader}),state=createHomeExample(),b=state.board;
 const center=b.tiles.find(t=>Math.abs(t.x)<.01&&Math.abs(t.z)<.01);
 // Visual fixture: extend the central ring to inspect joints and owner colours.

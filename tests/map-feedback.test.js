@@ -57,7 +57,7 @@ test('number obstacles grow with near zoom and enclose the actual sprite centre'
   assert.equal(near.length,board.tiles.filter(t=>t.number).length);
   for(const [index,tile] of board.tiles.filter(t=>t.number).entries()) {
     assert.ok(near[index].width>far[index].width*1.4,'near numbers cannot use a constant screen-space exclusion');
-    const p=new Vector3(tile.x,.43,tile.z).project(camera),x=(p.x+1)*500,y=(1-p.y)*300,box=near[index];
+    const p=new Vector3(tile.x,.335,tile.z).project(camera),x=(p.x+1)*500,y=(1-p.y)*300,box=near[index];
     assert.ok(x>box.x&&x<box.x+box.width&&y>box.y&&y<box.y+box.height);
   }
 });

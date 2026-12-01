@@ -6,8 +6,10 @@ import {ROBBER_SUPPORT} from './robber-support-data.js';
 import {ROBBER_URL, ROBBER_SCALE, ROBBER_HIGHLIGHT, robberSupport, createRobberOutline, positionRobberHighlight} from './robber.js';
 import {enhanceTerrainReadability,alignTerrainPalette} from './terrain-readability.js';
 import {portGeometry} from '../ports.js';
+import {PortLandmarks} from './port-landmarks.js';
 
 export const TERRAIN_URL='/assets/v9/catan/variants/models/';
+export const TERRAIN_LOD_URL='/assets/v9/catan/variants/lod/';
 export const ARCHITECTURE_URL='/assets/v9/catan_architecture/models/';
 export const PIER_URL=ARCHITECTURE_URL+'pier_detailed.glb';
 export function buildingAsset(vertex) {
@@ -21,9 +23,11 @@ export function instanceMatrix({x=0,y=0,z=0,rotationY=0,scaleX=1,scaleY=1,scaleZ
 // Each Board owns a URL cache. A disposed board never frees another board's
 // geometry, and pending loads are released after they settle.
 export class BoardModels {
-  constructor({Loader=CachedModelLoader}={}) {
+  constructor({Loader=CachedModelLoader,terrainTier='high'}={}) {
     this.library=createAssetLibrary({GLTFLoader:Loader});
+    this.setTerrainTier(terrainTier);
     this.nightUniform={value:0};this.windowMaterials=new Map();this.robberMaterials=new Set();this.robberPlacements=new Map();
+    this.robberOutlineCache={geometries:new Map(),material:null};
     this.ready=new Map();this.requests=new Map();this.failed=new Set();this.layers=new Map();this.disposed=false;
     this.pending=[];this.active=0;
   }
@@ -31,9 +35,10 @@ export class BoardModels {
     if(this.disposed)return Promise.reject(new Error('Board models disposed'));
     if(!this.requests.has(url))this.requests.set(url,new Promise((resolve,reject)=>{this.pending.push({url,resolve,reject});this.pump();}).then(gltf=>{
       if(!this.disposed){
-        if(url.startsWith(TERRAIN_URL)){
+        if(url.startsWith(TERRAIN_URL)||url.startsWith(TERRAIN_LOD_URL)){
           const resource=url.match(/catan_terrain_([a-z]+)_/)?.[1];
-          alignTerrainPalette(gltf.scene,resource);enhanceTerrainReadability(gltf.scene,resource);
+          alignTerrainPalette(gltf.scene,resource);
+          enhanceTerrainReadability(gltf.scene,resource,url.startsWith(TERRAIN_LOD_URL)?'lod':'high');
         }
         if(url.startsWith(ARCHITECTURE_URL)&&!url.endsWith('pier_detailed.glb'))gltf.scene.traverse(object=>{
           const original=object.material;
@@ -75,7 +80,11 @@ export class BoardModels {
     return this.requests.get(url);
   }
   setNight(value){this.nightUniform.value=value;}
-  choices(board) {return groupTerrainVariants(board.tiles,{seed:deriveTerrainAppearanceSeed(board),baseURL:TERRAIN_URL});}
+  setTerrainTier(tier){this.terrainTier=tier==='lod'?'lod':'high';}
+  terrainBaseURL(tier=this.terrainTier){return tier==='lod'?TERRAIN_LOD_URL:TERRAIN_URL;}
+  choices(board,tier=this.terrainTier) {
+    return groupTerrainVariants(board.tiles,{seed:deriveTerrainAppearanceSeed(board),baseURL:this.terrainBaseURL(tier)});
+  }
   pump() {
     while(!this.disposed&&this.active<4&&this.pending.length){
       const task=this.pending.shift();this.active++;
@@ -129,9 +138,14 @@ export class BoardModels {
     for(const group of this.choices(board))if(this.add(layer,group.url,group.instances,{tileIds:group.instances.map(i=>i.tileId)}))for(const item of group.instances)loaded.add(item.tileId);
     return loaded;
   }
-  ports(board,layer) {
+  ports(board,layer,landmarks) {
     const instances=board.ports.flatMap(port=>portGeometry(board,port).arms.map(({from:a,to:b})=>({x:(a.x+b.x)/2,y:-.006,z:(a.z+b.z)/2,rotationY:-Math.atan2(b.z-a.z,b.x-a.x),scaleX:Math.hypot(b.x-a.x,b.z-a.z)/.42})));
-    return this.add(layer,`${ARCHITECTURE_URL}pier_detailed.glb`,instances);
+    if(!this.add(layer,PIER_URL,instances))return false;
+    const meshes=(landmarks??(this.portLandmarks??=new PortLandmarks())).add(board,layer);
+    this.layers.get(layer).push({dispose(){
+      for(const mesh of meshes){mesh.removeFromParent();mesh.dispose();}
+    }});
+    return true;
   }
   buildings(vertices,color,layer) {
     const groups=new Map(),loaded=new Set();
@@ -145,7 +159,8 @@ export class BoardModels {
     const source=this.ready.get(group?.url),key=JSON.stringify([group?.url,rotation,Boolean(source)]);
     if(!this.robberPlacements.has(key)){
       const asset=group?.url.split('/').at(-1).replace('.glb','');
-      const baked=source&&ROBBER_SUPPORT[asset]?.poses[Math.round(rotation/(Math.PI/3))%6];
+      const support=ROBBER_SUPPORT[asset],record=group?.url.startsWith(TERRAIN_LOD_URL)?support?.lod:support;
+      const baked=source&&record?.poses[Math.round(rotation/(Math.PI/3))%6];
       this.robberPlacements.set(key,baked||robberSupport(null));
     }
     return this.robberPlacements.get(key);
@@ -154,7 +169,7 @@ export class BoardModels {
     const prior=layer.children.length;
     const loaded=this.add(layer,ROBBER_URL,[{x:tile.x+pose.x,y:pose.y,z:tile.z+pose.z,rotationY:pose.rotationY,scaleX:ROBBER_SCALE,scaleY:ROBBER_SCALE,scaleZ:ROBBER_SCALE}]);
     if(loaded)for(const body of layer.children.slice(prior)){
-      const outline=createRobberOutline(body);layer.add(outline.mesh);this.layers.get(layer).push(outline);
+      const outline=createRobberOutline(body,this.robberOutlineCache);layer.add(outline.mesh);this.layers.get(layer).push(outline);
     }
     return {...pose,loaded};
   }
@@ -175,6 +190,10 @@ export class BoardModels {
     for(const layer of [...this.layers.keys()])this.releaseLayer(layer);
     for(const task of this.pending.splice(0))task.reject(new Error('Board models disposed'));
     this.ready.clear();await this.library.dispose();this.requests.clear();this.failed.clear();
+    this.portLandmarks?.dispose();
+    for(const geometry of this.robberOutlineCache.geometries.values())geometry.dispose();
+    this.robberOutlineCache.geometries.clear();
+    this.robberOutlineCache.material?.dispose();this.robberOutlineCache.material=null;
     for(const material of this.robberMaterials)material.dispose();this.robberMaterials.clear();this.robberPlacements.clear();
     for(const material of this.windowMaterials.values())material.dispose();this.windowMaterials.clear();
   }

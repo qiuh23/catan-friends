@@ -7,13 +7,13 @@
   "up_axis": "Y",
   "full_tile_radius": 0.985,
   "center_surface_y": 0.2675,
-  "center_clear_radius": 0.34,
-  "edge_decoration_margin": 0.09,
+  "center_clear_radius": 0.35,
+  "edge_decoration_margin": 0.1,
   "static_material": "Catan_V7_Static",
   "variant_policy": "Unchanged V9 selector: board appearance seed plus stable tile ID; same resource counts, filenames and integer 60-degree rotations.",
   "replace": "Replace all 17 full terrain modules. Keep runtime numbers, pips, roads, buildings, ports, topology and invisible pick surfaces.",
-  "source_generator": "source/build_relief_preview.py + source/export_production.py",
-  "optimization_status": "Faithful export of approved geometry. No triangle decimation or Draco/meshopt compression; welded ground vertices, indexed GLTF buffers. Do not claim mobile GPU acceptance.",
+  "source_generator": "source/build_relief_preview.py + source/export_production.py + scripts/build-terrain-lod.py",
+  "optimization_status": "Lossless full-detail Meshopt and protected overview LOD.",
   "assets": [
     {
       "id": "catan_terrain_forest_01",
@@ -25,8 +25,8 @@
       "triangles": 12400,
       "materials": 1,
       "primitives": 2,
-      "bytes": 540176,
-      "sha256": "5da93a4c2e354ea37d566a1ab9f2bd36e5d445709a55e77ee8d0d37ca58fba7c",
+      "bytes": 210360,
+      "sha256": "2da9d09575859f94c400a73d52dd834ee205a32ad66485ab3fb461f1b2e6a034",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -45,14 +45,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 10636,
         "decorative_triangles_tested": 1764,
-        "minimum_center_clearance": 0.407256,
-        "minimum_edge_margin": 0.137397,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4072559700356999,
+        "minimum_edge_margin": 0.1503872430788722,
+        "minimum_corner_clearance": 0.22924799188119996,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.22924799188119996,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_forest_01.glb",
+        "bytes": 76932,
+        "sha256": "c439736bee7e79a9dfba6e53c84db1725b3454ea9ebda84bf16ab31117735dfb",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 4039,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.9585379958152771,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 2806,
+          "decorative_triangles_tested": 1233,
+          "minimum_center_clearance": 0.4072559700356999,
+          "minimum_edge_margin": 0.1503872430788722,
+          "minimum_corner_clearance": 0.22924799188119996,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.22924799188119996,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -65,8 +100,8 @@
       "triangles": 12576,
       "materials": 1,
       "primitives": 2,
-      "bytes": 554476,
-      "sha256": "7879d2b1efb1a5ce5d190b009e483f8a6f4e0f2c14f763e96b397767fd3f663e",
+      "bytes": 213840,
+      "sha256": "2cb7e62a1c03924f4e65508ee31b2608e7aec42ba63f660690642f2abd58e988",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -85,14 +120,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 10636,
         "decorative_triangles_tested": 1940,
-        "minimum_center_clearance": 0.366164,
-        "minimum_edge_margin": 0.121916,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.3661641116581027,
+        "minimum_edge_margin": 0.13490672473780774,
+        "minimum_corner_clearance": 0.26689508745242435,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_forest_02.glb",
+        "bytes": 80212,
+        "sha256": "a0afeedf90a1ba3d89fd581c95f8df331f8f13ae9f5d14d8052ec2a85d5d91fc",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 4100,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.9557958245277405,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 2782,
+          "decorative_triangles_tested": 1318,
+          "minimum_center_clearance": 0.3661641116581027,
+          "minimum_edge_margin": 0.13490672473780774,
+          "minimum_corner_clearance": 0.26689508745242435,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -105,8 +175,8 @@
       "triangles": 12224,
       "materials": 1,
       "primitives": 2,
-      "bytes": 527596,
-      "sha256": "8c9f7e16bb7c3c5088c7a7fdcf16de0c410247c36386097af607a2fc524bd8bd",
+      "bytes": 207692,
+      "sha256": "5bf1947c0a640ea85d2c9244d7b3c20aadf1dd67dfb6b295f336552ae24ac7e5",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -125,14 +195,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 10636,
         "decorative_triangles_tested": 1588,
-        "minimum_center_clearance": 0.502419,
-        "minimum_edge_margin": 0.103735,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.5024191449292629,
+        "minimum_edge_margin": 0.11672553423287013,
+        "minimum_corner_clearance": 0.3176764581309131,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_forest_03.glb",
+        "bytes": 73340,
+        "sha256": "462289718d3a4e8c94b63c39f976e14abf8dbfd12df90e11678a2bb1183ecbd4",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3964,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.7420529127120972,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 2816,
+          "decorative_triangles_tested": 1148,
+          "minimum_center_clearance": 0.5024191449292629,
+          "minimum_edge_margin": 0.11672553423287013,
+          "minimum_corner_clearance": 0.3176764581309131,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -145,8 +250,8 @@
       "triangles": 25626,
       "materials": 1,
       "primitives": 2,
-      "bytes": 1616988,
-      "sha256": "f4e08c618a8e8fe75e8e14c5424a2bfd00d53848f8b43e6b78a4038e4210b959",
+      "bytes": 641108,
+      "sha256": "ac098bffc879edae5685ef465b7a66a27b048f10ec80e4e3804cf0e8a29b1ab3",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -165,14 +270,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 17548,
         "decorative_triangles_tested": 8078,
-        "minimum_center_clearance": 0.406863,
-        "minimum_edge_margin": 0.13476,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.40686302404033736,
+        "minimum_edge_margin": 0.16132552986018323,
+        "minimum_corner_clearance": 0.26824650854210197,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_wheat_01.glb",
+        "bytes": 144200,
+        "sha256": "0d250da0eb6830f488f1c60a492ae1211bdaf04ace93a5d975df94d74e4387eb",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 6546,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5648398399353027,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 4756,
+          "decorative_triangles_tested": 1790,
+          "minimum_center_clearance": 0.40544714862871517,
+          "minimum_edge_margin": 0.15953148965708874,
+          "minimum_corner_clearance": 0.26676263765449404,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -185,8 +325,8 @@
       "triangles": 25942,
       "materials": 1,
       "primitives": 2,
-      "bytes": 1649124,
-      "sha256": "356caf20dcf6414f37ba6a420f0848614c829dc62ce8fcde223ae4b72ffe9684",
+      "bytes": 653852,
+      "sha256": "cdaeffe3b40af4dd2cd170f6a6372bd65fd9d394a5550bf2a25442df270513b5",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -205,14 +345,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 17548,
         "decorative_triangles_tested": 8394,
-        "minimum_center_clearance": 0.435075,
-        "minimum_edge_margin": 0.121817,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4350749653180856,
+        "minimum_edge_margin": 0.1493197857797265,
+        "minimum_corner_clearance": 0.3080061465254248,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_wheat_02.glb",
+        "bytes": 145484,
+        "sha256": "18cf4bee50e0644ca8ac3edd6bc2651f0e6d922995d25873fcebd42a53ad96f8",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 6590,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5761416554450989,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 4756,
+          "decorative_triangles_tested": 1834,
+          "minimum_center_clearance": 0.4415735052832933,
+          "minimum_edge_margin": 0.150469557093307,
+          "minimum_corner_clearance": 0.3080061465254248,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -225,8 +400,8 @@
       "triangles": 25930,
       "materials": 1,
       "primitives": 2,
-      "bytes": 1645380,
-      "sha256": "b6cc8525f1b2c797e312306e01bda50f55c7bd1724d3916b95e8d26877a23f7c",
+      "bytes": 651728,
+      "sha256": "94f555fe484df76f18674ab917de14d777ce3d2bf11e0b45aa724bd64733618f",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -245,14 +420,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 17548,
         "decorative_triangles_tested": 8382,
-        "minimum_center_clearance": 0.423017,
-        "minimum_edge_margin": 0.12342,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4230167146362695,
+        "minimum_edge_margin": 0.15467460517756604,
+        "minimum_corner_clearance": 0.2855285226838719,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_wheat_03.glb",
+        "bytes": 148280,
+        "sha256": "8f4ad2e1b967eff4148f587c269900575e251db741aa4dda01bf3e22297b6c3a",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 6698,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5745193958282471,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 4756,
+          "decorative_triangles_tested": 1942,
+          "minimum_center_clearance": 0.4217220740271961,
+          "minimum_edge_margin": 0.15288056497447156,
+          "minimum_corner_clearance": 0.2855285226838719,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -265,8 +475,8 @@
       "triangles": 11896,
       "materials": 1,
       "primitives": 2,
-      "bytes": 574580,
-      "sha256": "3658495808f3da8c83bfffbfa030ed0151d5b43beed2b784a62494948a1cf318",
+      "bytes": 224532,
+      "sha256": "18029b1bbbddba38acf5b8fed2238ac76c2d71884aa2f50c9c1538aa9478b592",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -285,14 +495,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 10636,
         "decorative_triangles_tested": 1260,
-        "minimum_center_clearance": 0.47432,
-        "minimum_edge_margin": 0.193435,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4743200432492428,
+        "minimum_edge_margin": 0.20642538432948254,
+        "minimum_corner_clearance": 0.2821347876084942,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_sheep_01.glb",
+        "bytes": 64364,
+        "sha256": "8877c38e16d23efb4cfcf49de49ec6be08689644febffaeec9682506dc606d37",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3648,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5564084649085999,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 2832,
+          "decorative_triangles_tested": 816,
+          "minimum_center_clearance": 0.4743200432492428,
+          "minimum_edge_margin": 0.20642538432948254,
+          "minimum_corner_clearance": 0.2821347876084942,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -305,8 +550,8 @@
       "triangles": 11766,
       "materials": 1,
       "primitives": 2,
-      "bytes": 566456,
-      "sha256": "49531a413f636100c578b874af8b2f5f0a77df9597cc3768c8db4d357a084568",
+      "bytes": 223544,
+      "sha256": "224ab16b86e077de52e9f044acd088221b182a9c4e96cbfec2b51de67fa75b55",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -325,14 +570,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 10636,
         "decorative_triangles_tested": 1130,
-        "minimum_center_clearance": 0.471103,
-        "minimum_edge_margin": 0.116848,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4711031662396015,
+        "minimum_edge_margin": 0.12983787692028992,
+        "minimum_corner_clearance": 0.24421339861418628,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.24421339861418628,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_sheep_02.glb",
+        "bytes": 63436,
+        "sha256": "3a8fc3b30d24bef69fa349bdc42fd63dfbce92158ff728ce6d55ebdd371a6d74",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3598,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.43700626492500305,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 2912,
+          "decorative_triangles_tested": 686,
+          "minimum_center_clearance": 0.4711031662396015,
+          "minimum_edge_margin": 0.12983787692028992,
+          "minimum_corner_clearance": 0.24421339861418628,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.24421339861418628,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -345,8 +625,8 @@
       "triangles": 12288,
       "materials": 1,
       "primitives": 2,
-      "bytes": 612680,
-      "sha256": "48c1aa8a4f16fe070274c926e61c59056d9f4627e0f9404cb76688fc6bcca126",
+      "bytes": 238404,
+      "sha256": "917a6ba9b32514377d4d6059b1cdf99219e55569addae164b09ab14c315b5093",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -365,14 +645,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 10636,
         "decorative_triangles_tested": 1652,
-        "minimum_center_clearance": 0.47432,
-        "minimum_edge_margin": 0.18083,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4743200432492428,
+        "minimum_edge_margin": 0.19382070378659788,
+        "minimum_corner_clearance": 0.2821347876084942,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_sheep_03.glb",
+        "bytes": 72256,
+        "sha256": "96231a1e771c60716c13527188c66b5e4dfa59c3d108908dcf6d4a500956e22c",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3812,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5844252109527588,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 2752,
+          "decorative_triangles_tested": 1060,
+          "minimum_center_clearance": 0.4743200432492428,
+          "minimum_edge_margin": 0.19382070378659788,
+          "minimum_corner_clearance": 0.2821347876084942,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -385,8 +700,8 @@
       "triangles": 3156,
       "materials": 1,
       "primitives": 2,
-      "bytes": 272916,
-      "sha256": "a8295f43caf4fb751a5e80c83f9cda6748a45e5f5c9a8b13b687df4987c5ad68",
+      "bytes": 100808,
+      "sha256": "a00f96f0256e35cba63f3dad8ecc053cc4591af8acdb36b13654415ab8dfa967",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -405,14 +720,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 2956,
         "decorative_triangles_tested": 200,
-        "minimum_center_clearance": 0.472057,
-        "minimum_edge_margin": 0.267337,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.47205703897075313,
+        "minimum_edge_margin": 0.28032740890630814,
+        "minimum_corner_clearance": 0.3446096597942158,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_ore_01.glb",
+        "bytes": 42920,
+        "sha256": "c255366dddf14074321f111a531014b8c535e9cef485cd19e0f27f0f8615a084",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 1952,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.8273220062255859,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 1752,
+          "decorative_triangles_tested": 200,
+          "minimum_center_clearance": 0.47205703897075313,
+          "minimum_edge_margin": 0.28032740890630814,
+          "minimum_corner_clearance": 0.3446096597942158,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -425,8 +775,8 @@
       "triangles": 3156,
       "materials": 1,
       "primitives": 2,
-      "bytes": 273388,
-      "sha256": "e4698ced608daf40a3a704d5cb097efc2e537981f76b59f86d8b3ea3c0db967f",
+      "bytes": 101416,
+      "sha256": "1a2f81d9ce6d51903172a035d86029242dd606bf50750cf9c883b431b4f5e39e",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -445,14 +795,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 2956,
         "decorative_triangles_tested": 200,
-        "minimum_center_clearance": 0.480042,
-        "minimum_edge_margin": 0.279424,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.48004207673397964,
+        "minimum_edge_margin": 0.29241447710430013,
+        "minimum_corner_clearance": 0.35566297409934594,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_ore_02.glb",
+        "bytes": 43660,
+        "sha256": "c475379bef3a15cd56ca2d6b28aed034b729bb5956672b692ab7df4923dfea74",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 1952,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.8528663516044617,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 1752,
+          "decorative_triangles_tested": 200,
+          "minimum_center_clearance": 0.48004207673397964,
+          "minimum_edge_margin": 0.29241447710430013,
+          "minimum_corner_clearance": 0.35566297409934594,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -465,8 +850,8 @@
       "triangles": 3156,
       "materials": 1,
       "primitives": 2,
-      "bytes": 273816,
-      "sha256": "8cd6e63ff6b4ea417f429e7955f9a6135f0e81b653ffdb57c1cdd4d095f46585",
+      "bytes": 102024,
+      "sha256": "0d1ea29f439bf3acd524fa0d6ace79da3d9629714a34bc2aaf54c980b36bfd06",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -485,14 +870,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 2956,
         "decorative_triangles_tested": 200,
-        "minimum_center_clearance": 0.462776,
-        "minimum_edge_margin": 0.26129,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4627761264647412,
+        "minimum_edge_margin": 0.27428057439471754,
+        "minimum_corner_clearance": 0.4000591232149296,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_ore_03.glb",
+        "bytes": 44044,
+        "sha256": "d5ccd86c1270d38caf8a33031f6a43dc3c1bb929b9604d6bead029f39699325c",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 1952,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.8757670521736145,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 1752,
+          "decorative_triangles_tested": 200,
+          "minimum_center_clearance": 0.4627761264647412,
+          "minimum_edge_margin": 0.27428057439471754,
+          "minimum_corner_clearance": 0.4000591232149296,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -505,8 +925,8 @@
       "triangles": 17820,
       "materials": 1,
       "primitives": 2,
-      "bytes": 795764,
-      "sha256": "4aa6e3d7ac8fa1d563d48a626f034f474e88d93420590124fd9c007417d7ccbc",
+      "bytes": 267812,
+      "sha256": "6d30fcc5577c64a6d8a802b7892f43824689953082674708d7c633af90eaa6aa",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -525,14 +945,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 17548,
         "decorative_triangles_tested": 272,
-        "minimum_center_clearance": 0.470598,
-        "minimum_edge_margin": 0.205502,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.47059837763727536,
+        "minimum_edge_margin": 0.21849281297619183,
+        "minimum_corner_clearance": 0.35958997455785624,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_clay_01.glb",
+        "bytes": 77748,
+        "sha256": "fee987f7f375708040c5cc605b824c6da535ab6e4ab7fd02ce8618e085ad5e10",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 5102,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5772514939308167,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 4830,
+          "decorative_triangles_tested": 272,
+          "minimum_center_clearance": 0.47059837763727536,
+          "minimum_edge_margin": 0.21849281297619183,
+          "minimum_corner_clearance": 0.35958997455785624,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -545,8 +1000,8 @@
       "triangles": 17820,
       "materials": 1,
       "primitives": 2,
-      "bytes": 797528,
-      "sha256": "96ec02df4bd5bb4824eb423054f4adf29850987bb8931e1a89a2d5f19ecf2207",
+      "bytes": 268764,
+      "sha256": "2a4b47ff43478b4dd9b3836ec6f07d4dc0d4456f2b5a99acce76ea37de6c88cf",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -565,14 +1020,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 17548,
         "decorative_triangles_tested": 272,
-        "minimum_center_clearance": 0.426354,
-        "minimum_edge_margin": 0.238007,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4263541253000494,
+        "minimum_edge_margin": 0.25099741892947014,
+        "minimum_corner_clearance": 0.35720606234309604,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_clay_02.glb",
+        "bytes": 75820,
+        "sha256": "e2cd155172bbac4e9408282b809c215f6f461985ed6acd8d396d180544e664f1",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 5066,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5791276693344116,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 4794,
+          "decorative_triangles_tested": 272,
+          "minimum_center_clearance": 0.4263541253000494,
+          "minimum_edge_margin": 0.25099741892947014,
+          "minimum_corner_clearance": 0.35720606234309604,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -585,8 +1075,8 @@
       "triangles": 17820,
       "materials": 1,
       "primitives": 2,
-      "bytes": 805844,
-      "sha256": "8e2c35a6e790b73ba5220b12481bea63cd1eb8a246256d3c5ecada7efd675265",
+      "bytes": 277136,
+      "sha256": "428831f776094a0fc83f64952fa177a47363c16720d894c04c71a62ac276bf6f",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -605,14 +1095,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 17548,
         "decorative_triangles_tested": 272,
-        "minimum_center_clearance": 0.492837,
-        "minimum_edge_margin": 0.211896,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4928366892749191,
+        "minimum_edge_margin": 0.2248861811077294,
+        "minimum_corner_clearance": 0.3454631384314533,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_clay_03.glb",
+        "bytes": 81992,
+        "sha256": "3450a1d9965d5e7e6e38295d72b2ad7a126856aaa7d3f4ed64d5ffa222491dc3",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 5202,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.6123825907707214,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 4930,
+          "decorative_triangles_tested": 272,
+          "minimum_center_clearance": 0.4928366892749191,
+          "minimum_edge_margin": 0.2248861811077294,
+          "minimum_corner_clearance": 0.3454631384314533,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -625,8 +1150,8 @@
       "triangles": 17680,
       "materials": 1,
       "primitives": 2,
-      "bytes": 766392,
-      "sha256": "32ea24a1eeea4e38d02576a632fc19a207d7a2c3bc8de2051ca0b149ed79c161",
+      "bytes": 305440,
+      "sha256": "d12fc643acb39eb90a54c1ca6a40ddac0d680e98ec138415c0b88cda2d8eee77",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -645,14 +1170,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 17548,
         "decorative_triangles_tested": 132,
-        "minimum_center_clearance": 0.525451,
-        "minimum_edge_margin": 0.24881,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.5254513916890801,
+        "minimum_edge_margin": 0.26180079591166117,
+        "minimum_corner_clearance": 0.3643606410621716,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_desert_01.glb",
+        "bytes": 57216,
+        "sha256": "96873d51faccc415067ae42e034ed1405f480b385db7f4b52a49c53bb538a70c",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 4486,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5313414335250854,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 4354,
+          "decorative_triangles_tested": 132,
+          "minimum_center_clearance": 0.5254513916890801,
+          "minimum_edge_margin": 0.26180079591166117,
+          "minimum_corner_clearance": 0.3643606410621716,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     },
     {
@@ -665,8 +1225,8 @@
       "triangles": 17614,
       "materials": 1,
       "primitives": 2,
-      "bytes": 761248,
-      "sha256": "0f6d0351c1a3a741d3f6f26778241c2080f5c9d6b4459ca19b3162066ef6818b",
+      "bytes": 303724,
+      "sha256": "d90e414a363351316f724b49c1dcdf40ce4dab92454267ea064cc4064e192949",
       "bounds_min_xyz": [
         -0.853035032749176,
         0.0,
@@ -685,14 +1245,49 @@
       "rotation_y_radians": "n * PI / 3, n in 0..5",
       "rotation_restrictions": "60 degree steps only; scale=1, no nonuniform scaling",
       "validation": {
-        "method": "True projected triangle minimum distance to origin; all mesh vertices against six hex half-spaces. Ground excluded deliberately.",
+        "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+        "ground_triangles": 17548,
         "decorative_triangles_tested": 66,
-        "minimum_center_clearance": 0.490363,
-        "minimum_edge_margin": 0.215426,
-        "required_center_radius": 0.34,
-        "required_edge_margin": 0.09,
+        "minimum_center_clearance": 0.4903627245730366,
+        "minimum_edge_margin": 0.22841663722865246,
+        "minimum_corner_clearance": 0.512748547858596,
+        "required_center_radius": 0.35,
+        "required_edge_margin": 0.1,
+        "required_corner_clearance": 0.25,
         "pass": true,
         "violations": []
+      },
+      "compression": "EXT_meshopt_compression",
+      "lod": {
+        "file": "lod/catan_terrain_desert_02.glb",
+        "bytes": 53652,
+        "sha256": "6be66d633f816cff774ea364f1b99ba9acb6e3e2461e2052aa09b2b8bf0f2cd4",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 4286,
+        "primitives": 2,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5480154156684875,
+          0.9850000143051147
+        ],
+        "validation": {
+          "method": "Projected triangle interiors and segments; six hex half-spaces and corners.",
+          "ground_triangles": 4220,
+          "decorative_triangles_tested": 66,
+          "minimum_center_clearance": 0.4903627245730366,
+          "minimum_edge_margin": 0.22841663722865246,
+          "minimum_corner_clearance": 0.512748547858596,
+          "required_center_radius": 0.35,
+          "required_edge_margin": 0.1,
+          "required_corner_clearance": 0.25,
+          "pass": true,
+          "violations": []
+        }
       }
     }
   ]

@@ -4,16 +4,15 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { createBoard } from '../shared/board.js';
 import { Board } from '../src/board3d.js';
 import { boardFrame } from '../src/board-frame.js';
+import { portGeometry } from '../src/ports.js';
+import { terrainFitPoints } from '../src/visuals/terrain-readability.js';
 
 function cameraFixture(width,height,padding,expanded=false) {
   const b=createBoard(()=>.43,{playerExpansion:expanded?'five-six-2025':'base'}),view=Object.create(Board.prototype);
   Object.assign(view,{width,height,padding,boardScale:1,camera:new PerspectiveCamera(34,width/height,.1,150),
     controls:{target:new Vector3(),update(){view.camera.lookAt(this.target);view.camera.updateMatrixWorld();}},invalidate(){}});
-  view.fitPoints=[...b.vertices.map(v=>({...v,y:.4})),...b.tiles.map(t=>({...t,y:1}))];
-  view.portBounds=b.ports.map(p=>{
-    const a=b.vertices[p.vertices[0]],c=b.vertices[p.vertices[1]],x=(a.x+c.x)/2,z=(a.z+c.z)/2,l=Math.hypot(x,z);
-    return {x:x+x/l*.69,y:.4,z:z+z/l*.69};
-  });
+  view.fitPoints=terrainFitPoints(b);
+  view.portBounds=b.ports.map(port=>({...portGeometry(b,port).label3d,y:.36}));
   view.camera.position.set(6.5,11,12);view.updateProjection();view.fit(false);return view;
 }
 
@@ -24,7 +23,7 @@ test('base and expanded island geometry plus every port fit inside stable HUD bo
     const view=cameraFixture(width,height,{top,bottom,left:12,right:12},expanded),f=view.viewportFrame;
     const points=view.fitPoints.map(p=>new Vector3(p.x,p.y,p.z));
     const right=new Vector3().setFromMatrixColumn(view.camera.matrixWorld,0),up=new Vector3().setFromMatrixColumn(view.camera.matrixWorld,1);
-    for(const p of view.portBounds)for(const dx of [-.46,.46])for(const dy of [-.23,.23])points.push(new Vector3(p.x,p.y,p.z).addScaledVector(right,dx).addScaledVector(up,dy));
+    for(const p of view.portBounds)for(const dx of [-.28,.28])for(const dy of [-.145,.145])points.push(new Vector3(p.x,p.y,p.z).addScaledVector(right,dx).addScaledVector(up,dy));
     for(const p of points) {
       p.project(view.camera);
       assert.ok(Math.abs(p.x-f.centerX)<=f.halfWidth*1.007,`port or geometry clips horizontally at ${width}×${height}`);
@@ -76,7 +75,7 @@ test('a short portrait uses more available width while its initial map and ports
   const bounds=()=>{
     const right=new Vector3().setFromMatrixColumn(view.camera.matrixWorld,0),up=new Vector3().setFromMatrixColumn(view.camera.matrixWorld,1);
     const points=view.fitPoints.map(p=>new Vector3(p.x,p.y,p.z));
-    for(const p of view.portBounds)for(const x of [-.46,.46])for(const y of [-.23,.23])points.push(new Vector3(p.x,p.y,p.z).addScaledVector(right,x).addScaledVector(up,y));
+    for(const p of view.portBounds)for(const x of [-.28,.28])for(const y of [-.145,.145])points.push(new Vector3(p.x,p.y,p.z).addScaledVector(right,x).addScaledVector(up,y));
     const projected=points.map(p=>p.project(view.camera)),f=view.viewportFrame;
     for(const p of projected){assert.ok(Math.abs(p.x-f.centerX)<=f.halfWidth*1.007);assert.ok(Math.abs(p.y-f.centerY)<=f.halfHeight*1.007);}
     return Math.max(...projected.map(p=>p.x))-Math.min(...projected.map(p=>p.x));

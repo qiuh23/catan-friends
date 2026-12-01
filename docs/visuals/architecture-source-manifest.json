@@ -1,16 +1,16 @@
 {
-  "blender": "4.3.2",
+  "blender": "5.3.0",
   "units": "Existing Catan board units; GLB Y-up; bottom anchor",
   "assets": [
     {
       "id": "village_timber",
       "file": "models/village_timber.glb",
-      "triangles": 4500,
+      "triangles": 707,
       "primitives": 2,
       "dimensions_xyz": [
-        0.4099999964237213,
-        0.4569999873638153,
-        0.4099999964237213
+        0.33000001311302185,
+        0.37599998712539673,
+        0.30000001192092896
       ],
       "placement_y": 0.27,
       "nodes": [
@@ -18,18 +18,20 @@
         "village_timber_owner"
       ],
       "root": "Catan_village_timber",
-      "bytes": 471512,
-      "sha256": "b594828b07d2bdee487a761c653ff264775f156c742ff73e9225697c2115459c"
+      "bytes": 20860,
+      "sha256": "278e676e9860a9c45532acf4b02e27669ec9ab57f945d3083e084246195c0ac3",
+      "blender": "5.3.0",
+      "compression": "EXT_meshopt_compression"
     },
     {
       "id": "village_dormer",
       "file": "models/village_dormer.glb",
-      "triangles": 6912,
+      "triangles": 780,
       "primitives": 2,
       "dimensions_xyz": [
-        0.4099999964237213,
-        0.4455000162124634,
-        0.4099999964237213
+        0.3400000035762787,
+        0.3779999911785126,
+        0.3100000023841858
       ],
       "placement_y": 0.27,
       "nodes": [
@@ -37,18 +39,20 @@
         "village_dormer_owner"
       ],
       "root": "Catan_village_dormer",
-      "bytes": 688920,
-      "sha256": "167ef58853e7101116c6c2cd29b031fa0f98cca9fee2e8343cf393a3c647a662"
+      "bytes": 22856,
+      "sha256": "56f21dd1a06ce46a1ec42a0aba27a155c180302e59d632279004b43a823d8d35",
+      "blender": "5.3.0",
+      "compression": "EXT_meshopt_compression"
     },
     {
       "id": "city_citadel",
       "file": "models/city_citadel.glb",
-      "triangles": 5084,
+      "triangles": 1545,
       "primitives": 2,
       "dimensions_xyz": [
-        0.4699999988079071,
-        0.5690000057220459,
-        0.4699999988079071
+        0.46000000834465027,
+        0.7900000214576721,
+        0.4399999976158142
       ],
       "placement_y": 0.27,
       "nodes": [
@@ -56,18 +60,20 @@
         "city_citadel_owner"
       ],
       "root": "Catan_city_citadel",
-      "bytes": 502560,
-      "sha256": "d738448f4bc2828d7c67c17d9b3b53defab12d6aa8814f61aab5ab1d63ad9134"
+      "bytes": 41644,
+      "sha256": "ede1ea1f56e6d350d65d8c3896b69ac91c99c798852dc2759a7049e10758fbe8",
+      "blender": "5.3.0",
+      "compression": "EXT_meshopt_compression"
     },
     {
       "id": "city_clockhall",
       "file": "models/city_clockhall.glb",
-      "triangles": 6908,
+      "triangles": 1533,
       "primitives": 2,
       "dimensions_xyz": [
-        0.4699999988079071,
-        0.5839999914169312,
-        0.4699999988079071
+        0.46000000834465027,
+        0.8140000104904175,
+        0.4399999976158142
       ],
       "placement_y": 0.27,
       "nodes": [
@@ -75,8 +81,10 @@
         "city_clockhall_owner"
       ],
       "root": "Catan_city_clockhall",
-      "bytes": 685640,
-      "sha256": "498f4462503259d147a4038f6933aea7a853cd9e80c279932c789f89ce4b087e"
+      "bytes": 41984,
+      "sha256": "3e31f24256e1522da446dcaab6d29e619ffbfbf5a7fbad0620f1e9eec77dc0ca",
+      "blender": "5.3.0",
+      "compression": "EXT_meshopt_compression"
     },
     {
       "id": "lighthouse",
@@ -94,7 +102,8 @@
       ],
       "root": "Catan_lighthouse",
       "bytes": 82564,
-      "sha256": "9ded554cac4ea176b74e9463feb17911cb93df095cb77ae53c7c63c61d0ab2fb"
+      "sha256": "9ded554cac4ea176b74e9463feb17911cb93df095cb77ae53c7c63c61d0ab2fb",
+      "blender": "4.3.2"
     },
     {
       "id": "cargo_cluster",
@@ -112,7 +121,8 @@
       ],
       "root": "Catan_cargo_cluster",
       "bytes": 96608,
-      "sha256": "387215b53273a35c3e0c3c5cbe28d85b5da27af71266b02062cfe56ade6db470"
+      "sha256": "387215b53273a35c3e0c3c5cbe28d85b5da27af71266b02062cfe56ade6db470",
+      "blender": "4.3.2"
     },
     {
       "id": "pier_detailed",
@@ -129,8 +139,10 @@
         "pier_detailed_static"
       ],
       "root": "Catan_pier_detailed",
-      "bytes": 165424,
-      "sha256": "57e2ea4ff63049c4bf7c37a493f2c7e3f3df5cd755ee3e8c6891781031b8a817"
+      "bytes": 76308,
+      "sha256": "625872b1c47def4ece109e4f62bc6fbdb2bb80dcf6f7cfd144262b8886f297a2",
+      "blender": "5.3.0",
+      "compression": "EXT_meshopt_compression"
     },
     {
       "id": "harbor_house",
@@ -148,7 +160,8 @@
       ],
       "root": "Catan_harbor_house",
       "bytes": 304888,
-      "sha256": "097fd605dd5a6c5f7acdbd0064ba4157cf907249e368564162ac7c69211a4dc4"
+      "sha256": "097fd605dd5a6c5f7acdbd0064ba4157cf907249e368564162ac7c69211a4dc4",
+      "blender": "4.3.2"
     }
   ],
   "version": "v7",

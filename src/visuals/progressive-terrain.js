@@ -21,28 +21,46 @@ export class ProgressiveTerrain {
     if(board.ports.length)this.parts.set(PIER_URL,{status:'pending',placeholder:null,display:null});
     this.update({immediate:true});
   }
+  retarget(){
+    if(!this.board)return;
+    const previous=new Map(this.groups.map(group=>[group.asset,this.parts.get(group.url)]));
+    const pier=this.parts.get(PIER_URL);
+    this.groups=this.models.choices(this.board);
+    this.parts=new Map(this.groups.map(group=>{
+      const part=previous.get(group.asset);part.group=group;
+      return [group.url,part];
+    }));
+    if(pier)this.parts.set(PIER_URL,pier);
+  }
+  displayedGroups(){
+    return [...this.parts.values()].flatMap(part=>part.displayGroup?[part.displayGroup]:[]);
+  }
   update({immediate=false,reducedMotion=false,now=performance.now()}={}){
     let changed=false;
     for(const [url,part]of this.parts){
       const status=this.models.ready.has(url)?'ready':this.models.failed.has(url)?'failed':'pending';
-      if(part.display&&part.status===status)continue;
+      part.status=status;
       if(status==='pending'){
-        part.status='pending';
         if(!part.display&&!part.placeholder&&part.tiles){const holder=new THREE.Group();buildTileTerrain(part.tiles,this.assets,holder,{placeholder:true});part.placeholder=this.attach(holder);changed=true;}
         continue;
       }
-      // An explicit retry can replace a failed fallback, without rebuilding any
-      // already-complete tiles. Finish any older transition before replacing it.
+      if(part.display&&(status==='failed'||part.displayUrl===url))continue;
+      // Keep the previous tier until its replacement is ready. Only a cold
+      // reveal fades in, so a tier swap never exposes the colored placeholder.
       this.finishPart(part);
-      if(part.display)this.release(part.display);
+      const previous=part.display;
       const holder=new THREE.Group();
       if(status==='ready'){
         if(part.group)this.models.add(holder,url,part.group.instances,{tileIds:part.group.instances.map(i=>i.tileId)});
-        else this.models.ports(this.board,holder);
+        else this.models.ports(this.board,holder,this.assets.portLandmarks);
       }else if(part.tiles)buildTileTerrain(part.tiles,this.assets,holder);
       else buildTerrain(this.board,this.assets,holder,{loadedTiles:new Set(this.board.tiles.map(t=>t.id)),coast:false});
-      part.display=this.attach(holder);part.status=status;changed=true;
-      if(immediate||reducedMotion){if(part.placeholder)this.release(part.placeholder);part.placeholder=null;}
+      part.display=this.attach(holder);
+      part.displayUrl=status==='ready'?url:null;
+      part.displayGroup=part.displayUrl?part.group:null;
+      if(previous)this.release(previous);
+      changed=true;
+      if(previous||immediate||reducedMotion){if(part.placeholder)this.release(part.placeholder);part.placeholder=null;}
       else {
         const materials=[];
         for(const mesh of part.display.nodes){
@@ -73,11 +91,11 @@ export class ProgressiveTerrain {
       if(part.status==='ready')tiles+=part.tiles?.length||0;
       else if(part.status==='failed')failed++;else pending++;
     }
-    return {version:9,tiles,total:this.board?.tiles.length||0,ports:this.parts.get(PIER_URL)?.status==='ready',pending,failed};
+    return {version:9,tier:this.models.terrainTier,tiles,total:this.board?.tiles.length||0,ports:this.parts.get(PIER_URL)?.status==='ready',pending,failed};
   }
   dispose(){
     for(const fade of [...this.fades])this.finish(fade);
     for(const part of this.parts.values()){if(part.placeholder)this.release(part.placeholder);if(part.display)this.release(part.display);}
-    this.parts.clear();
+    this.parts.clear();this.board=null;this.groups=[];
   }
 }
