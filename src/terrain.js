@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import {portGeometry} from './ports.js';
 import {createPavingGeometry} from './visuals/road-geometry.js';
+import {PortLandmarks} from './visuals/port-landmarks.js';
 
 export const terrain = {wood:0x477e5f,brick:0xb97854,sheep:0x7d9c4f,wheat:0xb08f31,ore:0x6d8794,desert:0xdfc88d};
 
 // Every board owns its pool. Rebuilding a layer releases instances, not shared assets.
 export class BoardAssets {
-  constructor() {
+  constructor({createCanvas=()=>document.createElement('canvas')}={}) {
+    this.createCanvas=createCanvas;
+    this.portLandmarks=new PortLandmarks();
     this.geometries = {
       hex:new THREE.CylinderGeometry(1,1,1,6),
       cone:new THREE.ConeGeometry(1,1,6),
@@ -33,6 +36,7 @@ export class BoardAssets {
   }
   dispose() {
     this.disposed=true;
+    this.portLandmarks.dispose();
     for(const g of Object.values(this.geometries))g.dispose();
     for(const m of this.materials.values())m.dispose();
     for(const t of this.textures.values())t.dispose();
@@ -133,7 +137,8 @@ export function buildTileTerrain(tiles,assets,group,{placeholder=false}={}) {
     batch.tile=tile.id;
     batch.add('hex',0xb29b70,tile.x,.075,tile.z,.99,.18,.99);
     batch.add('hex',0xe7d7a6,tile.x,.18,tile.z,.985,.05,.985);
-    batch.add('hex',terrain[tile.resource],tile.x,placeholder?.215:.235,tile.z,.942,placeholder?.05:.075,.942);
+    // Match the GLB's center surface so the token sits on either presentation.
+    batch.add('hex',terrain[tile.resource],tile.x,.23,tile.z,.942,.075,.942);
     if(!placeholder)scenery(tile,batch);
   }
   batch.finish(group);
@@ -160,4 +165,5 @@ export function buildTerrain(board,assets,group,{loadedTiles=new Set(),loadedPor
     }
   }
   batch.finish(group);
+  if(!loadedPorts)assets.portLandmarks.add(board,group);
 }

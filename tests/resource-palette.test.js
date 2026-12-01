@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {terrain} from '../src/terrain.js';
 import {resourceIllustration} from '../src/icons.js';
 import {alignTerrainPalette,TERRAIN_SURFACE} from '../src/visuals/terrain-readability.js';
@@ -10,7 +11,7 @@ import {BoardModels,TERRAIN_URL} from '../src/visuals/board-models.js';
 import {COLORS} from '../shared/board.js';
 import {createHomeExample} from '../src/home-showcase.js';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
-const parse=async file=>{const b=await readFile(new URL('../public'+file,import.meta.url));return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');};
+const parse=async file=>{const b=await readFile(new URL('../public'+file,import.meta.url));return configureGLTFLoader(new GLTFLoader()).parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');};
 const mapping={forest:'wood',clay:'brick',sheep:'sheep',wheat:'wheat',ore:'ore'};
 const colors={wood:'#397456',brick:'#ae674a',sheep:'#66863e',wheat:'#a28027',ore:'#637e8c'};
 

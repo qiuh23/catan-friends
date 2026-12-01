@@ -1,43 +1,114 @@
 // Offline grouping only. Runtime uses small baked ranges, never mesh clustering.
-import {readFile,readdir,writeFile} from 'node:fs/promises';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-const dir=new URL('../public/assets/v9/catan/variants/models/',import.meta.url),result={};
+import {readFile,readdir,writeFile} from 'node:fs/promises';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
+
+const root=new URL('../public/assets/v9/catan/variants/',import.meta.url);
+const loader=configureGLTFLoader(new GLTFLoader());
 const targets={forest:1.18,wheat:1.20,sheep:1.55,ore:1.50,clay:1.50,desert:1.30};
-for(const file of await readdir(dir)){
- const b=await readFile(new URL(file,dir)),{scene}=await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');const mesh=scene.children.find(x=>x.name.endsWith('_decoration'));const g=mesh.geometry,p=g.attributes.position,idx=g.index.array,parent=Array.from({length:p.count},(_,i)=>i),seen=new Map();const root=i=>parent[i]===i?i:parent[i]=root(parent[i]);const union=(a,b)=>parent[root(b)]=root(a);
- for(let i=0;i<p.count;i++){const key=[p.getX(i),p.getY(i),p.getZ(i)].map(n=>Math.round(n*1e5)).join(',');if(seen.has(key))union(i,seen.get(key));else seen.set(key,i);}
- for(let i=0;i<idx.length;i+=3){union(idx[i],idx[i+1]);union(idx[i],idx[i+2]);}
- const by=new Map();for(let i=0;i<p.count;i++){const r=root(i);if(!by.has(r))by.set(r,{ids:[],min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]});const c=by.get(r);c.ids.push(i);for(let a=0;a<3;a++){const n=p.array[i*3+a];c.min[a]=Math.min(c.min[a],n);c.max[a]=Math.max(c.max[a],n);}}
- let groups=[...by.values()],merges=0;
- // Group overlapping parts of one tree/sheep/sheaf, never infer from appearance RNG.
- for(let changed=true;changed;){changed=false;outer:for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++)if(groups[i].min.every((n,a)=>n<=groups[j].max[a]+.012&&groups[i].max[a]>=groups[j].min[a]-.012)){
-  const a=groups[i],b=groups[j];a.ids.push(...b.ids);a.min=a.min.map((n,k)=>Math.min(n,b.min[k]));a.max=a.max.map((n,k)=>Math.max(n,b.max[k]));groups.splice(j,1);merges++;changed=true;break outer;
- }}
- const resource=file.match(/catan_terrain_([a-z]+)_/)[1],rows=[];
- for(const group of groups){
-  const cx=(group.min[0]+group.max[0])/2,cz=(group.min[2]+group.max[2])/2,ids=new Set(group.ids);
-  const triangles=[];for(let i=0;i<idx.length;i+=3)if(ids.has(idx[i]))triangles.push([idx[i],idx[i+1],idx[i+2]]);
-  const vertexClearance=scale=>{
-   let minimum=Infinity;
-   for(const triangle of triangles){const v=triangle.map(i=>[cx+(p.getX(i)-cx)*scale,cz+(p.getZ(i)-cz)*scale]);
-    for(let a=0;a<6;a++){const vx=Math.cos(Math.PI/6+a*Math.PI/3),vz=Math.sin(Math.PI/6+a*Math.PI/3);
-     for(let i=0;i<3;i++){const [x,z]=v[i],[bx,bz]=v[(i+1)%3],dx=bx-x,dz=bz-z,t=Math.max(0,Math.min(1,((vx-x)*dx+(vz-z)*dz)/(dx*dx+dz*dz)||0));minimum=Math.min(minimum,Math.hypot(x+t*dx-vx,z+t*dz-vz));}
-    }
-   }return minimum;
-  };
-  const vertexMargin=Math.min(.25,vertexClearance(1));
-  const safe=scale=>{
-   if(vertexClearance(scale)<vertexMargin-1e-7)return false;
-   const point=i=>[cx+(p.getX(i)-cx)*scale,cz+(p.getZ(i)-cz)*scale];
-   for(const i of group.ids){const [x,z]=point(i);for(let a=0;a<6;a++)if(x*Math.cos(a*Math.PI/3)+z*Math.sin(a*Math.PI/3)>Math.sqrt(3)/2-.10)return false;}
-   for(const triangle of triangles){const v=triangle.map(point);for(let i=0;i<3;i++){const [x,z]=v[i],[bx,bz]=v[(i+1)%3],dx=bx-x,dz=bz-z,t=Math.max(0,Math.min(1,-(x*dx+z*dz)/(dx*dx+dz*dz)||0));if(Math.hypot(x+t*dx,z+t*dz)<.35)return false;}}
-   return true;
-  };
-  let low=1,high=targets[resource];for(let i=0;i<20;i++){const mid=(low+high)/2;if(safe(mid))low=mid;else high=mid;}
-  const scale=Math.floor(low*10000)/10000,ranges=[];group.ids.sort((a,b)=>a-b);for(const id of group.ids){const last=ranges.at(-1);if(last&&last[1]===id)last[1]++;else ranges.push([id,id+1]);}
-  rows.push({center:[cx,cz],scale,ranges});
- }
- result[mesh.name]={vertices:p.count,groups:rows};
- console.log(file,rows.map(g=>g.scale));
+const normals=Array.from({length:6},(_,i)=>[Math.cos(i*Math.PI/3),Math.sin(i*Math.PI/3)]);
+const corners=normals.map((_,i)=>[Math.cos((i+.5)*Math.PI/3),Math.sin((i+.5)*Math.PI/3)]);
+const physicalCorners=corners.map(([x,z])=>[x*.985,z*.985]);
+
+function triangleClearance(points,vx,vz){
+  let minimum=Infinity,positive=true,negative=true;
+  for(let i=0;i<3;i++){
+    const [ax,az]=points[i],[bx,bz]=points[(i+1)%3],x=ax-vx,z=az-vz,dx=bx-ax,dz=bz-az;
+    const cross=x*dz-z*dx;
+    positive&&=cross>0;negative&&=cross<0;
+    const t=Math.max(0,Math.min(1,-(x*dx+z*dz)/(dx*dx+dz*dz)||0));
+    minimum=Math.min(minimum,Math.hypot(x+t*dx,z+t*dz));
+  }
+  return positive||negative?0:minimum;
 }
 
-await writeFile(new URL('../src/visuals/terrain-decoration-layout.js',import.meta.url),'// Generated from the existing GLB decoration parts by bake-terrain-readability.mjs.\nexport const DECORATION_LAYOUT='+JSON.stringify(result)+';\n');
+function decorationGroups(position,index){
+  const parent=Array.from({length:position.count},(_,i)=>i),seen=new Map();
+  const root=i=>parent[i]===i?i:parent[i]=root(parent[i]);
+  const union=(a,b)=>{parent[root(b)]=root(a);};
+  for(let i=0;i<position.count;i++){
+    const key=[position.getX(i),position.getY(i),position.getZ(i)].map(n=>Math.round(n*1e5)).join(',');
+    if(seen.has(key))union(i,seen.get(key));else seen.set(key,i);
+  }
+  for(let i=0;i<index.length;i+=3){union(index[i],index[i+1]);union(index[i],index[i+2]);}
+  const components=new Map();
+  for(let i=0;i<position.count;i++){
+    const r=root(i);
+    if(!components.has(r))components.set(r,{ids:[],min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]});
+    const component=components.get(r);
+    component.ids.push(i);
+    for(let axis=0;axis<3;axis++){
+      const value=position.getComponent(i,axis);
+      component.min[axis]=Math.min(component.min[axis],value);
+      component.max[axis]=Math.max(component.max[axis],value);
+    }
+  }
+  // Group overlapping parts of one tree, sheep or sheaf.
+  const groups=[...components.values()];
+  for(let changed=true;changed;){
+    changed=false;
+    outer:for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++){
+      const a=groups[i],b=groups[j];
+      if(!a.min.every((n,k)=>n<=b.max[k]+.012&&a.max[k]>=b.min[k]-.012))continue;
+      a.ids.push(...b.ids);
+      a.min=a.min.map((n,k)=>Math.min(n,b.min[k]));
+      a.max=a.max.map((n,k)=>Math.max(n,b.max[k]));
+      groups.splice(j,1);changed=true;break outer;
+    }
+  }
+  return groups;
+}
+
+function bakeGroup(group,position,index,target){
+  const cx=(group.min[0]+group.max[0])/2,cz=(group.min[2]+group.max[2])/2;
+  const ids=new Set(group.ids),triangles=[];
+  for(let i=0;i<index.length;i+=3)if(ids.has(index[i]))triangles.push([index[i],index[i+1],index[i+2]]);
+  const point=(i,scale)=>[Math.fround(cx+(position.getX(i)-cx)*scale),Math.fround(cz+(position.getZ(i)-cz)*scale)];
+  const points=scale=>triangles.map(triangle=>triangle.map(i=>point(i,scale)));
+  const cornerClearance=(projected,vertices)=>{
+    let minimum=Infinity;
+    for(const triangle of projected)for(const [x,z]of vertices)minimum=Math.min(minimum,triangleClearance(triangle,x,z));
+    return minimum;
+  };
+  const original=points(1);
+  const cornerMargins=[corners,physicalCorners].map(vertices=>Math.min(.25,cornerClearance(original,vertices)));
+  const safe=scale=>{
+    for(const i of ids){
+      const [x,z]=point(i,scale);
+      if(normals.some(([nx,nz])=>x*nx+z*nz>.985*Math.sqrt(3)/2-.10))return false;
+    }
+    const projected=points(scale);
+    if(projected.some(triangle=>triangleClearance(triangle,0,0)<.35))return false;
+    return [corners,physicalCorners].every((vertices,i)=>cornerClearance(projected,vertices)>=cornerMargins[i]-1e-7);
+  };
+  if(!safe(1))throw new Error('Source decoration violates a protected lane');
+  let low=1,high=target;
+  for(let i=0;i<20;i++){
+    const mid=(low+high)/2;
+    if(safe(mid))low=mid;else high=mid;
+  }
+  const scale=Math.floor(low*10000)/10000,ranges=[];
+  group.ids.sort((a,b)=>a-b);
+  for(const id of group.ids){
+    const last=ranges.at(-1);
+    if(last&&last[1]===id)last[1]++;else ranges.push([id,id+1]);
+  }
+  return {center:[cx,cz],scale,ranges};
+}
+
+const result={};
+for(const [dir,tier]of [['models','high'],['lod','lod']]){
+  const folder=new URL(dir+'/',root);
+  for(const file of (await readdir(folder)).filter(file=>file.endsWith('.glb'))){
+    const bytes=await readFile(new URL(file,folder));
+    const {scene}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+    const mesh=scene.children.find(x=>x.name.endsWith('_decoration'));
+    const {attributes:{position},index:{array:index}}=mesh.geometry;
+    const resource=file.match(/catan_terrain_([a-z]+)_/)[1];
+    const groups=decorationGroups(position,index).map(group=>bakeGroup(group,position,index,targets[resource]));
+    (result[mesh.name]??=[]).push({tier,vertices:position.count,groups});
+    console.log(tier,file,groups.map(group=>group.scale));
+  }
+}
+await writeFile(new URL('../src/visuals/terrain-decoration-layout.js',import.meta.url),
+  '// Generated from the High and LOD GLBs by bake-terrain-readability.mjs.\nexport const DECORATION_LAYOUT='+JSON.stringify(result)+';\n');

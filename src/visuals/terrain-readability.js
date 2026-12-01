@@ -2,6 +2,7 @@ import {portGeometry} from '../ports.js';
 import {DECORATION_LAYOUT} from './terrain-decoration-layout.js';
 import {Color,SRGBColorSpace} from 'three';
 import {terrain} from '../terrain.js';
+import {PORT_LANDMARK_BOUNDS,PORT_LANDMARK_Y} from './port-landmarks.js';
 
 // V9 stores linear-space vertex colors: calibrate those actual rendered colors,
 // not the shared material (which would also tint wool, trunks and earth rims).
@@ -47,7 +48,7 @@ export function alignTerrainPalette(scene,resource){
 export const TERRAIN_SURFACE=.2675;
 export const RESOURCE_HEIGHT=Object.freeze({forest:1.24,wheat:1.65,sheep:1.55,ore:1.30,clay:1.48,desert:1.25});
 export function readableHeight(y,resource){return y<=TERRAIN_SURFACE?y:TERRAIN_SURFACE+(y-TERRAIN_SURFACE)*(RESOURCE_HEIGHT[resource]??1);}
-export function enhanceTerrainReadability(scene,resource){
+export function enhanceTerrainReadability(scene,resource,tier='high'){
   if(!RESOURCE_HEIGHT[resource]||scene.userData.terrainReadability)return;
   scene.traverse(mesh=>{
     if(!mesh.isMesh||!/_ground$|_decoration$/.test(mesh.name))return;
@@ -55,7 +56,11 @@ export function enhanceTerrainReadability(scene,resource){
     for(let i=0;i<position.count;i++)position.setY(i,readableHeight(position.getY(i),resource));
     // Widen recognizable clusters about their own centres, rather than scaling
     // the whole hex. Offline bounds cap each cluster before the token/edge lanes.
-    const layout=DECORATION_LAYOUT[mesh.name];
+    const layouts=DECORATION_LAYOUT[mesh.name];
+    const layout=Array.isArray(layouts)
+      ? layouts.find(entry=>entry.vertices===position.count&&entry.tier===tier)
+        ?? layouts.find(entry=>entry.vertices===position.count)
+      : layouts;
     if(layout?.vertices===position.count)for(const {center:[x,z],scale,ranges}of layout.groups)for(const [start,end]of ranges)for(let i=start;i<end;i++){
       position.setX(i,x+(position.getX(i)-x)*scale);position.setZ(i,z+(position.getZ(i)-z)*scale);
     }
@@ -69,8 +74,12 @@ export function enhanceTerrainReadability(scene,resource){
 export function terrainFitPoints(board){
   const points=board.vertices.flatMap(v=>[0,1.2].map(y=>({x:v.x,y,z:v.z})));
   // Include the low pier feet too, not only their higher floating labels.
-  for(const port of board.ports){const {normal,arms}=portGeometry(board,port);
+  for(const port of board.ports){const {normal,tangent,arms,landmark}=portGeometry(board,port);
     for(const arm of arms)for(const end of [arm.from,arm.to])for(const side of [-.09,.09])for(const y of [-.01,.25])points.push({x:end.x-normal.z*side,y,z:end.z+normal.x*side});
+    const {x,z,height}=PORT_LANDMARK_BOUNDS;
+    for(const length of [-x,x])for(const width of [-z,z])for(const y of [PORT_LANDMARK_Y,PORT_LANDMARK_Y+height]){
+      points.push({x:landmark.x+normal.x*length+tangent.x*width,y,z:landmark.z+normal.z*length+tangent.z*width});
+    }
   }
   return points;
 }

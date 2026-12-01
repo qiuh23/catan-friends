@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {BoardModels,TERRAIN_URL,ARCHITECTURE_URL,buildingAsset} from '../src/visuals/board-models.js';
+import {BoardModels,TERRAIN_URL,TERRAIN_LOD_URL,ARCHITECTURE_URL,PIER_URL,buildingAsset} from '../src/visuals/board-models.js';
 import {createModelByteCache} from '../src/visuals/model-byte-cache.js';
 import {ProgressiveTerrain} from '../src/visuals/progressive-terrain.js';
 import {BoardAssets,clearLayer} from '../src/terrain.js';
 import {createBoard} from '../shared/board.js';
 import {ROBBER_URL} from '../src/visuals/robber.js';
+import {boardScene} from './fixtures/board-scene.js';
 const board=()=>{let seed=17;return createBoard(()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;});};
 const scene=()=>{const group=new THREE.Group();group.add(new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial()));return {scene:group};};
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
@@ -58,6 +59,78 @@ test('failed terrain uses functional fallback once; retry upgrades only that fam
   assert.ok(fallback.length>1);assert.equal(p.fades.length,0);assert.equal(p.update(),false);
   models.failed.clear();models.ready.set(url,scene().scene);p.update({reducedMotion:true});assert.equal(p.parts.get(url).status,'ready');assert.ok(fallback.every(mesh=>!mesh.parent));
   p.dispose();assets.dispose();await models.dispose();
+});
+test('desktop near and far tiers use hysteresis, preserve displayed terrain and load only required GLBs',async()=>{
+  const {b,state,dispose}=boardScene(3),terrain=b.terrainPresentation;
+  const original=b.models.prepare.bind(b.models),requests=[];
+  b.models.prepare=(...args)=>{
+    const job={urls:b.models.required(...args),promise:original(...args)};
+    requests.push(job);return job.promise;
+  };
+  delete b.requestModels;
+  try{
+    state.robber=1;
+    b.set(state,'');await requests.at(-1).promise;b.flushModels();terrain.tick(Infinity);
+    const initial=requests[0].urls;
+    assert.ok(initial.includes(PIER_URL)&&initial.includes(ROBBER_URL));
+    assert.ok(initial.filter(url=>url.includes('/variants/')).every(url=>url.startsWith(TERRAIN_LOD_URL)));
+    assert.equal(b.models.terrainBaseURL(),TERRAIN_LOD_URL);
+    assert.equal(terrain.stats().tier,'lod');assert.equal(terrain.stats().tiles,state.board.tiles.length);
+    const lod=terrain.groups;
+    assert.deepEqual(lod.map(({instances})=>instances),b.models.choices(state.board,'high').map(({instances})=>instances));
+    const port=b.portTargets[0],pier=terrain.parts.get(PIER_URL).display.nodes[0],robber=b.robberPieces.children[0];
+    const previousPose=b.robberPose,previousLand=terrain.parts.get(lod[0].url).display.nodes;
+    b.viewMode='manual';b.fitDistance=100;
+    b.controls.target.set(3,0,-2);
+    const ratio=value=>{b.camera.position.copy(b.controls.target).add(new THREE.Vector3(value*100,0,0));b.syncTerrainTier();};
+    ratio(.65);assert.equal(requests.length,1);
+    ratio(.64);assert.equal(terrain.stats().tier,'high');assert.equal(requests.length,2);
+    const high=terrain.groups;
+    assert.ok(requests[1].urls.filter(url=>url.includes('/variants/')).every(url=>url.startsWith(TERRAIN_URL)));
+    b.flushModels();assert.ok(previousLand.every(mesh=>mesh.parent===b.land));
+    assert.deepEqual(terrain.parts.get(high[0].url).display.nodes,previousLand);
+    assert.equal(terrain.parts.get(high[0].url).placeholder,null);
+    assert.equal(b.robberPose,previousPose);
+    ratio(.78);assert.equal(requests.length,2);
+    await requests[1].promise;b.flushModels();
+    assert.ok(previousLand.every(mesh=>!mesh.parent));
+    assert.equal(terrain.stats().tiles,state.board.tiles.length);
+    assert.equal(terrain.fades.length,0,'a tier swap has no cold reveal or placeholder');
+    assert.equal(b.robberPieces.children[0],robber);
+    assert.equal(b.robberPose,b.models.robberPose(state.board,state.board.tiles[state.robber]));
+    assert.equal(b.portTargets[0],port);assert.equal(pier.parent,b.land);
+
+    ratio(.79);await requests[2].promise;b.flushModels();assert.equal(terrain.stats().tier,'lod');
+    ratio(.70);assert.equal(requests.length,3);
+    b.viewMode='focused';ratio(.50);assert.equal(terrain.stats().tier,'high');
+    b.resize=()=>b.syncTerrainTier();
+    b.stutter={suspend(){}};
+    b.setQuality({quality:'low'});assert.equal(terrain.stats().tier,'lod');
+    b.mobile=true;b.setQuality({quality:'high'});assert.equal(b.desiredTerrainTier(),'lod');
+    b.mobile=false;b.homeShowcase=true;assert.equal(b.desiredTerrainTier(),'lod');
+    b.homeShowcase=false;b.viewMode='overview';assert.equal(b.desiredTerrainTier(),'lod');
+    b.viewMode='manual';b.fitDistance=0;assert.equal(b.desiredTerrainTier(),'lod');
+    await Promise.all(requests.map(job=>job.promise));
+  }finally{await dispose();}
+});
+
+test('failed replacement and rapid reversal keep the previously displayed terrain meshes',async()=>{
+  const models=new BoardModels({terrainTier:'lod',Loader:class{async loadAsync(){return scene();}}});
+  const b=board(),assets=new BoardAssets(),land=new THREE.Group(),p=new ProgressiveTerrain(models,assets,land);
+  try{
+    p.reset(b);
+    const lod=p.groups[0];await models.load(lod.url);p.update({immediate:true});
+    const display=p.parts.get(lod.url).display;
+    models.setTerrainTier('high');p.retarget();
+    const high=p.groups[0];models.failed.add(high.url);p.update();
+    assert.equal(p.parts.get(high.url).status,'failed');assert.equal(p.parts.get(high.url).display,display);
+    assert.deepEqual(p.displayedGroups(),[lod]);assert.ok(display.nodes.every(node=>node.parent===land));
+    models.setTerrainTier('lod');p.retarget();assert.equal(p.update(),false);
+    assert.equal(p.parts.get(lod.url).display,display);assert.equal(p.parts.get(lod.url).status,'ready');
+    models.retryFailed();models.setTerrainTier('high');p.retarget();await models.load(high.url);p.update();
+    assert.ok(display.nodes.every(node=>!node.parent));assert.equal(p.displayedGroups()[0].url,high.url);
+    assert.equal(p.fades.length,0);
+  }finally{p.dispose();assets.dispose();await models.dispose();}
 });
 test('disposing a board rejects queued loads and late results never notify it',async()=>{
   const pending=[];class Loader{loadAsync(){return new Promise(resolve=>pending.push(resolve));}}

@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {Board} from '../src/board3d.js';
 import {BoardAssets,Batches,clearLayer} from '../src/terrain.js';
 import {addRoadNetwork,addBoardBuildings} from '../src/pieces.js';
@@ -36,7 +37,7 @@ test('settled home and match use identical road joins, dimensions, owner colors 
 });
 
 test('actual loaded home buildings match the in-game asset geometry, owner tint and settled placement',async()=>{
-  class LocalLoader {async loadAsync(url){const bytes=await readFile(new URL('../public'+url,import.meta.url));return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');}}
+  class LocalLoader {async loadAsync(url){const bytes=await readFile(new URL('../public'+url,import.meta.url));return configureGLTFLoader(new GLTFLoader()).parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');}}
   const state=createHomeExample(),assets=new BoardAssets(),models=new BoardModels({Loader:LocalLoader}),home=new THREE.Group(),match=new THREE.Group();
   const urls=models.required(state.board,{homeDemo:state.homeDemo}).filter(url=>url.startsWith(ARCHITECTURE_URL)&&!url.includes('pier'));
   await Promise.all(urls.map(url=>models.load(url)));
