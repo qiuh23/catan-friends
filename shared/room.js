@@ -185,7 +185,7 @@ export class Room {
     const r=this.record;if(r.closed || r.paused)return null;const g=r.game;
     if(['lobby','finished'].includes(g.phase))return null;
     if(g.phase==='action' && g.offer && total(g.offer.give)>=total(g.offer.want) && afford(g.players.find(p=>p.id===g.offer.from).hand,g.offer.give)){
-      const buyer=g.players.find(p=>p.bot && p.id!==g.offer.from && afford(p.hand,g.offer.want));if(buyer)return {actor:buyer.id,action:{type:'acceptTrade',offerId:g.offer.id}};
+      const buyer=g.players.find(p=>p.bot && p.id!==g.offer.from && !g.offer.declinedBy?.includes(p.id) && afford(p.hand,g.offer.want));if(buyer)return {actor:buyer.id,action:{type:'acceptTrade',offerId:g.offer.id}};
     }
     const p=g.phase==='discard' ? g.players.find(p=>p.bot && g.discards[p.id]) : g.players[g.turn];if(!p?.bot)return null;
     const action=botAction(g,p.id);return action ? {actor:p.id,action} : null;

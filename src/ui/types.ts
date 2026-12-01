@@ -60,6 +60,42 @@ export interface BoardView {
     z: number;
   }[];
 }
+export interface RollPayout {
+  playerId: string;
+  resources: Partial<Bundle>;
+}
+export interface RollBlockedTile {
+  tileId: number;
+  resource: Resource | "desert";
+  number: number | null;
+}
+export interface RollLedger {
+  id: number;
+  turnNo: number;
+  actorId: string;
+  dice: [number, number];
+  sum: number;
+  payouts: RollPayout[];
+  blocked: RollBlockedTile[];
+  shortages: Resource[];
+}
+export interface TradeCounterOffer {
+  id: string;
+  offerId: string;
+  from: string;
+  give: Bundle;
+  want: Bundle;
+  turnNo?: number;
+}
+export interface TradeOffer {
+  id: string;
+  from: string;
+  give: Bundle;
+  want: Bundle;
+  turnNo?: number;
+  declinedBy?: string[];
+  counters?: TradeCounterOffer[];
+}
 export interface GameView {
   phase: Phase;
   me: string;
@@ -73,6 +109,7 @@ export interface GameView {
   targetPoints: number;
   bank: Bundle;
   dice: number[] | null;
+  lastRoll?: RollLedger | null;
   discards: Record<string, number>;
   playedDev: boolean;
   freeRoads: number;
@@ -81,7 +118,7 @@ export interface GameView {
   longest: string | null;
   army: string | null;
   harbormaster: string | null;
-  offer: { id: string; from: string; give: Bundle; want: Bundle } | null;
+  offer: TradeOffer | null;
   legal: {
     settlement: number[];
     road: number[];
@@ -99,7 +136,7 @@ export interface GameView {
     serverNow?: number;
     retentionReason?: string;
   };
-  log: { text: string }[];
+  log: { id?: number; text: string; ledger?: RollLedger }[];
   chat: { id: string; name: string; text: string; sentAt: number }[];
 }
 export interface PublicRoom {
@@ -137,7 +174,9 @@ export interface UIModel {
   selectedPort: number | null;
   tradeView: string;
   tradePage: string;
+  counterOfferId?: string;
   draft: Map<string, string | boolean>;
+  handGains: { id: number; items: { resource: Resource; count: number }[] } | null;
   flat: boolean;
   soundEnabled: boolean;
   codeCopied: boolean;

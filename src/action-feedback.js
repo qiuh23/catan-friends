@@ -46,5 +46,46 @@ export function mergeFeedbackEvents(events) {
   const shown=[...groups.values()].slice(0,2),remaining=ordered.length-shown.reduce((count,group)=>count+group.count,0);
   const text=shown.map(group=>`${group.text}${group.count>1?`（${group.count} 次）`:''}`).join(' · ')+(remaining?` 另有 ${remaining} 项公开行动。`:'');
   const targetKinds=Object.fromEntries(ordered.flatMap(event=>(event.targets||[]).map(t=>[`${t.kind}:${t.id}`,event.kind])));
-  return {...ordered.at(-1),bubbleTarget:ordered.at(-1).targets?.at(-1)||null,latestText:ordered.at(-1).text,kind:ordered.length===1?ordered[0].kind:'summary',text,targets,targetKinds,eventIds:ordered.map(event=>event.id),actorIds,count:ordered.length};
+  const productionEvents=ordered.filter(event=>event.kind==='production'||event.kind==='roll');
+  let combinedRollText='',rollEventCount=0,pairedRoll=null;
+  if(productionEvents.length){
+    const latestRoll=productionEvents.at(-1);
+    // Only pair blocked events emitted consecutively by the exact same roll.
+    const matchingBlocked=[];
+    let expectedId=latestRoll.id+1;
+    for(const event of ordered){
+      if(event.id===expectedId&&event.kind==='blocked'&&event.actorId===latestRoll.actorId){
+        matchingBlocked.push(event);
+        expectedId++;
+      }
+    }
+    if(matchingBlocked.length){
+      const base=latestRoll.text.replace(/。$/,'');
+      combinedRollText=`${base}；强盗阻断 ${matchingBlocked.length} 处地块。`;
+      rollEventCount=1+matchingBlocked.length;
+      pairedRoll=latestRoll;
+    }
+  }
+  const bubbleTarget=(pairedRoll?.targets?.at(-1))||ordered.at(-1).targets?.at(-1)||null;
+  return {...ordered.at(-1),bubbleTarget,latestText:ordered.at(-1).text,combinedRollText,rollEventCount,kind:ordered.length===1?ordered[0].kind:'summary',text,targets,targetKinds,eventIds:ordered.map(event=>event.id),actorIds,count:ordered.length};
+}
+
+export function formatFeedbackNotice(event) {
+  if(!event)return '';
+  if(event.count<=1)return event.text;
+  if(event.combinedRollText){
+    const extra=Math.max(0,event.count-(event.rollEventCount||2));
+    return extra>0?`${event.combinedRollText} · +${extra} 项（记录）`:event.combinedRollText;
+  }
+  return `${event.latestText} · +${event.count-1} 项（记录）`;
+}
+
+const resourceOrder=['wood','brick','sheep','wheat','ore'];
+export function rollGainItems(roll,playerId) {
+  if(!roll||!playerId||!Array.isArray(roll.payouts))return [];
+  const mine=roll.payouts.find(entry=>entry?.playerId===playerId);
+  if(!mine?.resources)return [];
+  return resourceOrder
+    .filter(r=>Number.isInteger(mine.resources[r])&&mine.resources[r]>0)
+    .map(resource=>({resource,count:mine.resources[resource]}));
 }

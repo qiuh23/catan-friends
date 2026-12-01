@@ -298,18 +298,66 @@ button .icon {
   box-shadow: inset 0 1px 3px color-mix(in oklab, var(--ink) 12%, transparent);
 }
 .at-table #play-dock .build-button {
+  position: relative;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: var(--ink);
+  gap: 1px;
+  padding: 4px 5px;
+}
+.at-table #play-dock .build-button .build-name {
+  font-size: 12px;
+  line-height: 1.2;
+}
+.at-table #play-dock .build-button .build-badge {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.at-table #play-dock .build-button.status-ready {
+  background-color: var(--ui-paper-raised);
+  border-color: color-mix(in oklab, var(--wood) 46%, var(--ui-line));
+  box-shadow: 0 2px 0 color-mix(in oklab, var(--wood) 22%, var(--ui-paper-edge));
+}
+.at-table #play-dock .build-button.status-ready .build-badge {
+  color: var(--wood);
+  font-weight: 700;
+}
+.at-table #play-dock .build-button.status-free {
+  background-color: color-mix(in oklab, var(--feedback-gain) 18%, var(--ui-paper-raised));
+  border-color: var(--feedback-gain);
+  box-shadow: 0 2px 0 color-mix(in oklab, var(--brass-deep) 28%, var(--ui-paper-edge));
+}
+.at-table #play-dock .build-button.status-free .build-badge {
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--feedback-gain);
+  color: var(--ink);
+  font-weight: 700;
+}
+.at-table #play-dock .build-button.status-shortage .build-badge {
+  color: var(--focus);
+  font-weight: 600;
+}
+.at-table #play-dock .build-button.status-blocked {
+  opacity: .72;
+}
+.at-table #play-dock .build-button.status-blocked .build-badge {
+  color: var(--ui-muted);
 }
 .at-table #play-dock .build-button:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--ui-paper-raised) 82%, transparent);
+  background: color-mix(in oklab, var(--ui-paper-raised) 88%, transparent);
   border-color: var(--chart-rule);
 }
 .at-table #play-dock .build-button.selected {
+  opacity: 1;
   background: var(--ui-paper-raised);
   border-color: var(--wood);
   box-shadow: inset 0 0 0 2px var(--wood), 0 2px 0 color-mix(in oklab, var(--wood) 28%, var(--ui-paper-edge));
+}
+.at-table #play-dock .build-button.placing {
+  background: color-mix(in oklab, var(--wood) 10%, var(--ui-paper-raised));
 }
 .at-table .resource-card {
   height: 45px;
@@ -333,6 +381,129 @@ button .icon {
   box-shadow: 0 1px 0 var(--ui-paper-edge), 0 2px 6px color-mix(in oklab, var(--ink) 10%, transparent);
 }
 .at-table .resource-card.unavailable > strong { color: var(--muted); }
+.at-table .resource-card.gained {
+  border-color: var(--feedback-gain);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--feedback-gain) 72%, transparent), 0 3px 0 color-mix(in oklab, var(--resource) 24%, var(--ui-paper-edge)), 0 5px 12px color-mix(in oklab, var(--ink) 16%, transparent);
+}
+.at-table .hand-gain-strip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  pointer-events: none;
+  z-index: var(--z-dock);
+}
+.at-table .hand-gain-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 8px;
+  border: 1px solid var(--feedback-gain);
+  border-left: 3px solid var(--resource, var(--feedback-gain));
+  border-radius: var(--radius-pill);
+  background-color: var(--ui-paper-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.at-table .hand-gain-chip b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+.roll-ledger-entry {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--chart-rule);
+  border-left: 3px solid var(--ui-brass);
+  border-radius: var(--radius-control);
+  background: var(--ui-surface-alt);
+}
+.roll-ledger-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.roll-ledger-dice {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--ink);
+}
+.roll-ledger-dice b {
+  font-size: 14px;
+  font-weight: 700;
+}
+.roll-ledger-payouts {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.roll-ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--player, var(--ui-brass));
+  border-radius: var(--radius-sm);
+  background: var(--ui-paper-raised);
+  font-size: 12px;
+}
+.roll-ledger-row.is-me {
+  background: color-mix(in oklab, var(--feedback-gain) 14%, var(--ui-paper-raised));
+}
+.roll-ledger-player {
+  font-weight: 600;
+  color: var(--ink);
+}
+.roll-ledger-gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.roll-gain-pill {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in oklab, var(--resource, var(--ui-line)) 45%, var(--ui-line));
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--resource, var(--ui-brass)) 14%, var(--ui-paper));
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+.roll-ledger-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.roll-ledger-blocked {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--feedback-robber) 14%, var(--ui-paper));
+  color: var(--feedback-robber);
+  font-size: 12px;
+  font-weight: 600;
+}
+.roll-ledger-shortage {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--focus);
+}
 .at-table .resource-hand {
   gap: 6px;
 }
@@ -590,8 +761,14 @@ button .icon {
   .at-table #play-dock .build-button {
     width: auto;
     min-width: 44px;
-    padding: 4px 5px;
+    padding: 3px 4px;
     white-space: nowrap;
+  }
+  .at-table #play-dock .build-button .icon {
+    --icon-size: var(--icon-button);
+  }
+  .at-table #play-dock .build-button .build-name {
+    font-size: 11px;
   }
   .at-table #play-dock .turn-actions button {
     min-width: 48px;
@@ -678,7 +855,7 @@ button .icon {
 :is(.awards, .mini-resource, .resource-input, .player-stat-legend, .player-stats,
     .chat-footer, .chat-report, .action-preferences, .turn-description,
     .room-facts, .room-variants, .circle-score, .circle-turn, .circle-offline,
-    .rate-source, .rules-costs) .icon { --icon-size: var(--icon-inline); }
+    .rate-source, .rules-costs, .roll-ledger-blocked) .icon { --icon-size: var(--icon-inline); }
 :is(.brand-mark, .circle-face, .detail-avatar, .public-stats,
     .piece-stock, .resource-art, .resource-card, .game-goal, .development-hand,
     .port-detail) .icon,
@@ -745,13 +922,14 @@ button .icon {
   .at-home #create-dialog .variant-card { min-height: 44px; }
   .waiting #player-orbit { gap: 4px; }
   /* commerce.css: compact trade controls */
-  #play-dock .build-cost { width: 278px; }
+  #play-dock .build-cost { left: auto; right: 0; bottom: calc(100% + 8px); transform: none; width: min(396px, calc(100vw - 16px)); padding: 5px 8px; }
+  .playing.stacked-hud #play-dock .build-cost { left: 50%; right: auto; bottom: calc(100% + 52px); transform: translateX(-50%); }
   .cost-summary,.cost-summary>strong { gap: 3px; }
   .cost-summary>strong .icon { display: none; }
   .cost-resources { gap: 5px; }
   /* commerce.css: compact trade controls */
   @media (min-width: 640px) {
-    #stage-dialog.commerce-dialog { width: min(600px,calc(100vw - 24px)); max-height: calc(100dvh - 12px); }
+    #stage-dialog.commerce-dialog { width: min(640px,calc(100vw - 16px)); max-height: calc(100dvh - 8px); }
     .exchange { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
     .exchange>.exchange-tabs:first-child { grid-column: 1/-1; }
     .exchange:has([data-trade-page])>.exchange-tabs:first-child { grid-column: 1; }
@@ -761,17 +939,23 @@ button .icon {
     .exchange-body>.exchange-resources:nth-child(2) { grid-column: 1; grid-row: 2; }
     .exchange-body>h3:nth-child(3) { grid-column: 2; grid-row: 1; }
     .exchange-body>.exchange-resources:nth-child(4) { grid-column: 2; grid-row: 2; }
-    #stage-dialog.commerce-dialog>.dialog-heading { padding: 4px 14px; }
-    #stage-dialog.commerce-dialog #stage-dialog-content { padding: 8px 14px; }
+    #stage-dialog.commerce-dialog>.dialog-heading { padding: 2px 12px; }
+    #stage-dialog.commerce-dialog #stage-dialog-content { padding: 4px 12px 6px; }
     .exchange-tabs { padding: 2px; }
     .exchange-tabs button { font-size: 12px; }
-    .exchange-resources { margin-bottom: 6px; }
-    .exchange-card svg { width: 24px; height: 24px; }
-    .resource-pick { min-height: 42px; }
-    .resource-pick>span { display: none; }
-    .exchange h3 { margin: 2px 0 4px; font-size: 12px; line-height: 16px; }
-    .exchange-footer { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+    .exchange-resources { margin-bottom: 2px; gap: 4px; }
+    .exchange-card svg { width: 22px; height: 22px; }
+    .resource-pick { min-height: 44px; justify-content: center; padding: 2px 0; }
+    .resource-pick>span.resource-label { display: none; }
+    .pick-plus-hint { display: inline-grid; place-items: center; position: absolute; bottom: 2px; left: 4px; font-size: 11px; font-weight: 700; color: var(--ui-muted); line-height: 1; }
+    .exchange-stepper button[data-delta="1"] { display: none; }
+    .exchange-stepper output { position: absolute; top: 3px; right: 3px; min-width: 18px; padding: 0 3px; border-radius: var(--radius-pill); background: var(--ui-surface-alt); color: var(--ink); font-size: 12px; line-height: 18px; pointer-events: none; }
+    .exchange-card.chosen .exchange-stepper output { background: var(--wood); color: var(--on-accent); }
+    .bank-choices>button { min-height: 76px; padding: 4px 2px; }
+    .exchange h3 { margin: 2px 0 3px; font-size: 12px; line-height: 16px; }
+    .exchange-footer { display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding-top: 6px; gap: 4px 8px; }
     .exchange-footer .exchange-preview { grid-row: span 2; }
+    .exchange-footer .exchange-reason { padding: 4px 6px; font-size: 11px; min-height: 0; }
   }
   /* notices.css: compact feedback */
   #toast, .at-table #toast { bottom: max(12px, env(safe-area-inset-bottom)); max-width: min(340px, calc(100vw - 32px)); }
@@ -795,12 +979,14 @@ button .icon {
     transform: none;
     padding-inline: 0;
   }
-  .at-table .turn-banner { min-width: 170px; max-width: 180px; padding: 6px 8px; }
+  .at-table .turn-banner { min-width: 170px; max-width: 240px; padding: 6px 8px; }
   .at-table .turn-banner strong,
   .at-table .turn-banner .turn-description { max-width: 148px; }
   .at-table .turn-description { display: flex; }
-  .at-table .turn-banner > div:not(.dice-pair) { display: block; }
+  .at-table .turn-banner > div:not(.dice-pair):not(.banner-trailing) { display: block; }
   .at-table #play-dock { left: auto; right: max(8px, env(safe-area-inset-right)); margin: 0; }
+  .at-table #play-dock .build-button .icon { --icon-size: var(--icon-button); }
+  .at-table #play-dock .build-button .build-name { font-size: 11px; }
   .at-table .hand-tray { bottom: max(15px, env(safe-area-inset-bottom)); }
   .at-table .resource-hand { gap: var(--ui-space); }
   .at-table .resource-card { width: 52px; }
