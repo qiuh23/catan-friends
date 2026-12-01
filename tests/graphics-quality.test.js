@@ -63,3 +63,14 @@ test('changing intended cadence starts fresh evidence rather than joining unrela
   const m=new AnimationStutterMonitor();frames(m,{duration:4400});
   assert.equal(frames(m,{start:7500,duration:4400,targetMs:50}),0);
 });
+
+test('60Hz interaction distinguishes sustained 15–24 FPS from 30 FPS and isolated spikes',()=>{
+  for(const fps of [15,20,24,30,60])
+    assert.equal(frames(new AnimationStutterMonitor(),{step:1000/fps}),fps<30?1:0);
+  const monitor=new AnimationStutterMonitor();
+  let now=3000;
+  for(let frame=0;now<30000;frame++){
+    now+=frame%7===0?80:1000/60;
+    assert.equal(monitor.sample(now,{active:true}),false);
+  }
+});

@@ -29,24 +29,33 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
  }
  let current=stateFor(phase,weather);
  function copyState(s){return {...s,sunColor:s.sunColor.clone(),skyColor:s.skyColor.clone(),groundColor:s.groundColor.clone(),direction:s.direction.clone()};}
- function markDirty(){if(disposed)return;renderer.shadowMap.needsUpdate=true;invalidate();}
- function apply(){
+ const lastShadowDirection=new THREE.Vector3();
+ let lastShadowRadius,lastShadowsEnabled,lastBoardRadius,hasShadowSnapshot=false;
+ function shadowAngleThreshold(){return (2*boardRadius)/Math.max(1,sun.shadow.mapSize.x)/1.5;}
+ function markDirty(){if(!disposed)apply({forceShadow:true});}
+ function apply({forceShadow=false,notify=true}={}){
   const shadows=!quality.lowPower;
   renderer.shadowMap.enabled=shadows;sun.castShadow=shadows;
   sun.color.copy(current.sunColor);sky.color.copy(current.skyColor);sky.groundColor.copy(current.groundColor);
   sun.intensity=current.sunIntensity*(shadows?1:2.35/2.65);sky.intensity=current.skyIntensity*(shadows?1:1.30/1.22);
   sun.position.copy(current.direction).multiplyScalar(boardRadius*2.5).add(sun.target.position);sun.shadow.radius=current.shadowRadius;
-  markDirty();
+  if(forceShadow||!hasShadowSnapshot||shadows!==lastShadowsEnabled||boardRadius!==lastBoardRadius||
+    (shadows&&(Math.abs(current.shadowRadius-lastShadowRadius)>.05||lastShadowDirection.angleTo(current.direction)>=shadowAngleThreshold()))){
+    renderer.shadowMap.needsUpdate=true;
+    lastShadowDirection.copy(current.direction);lastShadowRadius=current.shadowRadius;
+    lastShadowsEnabled=shadows;lastBoardRadius=boardRadius;hasShadowSnapshot=true;
+  }
+  if(notify)invalidate();
  }
  function setBoardRadius(value){
   if(disposed)return;
   if(!(value>0)||!Number.isFinite(value))throw new RangeError('radius must be positive');
-  boardRadius=Math.max(3,value);Object.assign(sun.shadow.camera,{left:-boardRadius,right:boardRadius,top:boardRadius,bottom:-boardRadius,near:.1,far:boardRadius*5.5});sun.shadow.camera.updateProjectionMatrix();apply();
+  boardRadius=Math.max(3,value);Object.assign(sun.shadow.camera,{left:-boardRadius,right:boardRadius,top:boardRadius,bottom:-boardRadius,near:.1,far:boardRadius*5.5});sun.shadow.camera.updateProjectionMatrix();apply({forceShadow:true});
  }
  function setQuality(next={}){
   if(disposed)return;
   if(!next||typeof next!=='object')throw new TypeError('quality must be an object');
-  if('mobile'in next)quality.mobile=Boolean(next.mobile);if('lowPower'in next)quality.lowPower=Boolean(next.lowPower);apply();
+  if('mobile'in next)quality.mobile=Boolean(next.mobile);if('lowPower'in next)quality.lowPower=Boolean(next.lowPower);apply({forceShadow:true});
  }
  function setEnvironment(next={}){
   if(disposed)return;
@@ -60,12 +69,13 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
  // Absolute shared appearance state. mix is already eased by caller; no clock/easing here.
  function setState(next={}){
   if(disposed)return;
-  if('phase'in next){setEnvironment({phase:next.phase,weather:next.weather??weather,transitionSeconds:0});return;}
+  if('phase'in next){next={...next,from:next.phase,to:next.phase,mix:1};}
   const {from,to,mix}=next,w=next.weather??weather;
   if(!Object.hasOwn(CATAN_PHASES,from)||!Object.hasOwn(CATAN_PHASES,to)||!['clear','overcast'].includes(w)||!Number.isFinite(mix)||mix<0||mix>1)throw new RangeError('valid from/to/mix and weather required');
   const a=stateFor(from,w),b=stateFor(to,w),value=copyState(a);
   for(const key of ['sunColor','skyColor','groundColor'])value[key].lerp(b[key],mix);
-  value.direction.lerp(b.direction,mix).normalize();
+  if(next.direction!==undefined)copyDirection(value.direction,next.direction);
+  else value.direction.lerp(b.direction,mix).normalize();
   for(const key of ['sunIntensity','skyIntensity','shadowRadius'])value[key]=a[key]+(b[key]-a[key])*mix;
   current=value;phase=mix===0?from:to;weather=w;transition=null;apply();
  }
@@ -81,12 +91,17 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
   if(t===1)transition=null;apply();return transition!==null;
  }
  // Match the visible sky source; call after update() if sky owns the direction.
+ function copyDirection(target,value){
+  const array=Array.isArray(value);
+  if(array?value.length!==3:!value?.isVector3)throw new TypeError('source direction requires three coordinates');
+  const x=array?value[0]:value.x,y=array?value[1]:value.y,z=array?value[2]:value.z;
+  if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||x*x+y*y+z*z<1e-12)
+    throw new TypeError('source direction must be a finite nonzero vector');
+  target.set(x,y,z).normalize();
+ }
  function setSourceDirection(value){
   if(disposed)return;
-  if(Array.isArray(value)&&(value.length!==3||![value[0],value[1],value[2]].every(Number.isFinite)))throw new TypeError('source direction array must have exactly three finite values');
-  const v=Array.isArray(value)?new THREE.Vector3(...value):(value?.isVector3?value.clone():null);
-  if(!v||![v.x,v.y,v.z].every(Number.isFinite)||v.lengthSq()<1e-12)throw new TypeError('source direction must be a finite nonzero vector');
-  current.direction.copy(v).normalize();apply();
+  copyDirection(current.direction,value);apply();
  }
  function getLightingState(){return {direction:current.direction.clone(),color:sun.color.clone(),intensity:sun.intensity,phase,weather};}
  function getState(){return {phase,weather,...quality,transitionActive:transition!==null,transitionProgress:transition?Math.min(1,transition.elapsed/transition.duration):1,disposed};}

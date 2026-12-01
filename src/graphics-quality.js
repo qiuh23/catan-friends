@@ -13,10 +13,10 @@ export function createQualityPreference(storage){
   };
 }
 // Compare actual animation frames to their intended cadence, not an assumed 60Hz.
-// Three consecutive 2s windows below half the requested rate are required.
+// Both the median and upper quartile must stay slow for three 2s windows.
 export class AnimationStutterMonitor {
-  constructor(){this.suspend(0);}
-  reset(){this.last=0;this.started=0;this.frames=0;this.slow=0;this.windows=0;this.target=0;}
+  constructor(){this.intervals=[];this.suspend(0);}
+  reset(){this.last=0;this.started=0;this.intervals.length=0;this.windows=0;this.target=0;}
   suspend(now){this.reset();this.readyAt=now+2500;}
   sample(now,{active=false,targetMs=1000/60,foreground=true,settled=true}={}){
     if(!foreground||!settled){this.suspend(now);return false;}
@@ -25,10 +25,13 @@ export class AnimationStutterMonitor {
     const elapsed=now-this.last;this.last=now;
     // Long pauses are interruption/suspension, not sustained animation evidence.
     if(elapsed<=0||elapsed>500){this.suspend(now);return false;}
-    this.frames++;if(elapsed>Math.max(80,targetMs*2))this.slow++;
+    this.intervals.push(elapsed);
     if(now-this.started<2000)return false;
-    this.windows=this.frames>=10&&this.slow/this.frames>=.7?this.windows+1:0;
-    this.started=now;this.frames=this.slow=0;
+    const times=this.intervals.sort((a,b)=>a-b);
+    const p50=times[Math.ceil(times.length*.50)-1],p75=times[Math.ceil(times.length*.75)-1];
+    const slow=times.length>=10&&p50>=Math.max(targetMs*1.65,34)&&p75>=Math.max(targetMs*2,38);
+    this.windows=slow?this.windows+1:0;
+    this.started=now;times.length=0;
     if(this.windows<3)return false;
     this.suspend(now);return true;
   }

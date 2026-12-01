@@ -127,3 +127,20 @@ test('approved relief stays within the measured 19/30-hex geometry and download 
     assert.ok(triangles<=(expanded?450000:285000));assert.ok(bytes<=13100000);assert.ok(parts<=34);
   }
 });
+
+test('instanced parts borrow identity GLB geometry and own only transformed copies',async()=>{
+  const {createInstancedParts}=await import('../src/visuals/vendor/asset-library.mjs');
+  const {scene}=await parse(TERRAIN_URL+manifest.assets[0].id+'.glb');
+  const source=scene.getObjectByProperty('isMesh',true),geometry=source.geometry;
+  let sourceDisposals=0;geometry.addEventListener('dispose',()=>sourceDisposals++);
+  const instances=[new THREE.Matrix4()];
+  const identity=createInstancedParts(THREE,scene,instances);
+  assert.equal(identity.meshes[0].geometry,geometry);identity.dispose();assert.equal(sourceDisposals,0);
+  const x=geometry.attributes.position.getX(0);
+  source.position.x+=2;
+  const transformed=createInstancedParts(THREE,scene,instances),copy=transformed.meshes[0].geometry;
+  assert.notEqual(copy,geometry);assert.ok(Math.abs(copy.attributes.position.getX(0)-x-2)<1e-5);
+  assert.equal(geometry.attributes.position.getX(0),x);
+  let copyDisposals=0;copy.addEventListener('dispose',()=>copyDisposals++);
+  transformed.dispose();transformed.dispose();assert.equal(copyDisposals,1);assert.equal(sourceDisposals,0);
+});

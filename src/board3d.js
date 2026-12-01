@@ -1,11 +1,12 @@
+import {numberHitShape,portHitShape,spriteOpaqueAt} from './visuals/sprite-hit.js';
 import {roadSiteHeight} from './visuals/road-geometry.js';
 import {AnimationStutterMonitor,normalizeQuality,boardPixelRatio} from './graphics-quality.js';
 import {SceneClock, HOME_DAY_MS} from './visuals/day-night.js';
 import {createNightLights} from './visuals/night-lights.js';
 import {createRoadLights} from './visuals/road-lights.js';
 import {portGeometry} from './ports.js';
-import {ROBBER_SCALE,createRobberHighlight} from './visuals/robber.js';
-import {BoardModels, TERRAIN_URL} from './visuals/board-models.js';
+import {ROBBER_URL,createRobberHighlight} from './visuals/robber.js';
+import {BoardModels, ARCHITECTURE_URL, PIER_URL, buildingAsset} from './visuals/board-models.js';
 import {terrainFitPoints} from './visuals/terrain-readability.js';
 import {ProgressiveTerrain} from './visuals/progressive-terrain.js';
 import {createBoardEnvironment} from './visuals/board-environment.js';
@@ -21,6 +22,17 @@ import { addRoadNetwork, addBoardBuildings } from './pieces.js';
 import {createHomePieces} from './visuals/home-pieces.js';
 import { ORBIT_SECONDS, SHOWCASE_SETTLED_SECONDS, showcasePose, showcaseEnvelope } from './home-showcase.js';
 
+const cameraViewFields=['enabled','fullWidth','fullHeight','offsetX','offsetY','width','height'];
+const hintHeights=[.90,.92,.86];
+const isPlacement=mode=>mode==='settlement'||mode==='road'||mode==='city';
+export function resolveDiagnosticsEnabled(){
+  const query=new URLSearchParams(globalThis.location?.search);
+  const switches=query.getAll('boardDebug');
+  if(switches.includes('0'))return false;
+  if(switches.includes('1')||query.getAll('debug').includes('1'))return true;
+  return typeof globalThis.__CATAN_BOARD_DEBUG__==='boolean'?globalThis.__CATAN_BOARD_DEBUG__:Boolean(globalThis.navigator?.webdriver);
+}
+
 function gableRoof(){
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute([
@@ -34,12 +46,12 @@ function gableRoof(){
 export class Board {
   constructor(container,onSelect,onHover,{quality='high'}={}) {
     this.container=container;this.onSelect=onSelect;this.onHover=onHover;
-    this.frame=0;this.visible=true;this.quality=normalizeQuality(quality);this.lowPower=this.quality==='low';this.stutter=new AnimationStutterMonitor();this.stutter.suspend(performance.now());this.metrics={renders:0,landBuilds:0,pieceBuilds:0,markerBuilds:0};
+    this.diagnosticsEnabled=resolveDiagnosticsEnabled();
+    this.frame=0;this.visible=true;this.quality=normalizeQuality(quality);this.lowPower=this.quality==='low';this.stutter=new AnimationStutterMonitor();this.stutter.suspend(performance.now());
+    this.metrics={renders:0,landBuilds:0,pieceBuilds:0,roadBuilds:0,buildingBuilds:0,robberBuilds:0,robberMoves:0,markerBuilds:0,shadowUpdates:0};
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'default'});
     this.assets=new BoardAssets();this.models=new BoardModels();
     this.assets.geometries.roof.dispose();this.assets.geometries.roof=gableRoof();
-    this.assets.geometries['site-ring']=new THREE.RingGeometry(.095,.125,24);
-    this.assets.geometries['site-city-ring']=new THREE.RingGeometry(.225,.25,24);
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#b8d8d2');
     this.camera=new THREE.PerspectiveCamera(34,1,.1,150);
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -59,17 +71,15 @@ export class Board {
     this.nightLights=createNightLights(this.scene);
     this.roadLights=createRoadLights(this.scene);
     this.land=new THREE.Group();this.pieces=new THREE.Group();this.markers=new THREE.Group();this.selectionLayer=new THREE.Group();this.feedbackLayer=new THREE.Group();
+    this.roadPieces=new THREE.Group();this.buildingPieces=new THREE.Group();this.robberPieces=new THREE.Group();
+    this.pieces.add(this.roadPieces,this.buildingPieces,this.robberPieces);
     this.scene.add(this.land,this.pieces,this.markers,this.selectionLayer,this.feedbackLayer);
     this.terrainPresentation=new ProgressiveTerrain(this.models,this.assets,this.land);
     this.modelStatus=document.createElement('div');this.modelStatus.className='board-model-status';this.modelStatus.setAttribute('role','status');this.modelStatus.setAttribute('aria-live','polite');
     this.modelStatusText=document.createElement('span');this.modelRetry=document.createElement('button');this.modelRetry.type='button';this.modelRetry.textContent='重试';
     this.modelStatus.append(this.modelStatusText,this.modelRetry);container.append(this.modelStatus);
     this.modelRetry.addEventListener('click',()=>{this.models.retryFailed();this.requestedModelsKey=null;this.set(this.latestState,this.mode);});
-    // Ground feedback mirrors tokens.css: select/gain #c99b3f, robber #493e57.
-    // These are small ground inlays. Depth remains enabled so a nearby roof,
-    // tree or rock naturally hides an inlay instead of being crossed by it.
-    for(const [key,color,opacity] of [['marker',0xc99b3f,.88],['outline',0xc99b3f,.7],['selected',0xc99b3f,1],['feedback',0xc99b3f,1],['robber-feedback',0x493e57,1]])
-      this.assets.materials.set(key,new THREE.MeshBasicMaterial({color,opacity,transparent:opacity<1,depthTest:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    this.createSiteAssets();
     // Painted pieces use depth so their pale plinth cannot draw over a roof or
     // tower. They keep one shared material and do not add mobile shadow passes.
     this.assets.materials.set('pieces',new THREE.MeshStandardMaterial({color:0xffffff,roughness:.65,metalness:.035,flatShading:true}));
@@ -108,6 +118,15 @@ export class Board {
       this.stutter.suspend(performance.now());this.visible=entries[0].isIntersecting;if(this.visible){this.scheduleAmbient();this.syncScene();this.invalidate();}else {this.stopFrame();this.stopAmbient();this.stopScene();}
     });this.intersection.observe(container);
     this.resize();
+  }
+  createSiteAssets(){
+    this.assets.geometries['site-ring']=new THREE.RingGeometry(.095,.125,24);
+    this.assets.geometries['site-city-ring']=new THREE.RingGeometry(.225,.25,24);
+    // Ground feedback mirrors tokens.css: select/gain #c99b3f, robber #493e57.
+    // These are small ground inlays. Depth remains enabled so a nearby roof,
+    // tree or rock naturally hides an inlay instead of being crossed by it.
+    for(const [key,color,opacity] of [['marker',0xc99b3f,.88],['outline',0xc99b3f,.7],['selected',0xc99b3f,1],['feedback',0xc99b3f,1],['robber-feedback',0x493e57,1]])
+      this.assets.materials.set(key,new THREE.MeshBasicMaterial({color,opacity,transparent:opacity<1,depthTest:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   }
   stopFrame() {cancelAnimationFrame(this.frame);this.frame=0;this.animationFrameMs=0;this.stutter.suspend(performance.now());}
   setAmbient(enabled,{reducedMotion=false,sceneEnabled=enabled}={}) {
@@ -193,7 +212,6 @@ export class Board {
       const dt=this.environmentLast?Math.min(.1,(now-this.environmentLast)/1000):0;
       const environmentActive=this.environment.update(dt,this.reducedMotion||this.environmentPaused);
       this.roadLights.setNight(this.environment.getState().night,{lowPower:this.lowPower});
-      this.renderer.domElement.dataset.roadLights=JSON.stringify(this.roadLights.getState());
       this.environmentLast=environmentActive?now:0;
       const shot=this.focusAnimation;
       if(shot) {
@@ -203,16 +221,15 @@ export class Board {
       }
       const feedbackAge=now-(this.feedbackStart||0);
       if(this.feedback&&feedbackAge<1250&&!this.reducedMotion&&!this.lowPower){const opacity=.72+.28*Math.sin(Math.PI*feedbackAge/1250);this.assets.materials.get('feedback').transparent=true;this.assets.materials.get('feedback').opacity=opacity;}
-      const controlsChanged=this.controls.update();const renderStart=performance.now();this.renderer.render(this.scene,this.camera);this.metrics.renders++;
+      const controlsChanged=this.controls.update();
+      const projectionChanged=this.captureProjectionChange();
+      if(this.siteHintsDirty||projectionChanged)this.refreshSiteHints();
+      const renderStart=performance.now();
+      if(this.renderer.shadowMap.enabled&&this.renderer.shadowMap.needsUpdate)this.metrics.shadowUpdates++;
+      this.renderer.render(this.scene,this.camera);this.metrics.renders++;
       this.metrics.renderMs=Number((performance.now()-renderStart).toFixed(2));
-      const {calls,triangles}=this.renderer.info.render;
-      this.renderer.domElement.dataset.renderStats=JSON.stringify({...this.metrics,calls,triangles,...this.renderer.info.memory,programs:this.renderer.info.programs?.length||0,environment:this.environment.getState(),bufferWidth:this.renderer.domElement.width,bufferHeight:this.renderer.domElement.height,dpr:this.renderer.getPixelRatio(),shadows:this.renderer.shadowMap.enabled});
-      this.renderer.domElement.dataset.camera=JSON.stringify(this.camera.position.toArray());
-      this.renderer.domElement.dataset.cameraTarget=JSON.stringify(this.controls.target.toArray());
-      this.renderer.domElement.dataset.cameraFocus=this.focusAnimation?'moving':this.viewMode||'overview';
-      this.renderer.domElement.dataset.cameraEvent=this.focusEvent||'';
-      this.renderer.domElement.dataset.cameraView=JSON.stringify(this.camera.view);
-      this.onProjectionChange?.();
+      if(this.diagnosticsEnabled)this.flushDiagnostics();
+      if(projectionChanged)this.onProjectionChange?.();
       const homeAnimating=Boolean(this.homeShowcase&&this.ambientEnabled&&this.demoParts);
       const directAnimation=Boolean((controlsChanged&&this.pointers.size)||this.focusAnimation||environmentActive||(this.feedback&&!this.reducedMotion&&feedbackAge<1250));
       const slow=this.stutter.sample(now,{
@@ -225,6 +242,35 @@ export class Board {
       if(terrainAnimating||environmentActive||this.focusAnimation||(this.feedback&&!this.reducedMotion&&!this.lowPower&&feedbackAge<1250))this.invalidate();
     });
   }
+  captureProjectionChange(){
+    const {position,view}=this.camera,target=this.controls.target;
+    const last=this.projectionSnapshot??={position:new THREE.Vector3(),target:new THREE.Vector3(),view:{}};
+    // OrbitControls round-trips through spherical coordinates on idle updates.
+    // Sub-pixel roundoff (~1e-14 world units) is the same projection.
+    let changed=last.position.distanceToSquared(position)>1e-20||last.target.distanceToSquared(target)>1e-20||last.width!==this.width||
+      last.height!==this.height||last.landBuilds!==this.metrics.landBuilds;
+    for(const key of cameraViewFields)if(last.view[key]!==view?.[key]){
+      last.view[key]=view?.[key];changed=true;
+    }
+    if(changed){
+      last.position.copy(position);last.target.copy(target);last.width=this.width;
+      last.height=this.height;last.landBuilds=this.metrics.landBuilds;
+    }
+    return changed;
+  }
+  getDiagnostics(){
+    const {info,domElement,shadowMap}=this.renderer;
+    return {stats:{...this.metrics,calls:info.render.calls,triangles:info.render.triangles,...info.memory,
+      programs:info.programs?.length||0,environment:this.environment.getState(),bufferWidth:domElement.width,
+      bufferHeight:domElement.height,dpr:this.renderer.getPixelRatio(),shadows:shadowMap.enabled},
+      camera:this.camera.position.toArray(),cameraTarget:this.controls.target.toArray(),cameraView:this.camera.view?{...this.camera.view}:null,
+      cameraFocus:this.focusAnimation?'moving':this.viewMode||'overview',cameraEvent:this.focusEvent||'',roadLights:this.roadLights.getState()};
+  }
+  flushDiagnostics(){
+    for(const [key,value] of Object.entries(this.getDiagnostics()))
+      this.renderer.domElement.dataset[key==='stats'?'renderStats':key]=typeof value==='string'?value:JSON.stringify(value);
+  }
+  setDiagnostics(enabled){this.diagnosticsEnabled=Boolean(enabled);if(this.diagnosticsEnabled)this.flushDiagnostics();}
   resize() {
     const w=this.container.clientWidth,h=this.container.clientHeight;if(!w||!h||this.disposed)return;
     const mobile=this.mobile=matchMedia('(pointer:coarse)').matches||Math.min(innerWidth,innerHeight)<=600;
@@ -242,8 +288,15 @@ export class Board {
       this.appliedLowPower=this.lowPower;
     }
     this.renderer.domElement.dataset.quality=this.quality;
-    if(changed){this.stutter.suspend(performance.now());this.cancelFocus();this.updateProjection();if(this.board&&(!this.viewMode||this.viewMode==='overview'))this.fit(true);else this.invalidate();}
-    else this.invalidate();
+    if(changed){
+      this.stutter.suspend(performance.now());this.cancelFocus();this.updateProjection();
+      if(this.board&&(!this.viewMode||this.viewMode==='overview')){
+        const offset=this.camera.position.clone().sub(this.controls.target);
+        if(this.adjustPlacementPitch(offset))this.camera.position.copy(this.controls.target).add(offset);
+        this.fit(true);return;
+      }
+    }
+    this.invalidate();
   }
   setQuality({quality,lowPower=this.lowPower}={}) {this.quality=quality===undefined?(lowPower?'low':'high'):normalizeQuality(quality);this.lowPower=this.quality==='low';this.stutter.suspend(performance.now());this.resize();}
   setEnvironment(next={}) {
@@ -276,8 +329,26 @@ export class Board {
     this.camera.view.offsetX+=correction.x;this.camera.view.offsetY+=correction.y;
     this.camera.updateProjectionMatrix();
   }
+  adjustPlacementPitch(offset){
+    if(this.viewMode!=='overview')return false;
+    const selecting=isPlacement(this.mode)&&!this.homeShowcase&&this.width>this.height;
+    const horizontal=Math.hypot(offset.x,offset.z),pitch=Math.atan2(offset.y,horizontal);
+    if(horizontal===0)return false;
+    let next;
+    if(selecting){
+      next=38*Math.PI/180;
+      if(this.beforePlacementPitch!=null||pitch>=next)return false;
+      this.beforePlacementPitch=pitch;
+    }else{
+      if(this.beforePlacementPitch==null)return false;
+      next=this.beforePlacementPitch;this.beforePlacementPitch=null;
+    }
+    const radius=offset.length(),scale=radius*Math.cos(next)/horizontal;
+    offset.set(offset.x*scale,radius*Math.sin(next),offset.z*scale);
+    return true;
+  }
   reset({defaultOrientation=false}={}) {
-    this.cancelFocus();this.followBaseline=null;this.viewMode='overview';this.focusEvent='';
+    this.placementOverview=null;this.cancelFocus();this.followBaseline=null;this.viewMode='overview';this.focusEvent='';
     const scale=this.boardScale||1;
     const portrait=(this.container?.clientWidth||this.width)<(this.container?.clientHeight||this.height);
     // A short portrait's HUD can leave a landscape-shaped map frame. A slightly
@@ -288,6 +359,8 @@ export class Board {
     const offset=this.camera.position.clone().sub(this.controls.target);
     if(this.homeShowcase){this.homeAngle=defaultOrientation ? .25 : this.homeAngle;offset.set(Math.sin(this.homeAngle)*Math.sin(.78),Math.cos(.78),Math.cos(this.homeAngle)*Math.sin(.78)).multiplyScalar(16);}
     else if(defaultOrientation||offset.lengthSq()<1)offset.set(...(portrait?[.3*scale,16*scale,portraitDepth*scale]:[14*scale,8*scale,.3*scale]));
+    if(defaultOrientation)this.beforePlacementPitch=null;
+    this.adjustPlacementPitch(offset);
     this.controls.target.set(0,0,0);this.camera.position.copy(offset);this.updateProjection();
     this.fit(false);
   }
@@ -297,7 +370,7 @@ export class Board {
     const distance=Math.max(this.controls.minDistance,Math.min(this.controls.maxDistance,offset.length()/factor));
     this.camera.position.copy(this.controls.target).add(offset.setLength(distance));this.controls.update();this.invalidate();
   }
-  manualInput(){this.ambientInterrupted=true;if(this.renderer?.domElement)this.renderer.domElement.dataset.ambient='stopped';if(this.controls)this.controls.enableDamping=!this.reducedMotion;this.cancelFocus();this.followBaseline=null;this.viewMode='manual';this.onManual?.();}
+  manualInput(){this.ambientInterrupted=true;if(this.renderer?.domElement)this.renderer.domElement.dataset.ambient='stopped';if(this.controls)this.controls.enableDamping=!this.reducedMotion;this.cancelFocus();this.followBaseline=null;this.viewMode='manual';this.beforePlacementPitch=null;this.placementOverview=null;this.onManual?.();}
   cancelFocus(){if(!this.focusAnimation)return;this.focusAnimation=null;this.invalidate();}
   projectFeedbackTarget(target) {
     const anchor=feedbackAnchor(this.board,target);if(!anchor||this.disposed)return null;
@@ -327,13 +400,15 @@ export class Board {
   }
   exportView() {
     return {kind:'3d',mapKey:mapViewKey(this.board),position:this.camera.position.toArray(),target:this.controls.target.toArray(),
-      viewMode:this.viewMode,fitDistance:this.fitDistance,width:this.width,height:this.height,paddingKey:this.paddingKey,view:this.camera.view?{...this.camera.view}:null};
+      viewMode:this.viewMode,beforePlacementPitch:this.beforePlacementPitch,fitDistance:this.fitDistance,width:this.width,height:this.height,paddingKey:this.paddingKey,view:this.camera.view?{...this.camera.view}:null};
   }
   importView(view) {
     if(view?.kind!=='3d'||view.mapKey!==mapViewKey(this.board)||![view.position,view.target].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)))return false;
     const position=new THREE.Vector3().fromArray(view.position),target=new THREE.Vector3().fromArray(view.target),distance=position.distanceTo(target);
     if(distance<.1||distance>140)return false;
     this.cancelFocus();this.followBaseline=null;this.focusEvent='';this.viewMode=view.viewMode||'overview';
+    this.placementOverview=null;
+    this.beforePlacementPitch=this.viewMode==='overview'&&Number.isFinite(view.beforePlacementPitch)?view.beforePlacementPitch:null;
     this.camera.position.copy(position);this.controls.target.copy(target);
     this.controls.maxDistance=Math.max(this.controls.maxDistance,distance*1.1);
     if(Number.isFinite(view.fitDistance)&&view.fitDistance>0)this.fitDistance=view.fitDistance;
@@ -401,7 +476,7 @@ export class Board {
     this.followBaseline??=this.camera.position.distanceTo(this.controls.target);
     const plan=planActionCamera(this.board,event,{position:this.camera.position,target:this.controls.target,fov:this.camera.fov,frame:this.viewportFrame,scale:this.boardScale||1,minDistance:Math.max(this.controls.minDistance,this.followBaseline*.86),maxDistance:this.controls.maxDistance});
     if(!plan)return false;
-    this.cancelFocus();this.controls.update();this.updateProjection({preserveCorrection:false});this.viewMode='focused';this.focusEvent=String(event.id||'');
+    this.cancelFocus();this.controls.update();this.updateProjection({preserveCorrection:false});this.viewMode='focused';this.beforePlacementPitch=null;this.placementOverview=null;this.focusEvent=String(event.id||'');
     const position=new THREE.Vector3(plan.position.x,plan.position.y,plan.position.z),target=new THREE.Vector3(plan.target.x,plan.target.y,plan.target.z);
     if(reducedMotion) {this.camera.position.copy(position);this.controls.target.copy(target);this.controls.update();}
     else this.focusAnimation={start:performance.now(),from:this.camera.position.clone(),fromTarget:this.controls.target.clone(),position,target};
@@ -435,11 +510,11 @@ export class Board {
   hit(e) {
     const rect=this.renderer.domElement.getBoundingClientRect();
     this.pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);
-    this.scene.updateMatrixWorld();this.raycaster.setFromCamera(this.pointer,this.camera);
+    this.scene.updateMatrixWorld();this.camera.updateMatrixWorld();this.raycaster.setFromCamera(this.pointer,this.camera);
     // Scenery carries its owning tile ID. The first actual surface therefore
     // chooses that tile, rather than a different flat hex behind a tall tree.
     for(const hit of this.raycaster.intersectObjects([this.land,this.pieces],true)) {
-      if(hit.object.isSprite&&hit.object.userData.port===undefined)continue;
+      if(hit.object.isSprite&&(hit.object.userData.port===undefined||!spriteOpaqueAt(hit,this.camera)))continue;
       const tile=hit.object.userData.tileIds?.[hit.instanceId];
       return Number.isInteger(tile)?{...hit,object:this.tiles[tile]}:hit;
     }
@@ -450,10 +525,20 @@ export class Board {
     this.scene.updateMatrixWorld();this.camera.updateMatrixWorld();
     // Use screen-space hit regions, independent of DPR or zoom. Ambiguous touches
     // ask for zoom instead of silently selecting the neighboring intersection.
-    const candidates=(this.markerTargets||[]).map(marker=>{
-      const p=marker.position.clone().project(this.camera);
-      return {marker,distance:p.z>=-1&&p.z<=1?Math.hypot(rect.left+(p.x+1)*rect.width/2-e.clientX,rect.top+(1-p.y)*rect.height/2-e.clientY):Infinity};
-    }).filter(p=>p.distance<=(touch?22:11)).sort((a,b)=>a.distance-b.distance).filter(({marker})=>this.siteVisible(marker));
+    const nearby=elevated=>{
+      const found=[];
+      for(const marker of this.markerTargets||[]){
+        const position=elevated?marker.elevatedPosition:marker.position;
+        if(!position)continue;
+        const p=position.clone().project(this.camera);
+        if(p.z < -1||p.z > 1)continue;
+        const distance=Math.hypot(rect.left+(p.x+1)*rect.width/2-e.clientX,rect.top+(1-p.y)*rect.height/2-e.clientY);
+        if(distance<=(touch?22:11)&&this.siteVisible(marker,position))found.push({marker,distance});
+      }
+      return found.sort((a,b)=>a.distance-b.distance);
+    };
+    let candidates=nearby(false);
+    if(!candidates.length)candidates=nearby(true);
     if(candidates.length) {
       if(touch&&candidates[1]&&candidates[1].distance-candidates[0].distance<6) {
         this.ambiguousPick=true;if(notify)this.onHover('相邻落点较近，请双指放大后再点选。');return null;
@@ -462,22 +547,72 @@ export class Board {
     }
     const hit=nearest||this.hit(e);return hit?.object.userData.kind?hit.object.userData:null;
   }
-  siteVisible(marker) {
-    // Occlusion is checked at the visual inlay, independently of the larger
-    // screen-space hit disc. A hidden site cannot be clicked through a tree or
-    // another player's building. A city upgrade may target its own building.
-    const direction=marker.position.clone().sub(this.camera.position),distance=direction.length();
-    this.raycaster.set(this.camera.position,direction.normalize());
-    this.raycaster.camera=this.camera;
-    // Billboard labels render above ground hints. Do not activate a site whose
-    // visible centre is covered by a number/port label, either.
-    if(this.raycaster.intersectObjects(this.land.children.filter(object=>object.visible&&object.isSprite),false).length)return false;
-    const occluders=[...this.land.children,...this.pieces.children].filter(object=>object.visible&&!object.isSprite);
-    return !this.raycaster.intersectObjects(occluders,false).some(hit=>{
-      if(!hit.object.visible||hit.object.isSprite||hit.distance>=distance-.035)return false;
-      if(this.mode==='city'&&hit.object.parent===this.pieces&&Math.hypot(hit.point.x-marker.position.x,hit.point.z-marker.position.z)<.28)return false;
-      return true;
-    });
+  siteOccluders(){
+    const sprites=[],surfaces=[];
+    for(const object of this.land.children){
+      if(object.visible)(object.isSprite?sprites:surfaces).push(object);
+    }
+    this.pieces.traverseVisible(object=>{if(object.isMesh)surfaces.push(object);});
+    return {sprites,surfaces};
+  }
+  siteOcclusion(position,{sprites,surfaces}){
+    const ray=this.raycaster,direction=position.clone().sub(this.camera.position),distance=direction.length();
+    ray.set(this.camera.position,direction.normalize());ray.camera=this.camera;
+    // Labels have depthTest disabled, so even a farther label covers the inlay.
+    if(ray.intersectObjects(sprites,false).some(hit=>spriteOpaqueAt(hit,this.camera)))return 'sprite';
+    const far=ray.far;
+    try{
+      ray.far=Math.min(far,distance-.035);
+      const hits=[];
+      for(const mesh of surfaces){
+        hits.length=0;ray.intersectObject(mesh,false,hits);
+        const parent=mesh.parent,ownFootprint=this.mode==='city'&&(parent===this.pieces||parent?.parent===this.pieces);
+        if(hits.some(hit=>hit.distance<distance-.035&&(!ownFootprint||Math.hypot(hit.point.x-position.x,hit.point.z-position.z)>=.28)))return 'surface';
+      }
+      return null;
+    }finally{ray.far=far;}
+  }
+  siteVisible(marker,position=marker.position){
+    return !this.siteOcclusion(position,this.siteOccluders());
+  }
+  refreshSiteHints(){
+    const force=this.siteHintsDirty;
+    this.siteHintsDirty=false;
+    if(!this.markerTargets?.length)return;
+    const direction=this.camera.position.clone().sub(this.controls.target);
+    const distance=direction.length();direction.normalize();
+    if(!force&&this.hintDirection&&this.hintDirection.angleTo(direction)<=.04&&
+      Math.abs(this.hintDistance-distance)<.3&&this.hintTarget.distanceTo(this.controls.target)<.15)return;
+    this.hintDirection=direction;this.hintDistance=distance;this.hintTarget=this.controls.target.clone();
+    this.scene.updateMatrixWorld();this.camera.updateMatrixWorld();
+    const occluders=this.siteOccluders(),transform=new THREE.Object3D();
+    let count=0;
+    for(const marker of this.markerTargets){
+      marker.elevatedPosition=null;
+      if(this.siteOcclusion(marker.position,occluders)!=='surface')continue;
+      if(!this.hintMeshes){
+        const ring=this.mode==='city'?'site-city-ring':'site-ring';
+        this.hintMeshes=['cylinder',ring].map(key=>new THREE.InstancedMesh(
+          this.assets.geometries[key],this.assets.materials.get('marker'),this.markerTargets.length));
+        this.markers.add(...this.hintMeshes);
+      }
+      const top=marker.elevatedPosition=marker.position.clone();
+      // A small height adjustment can clear the neighbouring billboard or ridge.
+      for(const y of hintHeights){
+        top.y=y;
+        if(!this.siteOcclusion(top,occluders))break;
+        top.y=hintHeights[0];
+      }
+      const height=top.y-marker.position.y;
+      transform.position.copy(top);transform.position.y-=height/2;
+      transform.rotation.set(0,0,0);transform.scale.set(.009,height,.009);transform.updateMatrix();
+      this.hintMeshes[0].setMatrixAt(count,transform.matrix);
+      transform.position.copy(top);transform.rotation.x=-Math.PI/2;transform.scale.setScalar(.8);transform.updateMatrix();
+      this.hintMeshes[1].setMatrixAt(count++,transform.matrix);
+    }
+    for(const mesh of this.hintMeshes||[]){
+      mesh.count=count;mesh.visible=count>0;mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();
+    }
   }
   label(key,draw,width=128,height=128) {
     if(!this.assets.textures.has(key)) {
@@ -493,7 +628,7 @@ export class Board {
       c.fillStyle='#fff4d5';c.beginPath();c.arc(64,64,59,0,Math.PI*2);c.fill();c.strokeStyle='#b6a479';c.lineWidth=3;c.stroke();
       c.fillStyle=[6,8].includes(number)?'#a13522':'#213e37';c.textAlign='center';c.textBaseline='middle';c.font='bold 54px "Segoe UI",sans-serif';c.fillText(String(number),64,54);
       const dots=6-Math.abs(7-number);for(let i=0;i<dots;i++){c.beginPath();c.arc(64+(i-(dots-1)/2)*11,96,3.5,0,Math.PI*2);c.fill();}
-    });sprite.scale.set(.61,.61,1);return sprite;
+    });sprite.userData.hitShape=numberHitShape;sprite.scale.set(.61,.61,1);return sprite;
   }
   portToken(resource) {
     const sprite=this.label(`port:${resource}`,(c,texture)=>{
@@ -503,7 +638,7 @@ export class Board {
         const art=new Image();art.onload=()=>{if(this.assets.disposed)return;c.drawImage(art,10,17,94,94);texture.needsUpdate=true;this.invalidate();};
         art.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(resourceIllustration(resource))}`;
       }
-    },256,128);sprite.scale.set(.92,.46,1);sprite.userData={port:resource};return sprite;
+    },256,128);sprite.scale.set(.92,.46,1);Object.assign(sprite.userData,{port:resource,hitShape:portHitShape});return sprite;
   }
   updateModelStatus() {
     const stats=this.terrainPresentation.stats();
@@ -518,15 +653,18 @@ export class Board {
     this.requiredModelUrls=this.models.required(state.board,options);
     const requestKey=JSON.stringify([key,this.requiredModelUrls]);
     if(requestKey===this.requestedModelsKey)return;
+    const alreadyReady=new Set(this.models.ready?.keys());
     this.requestedModelsKey=requestKey;const generation=this.loadGeneration=(this.loadGeneration||0)+1;
     delete this.renderer.domElement.dataset.modelLoad;this.modelsDirty=true;this.invalidate();
     const current=()=>!this.disposed&&generation===this.loadGeneration;
     this.models.prepare(state.board,{...options,onAsset:(url,ok)=>{
       if(!current())return;
       this.modelsDirty=true;
-      if(ok&&!url.startsWith(TERRAIN_URL))this.modelPiecesDirty=true;
-      // A loaded terrain changes the robber's measured support plane, too.
-      if(ok&&url.startsWith(TERRAIN_URL)&&this.models.choices(this.board).some(group=>group.url===url&&group.instances.some(instance=>instance.tileId===this.latestState.robber)))this.modelPiecesDirty=true;
+      if(ok&&!alreadyReady.has(url)){
+        if(url.startsWith(ARCHITECTURE_URL)&&url!==PIER_URL)this.buildingModelsDirty=true;
+        if(url===ROBBER_URL||this.terrainPresentation?.groups?.some(group=>group.url===url&&
+          group.instances.some(instance=>instance.tileId===this.latestState.robber)))this.robberModelDirty=true;
+      }
       this.invalidate();
     }}).then(result=>{
       if(!current())return;
@@ -536,16 +674,77 @@ export class Board {
   flushModels() {
     if(!this.modelsDirty||!this.latestState)return;
     this.modelsDirty=false;
-    this.terrainPresentation.update({reducedMotion:this.reducedMotion||this.environmentPaused});
+    if(this.terrainPresentation.update({reducedMotion:this.reducedMotion||this.environmentPaused}))this.siteHintsDirty=true;
     this.updateModelStatus();
-    if(this.modelPiecesDirty){
-      this.modelPiecesDirty=false;this.pieceKey=null;this.set(this.latestState,this.mode);
+    if(this.buildingModelsDirty){
+      this.buildingModelsDirty=false;
+      this.updateBuildings(this.latestState);
       if(this.homeShowcase)this.buildDemo(this.latestState);
     }
+    if(this.robberModelDirty){this.robberModelDirty=false;this.updateRobber(this.latestState);}
     this.environment.lighting.markDirty();
   }
+  updateRoads(state){
+    const b=state.board,arms=b.ports.flatMap(port=>portGeometry(b,port).arms);
+    // An opponent can interrupt an existing road junction by settling on it.
+    const blockedJoins=b.vertices.filter(vertex=>{
+      if(!vertex.owner)return false;
+      const opponents=vertex.edges.map(id=>b.edges[id].owner).filter(owner=>owner&&owner!==vertex.owner);
+      return new Set(opponents).size<opponents.length;
+    }).map(vertex=>vertex.id);
+    const key=JSON.stringify([b.edges.map(e=>e.owner),arms.map(a=>a.owner),blockedJoins,
+      state.players.map(p=>[p.id,p.color]),this.homeShowcase]);
+    if(key===this.roadsKey)return false;
+    this.roadsKey=key;clearLayer(this.roadPieces);
+    const batch=new Batches(this.assets),color=id=>state.players.find(p=>p.id===id)?.color||'#e57c54';
+    this.connectedRoads=this.homeShowcase?this.demoParts.connections:addRoadNetwork(batch,b,color);
+    if(!this.homeShowcase)this.roadLights.setBoard(b);
+    for(const {owner,from:a,to:c} of arms)if(owner)
+      batch.add('box',color(owner),(a.x+c.x)/2,.225,(a.z+c.z)/2,Math.hypot(c.x-a.x,c.z-a.z),.025,.07,-Math.atan2(c.z-a.z,c.x-a.x),'pieces');
+    batch.finish(this.roadPieces);this.metrics.roadBuilds++;this.metrics.pieceBuilds++;return true;
+  }
+  updateBuildings(state){
+    const vertices=state.board.vertices.filter(v=>v.owner);
+    const key=JSON.stringify([vertices.map(v=>[v.id,v.owner,v.level,this.models.ready.has(ARCHITECTURE_URL+buildingAsset(v)+'.glb')]),
+      state.players.map(p=>[p.id,p.color]),this.homeShowcase]);
+    if(key===this.buildingsKey)return false;
+    this.buildingsKey=key;this.models.releaseLayer(this.buildingPieces);clearLayer(this.buildingPieces);
+    const batch=new Batches(this.assets),color=id=>state.players.find(p=>p.id===id)?.color||'#e57c54';
+    if(!this.homeShowcase)addBoardBuildings(batch,vertices,color,this.models,this.buildingPieces);
+    batch.finish(this.buildingPieces);this.metrics.buildingBuilds++;this.metrics.pieceBuilds++;this.siteHintsDirty=true;return true;
+  }
+  updateRobber(state){
+    const tile=state.board.tiles[state.robber],layer=this.robberPieces;
+    const loaded=this.models.ready.has(ROBBER_URL);
+    // Poses are cached by terrain asset, rotation and readiness. Their identity
+    // changes when the support plane arrives even if the robber hasn't moved.
+    const pose=tile&&this.models.robberPose(state.board,tile,this.terrainPresentation.groups);
+    const key=tile?(loaded?'hooded':'fallback'):'absent';
+    if(key===this.robberKey&&tile?.id===this.robberTile&&pose===this.robberPose)return false;
+    if(key!==this.robberKey){
+      this.models.releaseLayer(layer);clearLayer(layer);
+      if(tile){
+        this.models.robber(state.board,tile,layer,pose);
+        if(!loaded){
+          const material=this.assets.material('robber');material.emissive.set(0x685532);material.emissiveIntensity=.55;
+          const batch=new Batches(this.assets);
+          batch.add('cone',0x283e38,0,.2,0,.14,.4,.14,0,'robber');
+          batch.add('wool',0x283e38,0,.47,0,.09,.10,.09,0,'robber');batch.finish(layer);
+          for(const mesh of layer.children){mesh.userData.fallbackLocal=new THREE.Matrix4();mesh.getMatrixAt(0,mesh.userData.fallbackLocal);}
+        }
+        layer.add(createRobberHighlight(this.assets,pose,tile));
+      }
+      if(tile||this.robberTile!==undefined){this.metrics.robberBuilds++;this.metrics.pieceBuilds++;}
+    }else if(tile&&tile.id!==this.robberTile)this.metrics.robberMoves++;
+    if(tile){
+      this.models.updateRobberTransform(layer,tile,pose);
+      this.renderer.domElement.dataset.robber=JSON.stringify({tile:tile.id,model:key,x:tile.x+pose.x,y:pose.y,z:tile.z+pose.z});
+    }else delete this.renderer.domElement.dataset.robber;
+    this.robberKey=key;this.robberTile=tile?.id;this.robberPose=pose;
+    this.siteHintsDirty=true;return true;
+  }
   set(state,mode) {
-    const b=state.board;if(!b||this.disposed)return;this.board=b;this.mode=mode;this.latestState=state;
+    const b=state.board;if(!b||this.disposed)return;const previousMode=this.mode;this.board=b;this.mode=mode;this.latestState=state;
     this.environmentPaused=Boolean(state.room?.paused);
     this.sceneClock.receive(state.room?.sceneClock||{elapsedMs:Math.max(0,(state.turnNo||1)-1)*15000,sampledAt:state.turnNo||0,running:false},performance.now());if(this.environmentPaused)this.environment.update(0,true);
     const sceneChanged=Boolean(state.homeDemo)!==Boolean(this.homeShowcase);
@@ -553,7 +752,6 @@ export class Board {
       this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.clearDemo();
       this.homeShowcase=Boolean(state.homeDemo);this.homeTime=0;this.homeSceneElapsed=0;this.homeSceneLast=0;this.sceneOverride=false;this.homeAngle=.25;this.viewMode='overview';
       this.homeFitPoints=this.homeShowcase?showcaseEnvelope(b):null;
-      this.pieceKey=null;
     }
     const key=JSON.stringify([b.tiles.map(t=>[t.id,t.x,t.z,t.resource,t.number]),b.vertices.map(v=>[v.x,v.z]),b.ports]);
     let changed=false;
@@ -561,7 +759,7 @@ export class Board {
     if(mapChanged||this.refreshModels) {
       this.refreshModels=false;
       if(mapChanged){this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.ambientOffset=null;this.followBaseline=null;}
-      this.landKey=key;this.pieceKey=this.markerKey=null;this.terrainPresentation.dispose();this.models.releaseLayer(this.land);clearLayer(this.land);this.metrics.landBuilds++;changed=true;
+      this.landKey=key;this.roadsKey=this.buildingsKey=this.robberKey=this.markerKey=null;this.terrainPresentation.dispose();this.models.releaseLayer(this.land);clearLayer(this.land);this.metrics.landBuilds++;changed=true;
       this.boardScale=b.tiles.length>19?Math.max(...b.tiles.map(t=>Math.hypot(t.x,t.z)+1.5))/5.8:1;
       this.seaBase.scale.set(5.8*this.boardScale,.14,5.8*this.boardScale);
       this.environment.setRadius(this.boardScale);this.nightLights.setBoard(b);
@@ -577,38 +775,37 @@ export class Board {
       this.portBounds=[];this.portTargets=[];
       for(const port of b.ports) {
         const g=portGeometry(b,port),p={...g.label,y:.4};this.portBounds.push(p);
-        const label=this.portToken(port.resource);label.userData={port:port.resource,kind:'port',id:port.id};label.position.set(p.x,p.y,p.z);this.land.add(label);this.portTargets.push(label);
+        const label=this.portToken(port.resource);Object.assign(label.userData,{port:port.resource,kind:'port',id:port.id});label.position.set(p.x,p.y,p.z);this.land.add(label);this.portTargets.push(label);
       }
       // A newly created map uses the play canvas's current orientation. The
       // narrow home preview can otherwise carry its low landscape pitch into a
       // portrait game and leave most of the available play area empty.
       this.fitPoints=terrainFitPoints(b);if(mapChanged)this.reset({defaultOrientation:true});
     }
-    if(sceneChanged){if(this.homeShowcase)this.buildDemo(state);this.reset({defaultOrientation:true});changed=true;}
-    const colors=state.players.map(p=>[p.id,p.color]);
-    const pieceKey=JSON.stringify([b.edges.map(e=>e.owner),b.vertices.map(v=>[v.owner,v.level]),colors,state.robber]);
-    if(pieceKey!==this.pieceKey) {
-      if(!this.homeShowcase)this.roadLights.setBoard(b);
-      this.pieceKey=pieceKey;this.models.releaseLayer(this.pieces);clearLayer(this.pieces);this.metrics.pieceBuilds++;changed=true;
-      const batch=new Batches(this.assets),color=id=>state.players.find(p=>p.id===id)?.color||'#e57c54';
-      const add=(shape,c,x,y,z,sx,sy,sz,r=0)=>batch.add(shape,c,x,y,z,sx,sy,sz,r,'pieces');
-      this.connectedRoads=this.homeShowcase?this.demoParts.connections:addRoadNetwork(batch,b,color);
-      if(!this.homeShowcase)addBoardBuildings(batch,b.vertices.filter(v=>v.owner),color,this.models,this.pieces);
-      delete this.renderer.domElement.dataset.robber;
-      if(state.robber!==null&&state.robber!==undefined) {
-        const t=b.tiles[state.robber],pose=this.models.robber(b,t,this.pieces);
-        if(!pose.loaded){const s=ROBBER_SCALE;this.assets.material('robber').emissive.set(0x685532);this.assets.material('robber').emissiveIntensity=.55;batch.add('cone',0x283e38,t.x+pose.x,pose.y+.2*s,t.z+pose.z,.14*s,.4*s,.14*s,0,'robber');batch.add('wool',0x283e38,t.x+pose.x,pose.y+.47*s,t.z+pose.z,.09*s,.10*s,.09*s,0,'robber');}
-        this.pieces.add(createRobberHighlight(this.assets,pose,t));
-        this.renderer.domElement.dataset.robber=JSON.stringify({tile:t.id,model:pose.loaded?'hooded':'fallback',x:t.x+pose.x,y:pose.y,z:t.z+pose.z});
+    if(this.homeShowcase&&(mapChanged||sceneChanged))this.buildDemo(state);
+    if(sceneChanged){this.reset({defaultOrientation:true});changed=true;}
+    if(!mapChanged&&!sceneChanged&&previousMode!==mode&&this.viewMode==='overview'){
+      const prior=this.placementOverview;
+      if(!isPlacement(mode)&&prior&&prior.width===this.width&&prior.height===this.height&&prior.paddingKey===this.paddingKey){
+        this.importView(prior);
+      }else{
+        const offset=this.camera.position.clone().sub(this.controls.target);
+        const entering=isPlacement(mode)&&!isPlacement(previousMode);
+        const overview=entering?this.exportView():null;
+        if(this.adjustPlacementPitch(offset)){
+          this.placementOverview=overview;this.camera.position.copy(this.controls.target).add(offset);
+          this.updateProjection();this.fit(true);
+        }
       }
-      for(const port of b.ports)for(const arm of portGeometry(b,port).arms)if(arm.owner){const a=arm.from,c=arm.to;add('box',color(arm.owner),(a.x+c.x)/2,.225,(a.z+c.z)/2,Math.hypot(c.x-a.x,c.z-a.z),.025,.07,-Math.atan2(c.z-a.z,c.x-a.x));}
-      batch.finish(this.pieces);
     }
+    if(this.updateRoads(state))changed=true;
+    if(this.updateBuildings(state))changed=true;
+    if(this.updateRobber(state))changed=true;
     const markerKey=JSON.stringify([mode,state.legal?.[mode]||[],[...(this.connectedRoads?.joined||[])]]);
     if(markerKey!==this.markerKey) {
-      this.markerKey=markerKey;this.selectSite(null);clearLayer(this.markers);this.metrics.markerBuilds++;this.markerTargets=[];changed=true;
+      this.markerKey=markerKey;this.selectSite(null);clearLayer(this.markers);this.hintMeshes=null;this.metrics.markerBuilds++;this.markerTargets=[];changed=true;
       for(const tile of this.tiles)tile.userData={tile:tile.userData.tile,...(mode==='robber'&&state.legal?.robber.includes(tile.userData.tile)?{kind:'tile',id:tile.userData.tile}:{})};
-      const sites=['road','settlement','city'].includes(mode)?state.legal?.[mode]||[]:[];
+      const sites=isPlacement(mode)?state.legal?.[mode]||[]:[];
       const shape=this.assets.geometries[mode==='road'?'box':mode==='city'?'site-city-ring':'site-ring'];
       const layers=[['outline',1.14,20],['marker',1,21]].map(([material,factor,order])=>({mesh:new THREE.InstancedMesh(shape,this.assets.materials.get(material),sites.length),factor,order}));
       const transform=new THREE.Object3D();
@@ -625,12 +822,12 @@ export class Board {
     this.requestModels(state,key);
     this.targets=[...this.tiles,...this.portTargets];
     this.syncScene();
-    if(changed){this.renderer.shadowMap.needsUpdate=true;this.invalidate();}
+    if(changed){this.siteHintsDirty=true;this.environment.lighting.markDirty();this.invalidate();}
   }
   dispose() {
     if(this.disposed)return;this.disposed=true;this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
     this.loadGeneration=(this.loadGeneration||0)+1;this.terrainPresentation.dispose();this.models.dispose();this.modelStatus.remove();
-    for(const group of [this.land,this.pieces,this.markers,this.selectionLayer,this.feedbackLayer])clearLayer(group);
+    for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer])clearLayer(group);
     this.roadLights.dispose();this.nightLights.dispose();this.environment.dispose();this.scene.clear();this.assets.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();
   }
 }
