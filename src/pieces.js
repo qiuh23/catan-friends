@@ -2,6 +2,11 @@ import { Color } from 'three';
 import {roadFrame,roadConnections,createRoadJunctionGeometries,ROAD_JOIN_REACH} from './visuals/road-geometry.js';
 
 const shade=(value,light)=>new Color(value).offsetHSL(0,0,light).getHex();
+// The second course overlaps the first and reaches .070 below the beach slope.
+const coastCourses=[
+  {color:0x91846d,side:.070,y:.218,height:.102,width:.064,overlap:.022},
+  {color:0x817a69,side:.092,y:.1235,height:.107,width:.086,overlap:.034},
+];
 
 // Home and matches use this same topology, ownership and geometry path. The
 // optional tags only let the home timeline reveal already-built instances.
@@ -9,11 +14,26 @@ export function addRoadNetwork(batch,board,color,{tagPieces=false}={}) {
   const connections=roadConnections(board);
   for(const edge of board.edges.filter(e=>e.owner)) {
     if(tagPieces)batch.piece={kind:'road',id:edge.id};
-    addRoad(batch,board.vertices[edge.a],board.vertices[edge.b],color(edge.owner),{ends:connections.ends(edge)});
+    const a=board.vertices[edge.a],b=board.vertices[edge.b];
+    let coastSide=0;
+    if(edge.tiles?.length===1){
+      const f=roadFrame(a,b),tile=board.tiles[edge.tiles[0]];
+      coastSide=Math.sign((f.x-tile.x)*(-f.dz)+(f.z-tile.z)*f.dx);
+    }
+    addRoad(batch,a,b,color(edge.owner),{ends:connections.ends(edge),coastSide});
   }
   for(const [id,owner]of connections.joined) {
     if(tagPieces)batch.piece={kind:'junction',id,edges:board.vertices[id].edges.filter(edge=>board.edges[edge].owner===owner)};
-    addRoadJunction(batch,board.vertices[id],color(owner),connections.junctions.get(id));
+    const vertex=board.vertices[id],coast=[];
+    for(const eid of vertex.edges){
+      const edge=board.edges[eid];
+      if(edge.owner!==owner||edge.tiles?.length!==1)continue;
+      const end=board.vertices[edge.a===id?edge.b:edge.a],tile=board.tiles[edge.tiles[0]];
+      const dx=end.x-vertex.x,dz=end.z-vertex.z,length=Math.hypot(dx,dz);
+      const sign=Math.sign(dz*(tile.x-vertex.x)-dx*(tile.z-vertex.z));
+      coast.push({dx:dx/length,dz:dz/length,side:sign});
+    }
+    addRoadJunction(batch,vertex,color(owner),{...connections.junctions.get(id),coast});
   }
   batch.piece=null;
   return connections;
@@ -24,7 +44,7 @@ export function addBoardBuildings(batch,vertices,color,models,layer) {
   for(const vertex of vertices)if(!loaded.has(vertex.id))addBuilding(batch,vertex,color(vertex.owner));
 }
 
-export function addRoad(batch,a,b,color,{ends=[null,null]}={}) {
+export function addRoad(batch,a,b,color,{ends=[null,null],coastSide=0}={}) {
   const f=roadFrame(a,b),baseGap=(f.length-Math.min(.79,f.length*.79))/2;
   if(a.x>b.x||a.x===b.x&&a.z>b.z)ends=[ends[1],ends[0]];
   const start=ends[0]??baseGap,end=ends[1]??baseGap,length=f.length-start-end,center=(start-end)/2;
@@ -34,6 +54,11 @@ export function addRoad(batch,a,b,color,{ends=[null,null]}={}) {
   // leave both junctions free for buildings and legal-move targets.
   add('paving',0x48534c,0,0,.284,length+.035,.034,.196);
   add('paving',0xc4b59b,0,0,.306,length,.022,.180);
+  if(Math.abs(coastSide)===1){
+    for(const {color,side,y,height,width,overlap} of coastCourses){
+      add('paving',color,0,side*coastSide,y,length+overlap,height,width);
+    }
+  }
   // Owner-colour curbs remain continuous and readable from the full map.
   const connected=ends.map(value=>value===ROAD_JOIN_REACH);
   for(const side of [-.078,.078]){
@@ -68,10 +93,19 @@ export function addBuilding(batch,v,owner) {
 
 // Mitered pavement continues the road's exact width, levels and owner curbs.
 // The two/three-arm shapes are cached and instanced, never a circular end cap.
-export function addRoadJunction(batch,vertex,color,{arms,rotation}){
+export function addRoadJunction(batch,vertex,color,{arms,rotation,coast=[]}){
   const {x,z}=vertex,prefix=`road-join-${arms}`;
   if(!batch.assets.geometries[prefix+'-bed'])for(const [part,geometry]of Object.entries(createRoadJunctionGeometries(arms)))batch.assets.geometries[prefix+'-'+part]=geometry;
   const add=(part,c,y,sy)=>batch.add(prefix+'-'+part,c,x,y,z,1,sy,1,rotation,'pieces');
+  for(const {dx,dz,side} of coast){
+    const reach=ROAD_JOIN_REACH;
+    const rotation=-Math.atan2(dz,dx);
+    for(const course of coastCourses){
+      const offset=course.side*side;
+      batch.add('paving',course.color,x+dx*reach/2-dz*offset,course.y,z+dz*reach/2+dx*offset,
+        reach+course.overlap,course.height,course.width,rotation,'pieces');
+    }
+  }
   add('bed',0x48534c,.284,.034);add('base',0xc4b59b,.306,.022);
   add('curb',shade(color,-.07),.329,.038);add('rim',shade(color,.12),.350,.008);
   add('paving',0xbcb49f,.328,.032);add('grout',0x918a78,.3444,.0008);

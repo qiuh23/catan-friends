@@ -24,7 +24,7 @@ test('duplicate resize avoids drawing buffer resets and shadow invalidation, DPR
   Object.assign(globalThis,{matchMedia:()=>({matches:true}),innerWidth:390,innerHeight:844,devicePixelRatio:3});
   let buffers=0,lighting=0,lanterns=0,projection=0,ratio=1,retargets=0;
   const board=Object.assign(Object.create(Board.prototype),{container:{clientWidth:390,clientHeight:700},quality:'high',lowPower:false,
-    models:{terrainTier:'high',setTerrainTier(tier){this.terrainTier=tier;}},
+    roadLights:{setNight(){}},models:{setNight(){},terrainTier:'high',setTerrainTier(tier){this.terrainTier=tier;}},
     terrainPresentation:{retarget(){retargets++;}},
     renderer:{domElement:{dataset:{}},getPixelRatio:()=>ratio,setDrawingBufferSize(w,h,dpr){buffers++;ratio=dpr;}},
     environment:{setQuality(){lighting++;},getState:()=>({night:0})},nightLights:{setNight(){lanterns++;}},

@@ -40,7 +40,7 @@ export function boardScene(seed,expanded=false) {
     camera:new THREE.PerspectiveCamera(34,rect.width/rect.height,.1,150),raycaster:new THREE.Raycaster(),pointer:new THREE.Vector2(),
     controls:{target:new THREE.Vector3(),update(){b.camera.lookAt(this.target);b.camera.updateMatrixWorld();}},
     sceneClock:{receive(){}},nightLights:{setBoard(){}},roadLights:{setBoard(){}},
-    environment:{setRadius(){},lighting:{markDirty(){}}},seaBase:new THREE.Object3D(),
+    environment:{setBoard(){},setQuality(){},lighting:{markDirty(){}}},seaBase:new THREE.Object3D(),
     invalidate(){},syncScene(){},updateModelStatus(){},requestModels(){},
     label(){return new THREE.Sprite(assets.materials.get('label'));},
     metrics:{landBuilds:0,pieceBuilds:0,markerBuilds:0,roadBuilds:0,buildingBuilds:0,robberBuilds:0,robberMoves:0}});

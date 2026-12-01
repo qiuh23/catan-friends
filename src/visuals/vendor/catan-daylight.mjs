@@ -1,11 +1,11 @@
 /** Catan V7: explicitly driven artistic daylight/weather presets, not a clock or weather system.
  * Pass existing THREE/scene/renderer. No renderer, textures, network or RAF is created.
  */
-export const CATAN_DAYLIGHT=Object.freeze({sunColor:0xffe9cb,sunIntensity:4.2,skyColor:0xeaf3ff,groundColor:0x718575,skyIntensity:1.4,sunDirection:[-6,10,-7],exposure:1,shadowMapSize:1024,shadowRadius:1.05,shadowNormalBias:.018,shadowBias:-.00012,suggestedSeaColor:0x397f82});
+export const CATAN_DAYLIGHT=Object.freeze({sunColor:0xfff0d6,sunIntensity:3.9,skyColor:0xdff0ff,groundColor:0x6f8470,skyIntensity:1.25,sunDirection:[-6,10,-7],exposure:1,shadowMapSize:1024,shadowRadius:1.05,shadowNormalBias:.018,shadowBias:-.00012,suggestedSeaColor:0x397f82});
 export const CATAN_PHASES=Object.freeze({
- day:{sunColor:0xffe9cb,sunIntensity:4.2,skyColor:0xeaf3ff,groundColor:0x718575,skyIntensity:1.4,direction:[-6,10,-7]},
- dusk:{sunColor:0xffc286,sunIntensity:1.50,skyColor:0xb9cbe7,groundColor:0x6f7266,skyIntensity:1.05,direction:[-8,4,-6]},
- night:{sunColor:0xbad8ff,sunIntensity:1.10,skyColor:0x9fb9df,groundColor:0x536778,skyIntensity:1.45,direction:[5,9,-10]},
+ day:{sunColor:0xfff0d6,sunIntensity:3.9,skyColor:0xdff0ff,groundColor:0x6f8470,skyIntensity:1.25,direction:[-6,10,-7]},
+ dusk:{sunColor:0xffb36b,sunIntensity:2.35,skyColor:0x8ea9d8,groundColor:0x54505c,skyIntensity:.92,direction:[-8,4,-6]},
+ night:{sunColor:0xaad0ff,sunIntensity:1.65,skyColor:0x5882ba,groundColor:0x25384f,skyIntensity:.88,direction:[5,9,-10]},
 });
 export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=false,lowPower=false,previousLights=[],invalidate=()=>{}}={}){
  if(!scene?.add||!renderer?.shadowMap)throw new TypeError('scene and renderer are required');

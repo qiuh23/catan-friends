@@ -5,8 +5,8 @@
     {
       "id": "village_timber",
       "file": "models/village_timber.glb",
-      "triangles": 707,
-      "primitives": 2,
+      "triangles": 731,
+      "primitives": 3,
       "dimensions_xyz": [
         0.33000001311302185,
         0.37599998712539673,
@@ -14,20 +14,21 @@
       ],
       "placement_y": 0.27,
       "nodes": [
+        "village_timber_owner",
         "village_timber_static",
-        "village_timber_owner"
+        "village_timber_windows"
       ],
       "root": "Catan_village_timber",
-      "bytes": 20860,
-      "sha256": "278e676e9860a9c45532acf4b02e27669ec9ab57f945d3083e084246195c0ac3",
+      "bytes": 27400,
+      "sha256": "99eb1fec66a17a51f6d847f2faac0f880297bfc66878edccb0e761c37f6e9c41",
       "blender": "5.3.0",
       "compression": "EXT_meshopt_compression"
     },
     {
       "id": "village_dormer",
       "file": "models/village_dormer.glb",
-      "triangles": 780,
-      "primitives": 2,
+      "triangles": 804,
+      "primitives": 3,
       "dimensions_xyz": [
         0.3400000035762787,
         0.3779999911785126,
@@ -35,20 +36,21 @@
       ],
       "placement_y": 0.27,
       "nodes": [
+        "village_dormer_owner",
         "village_dormer_static",
-        "village_dormer_owner"
+        "village_dormer_windows"
       ],
       "root": "Catan_village_dormer",
-      "bytes": 22856,
-      "sha256": "56f21dd1a06ce46a1ec42a0aba27a155c180302e59d632279004b43a823d8d35",
+      "bytes": 29508,
+      "sha256": "ebefcfc46bdf299f84b3b0cae0c7f9ebb26c2c352a9a9130c2c145e07eb87f79",
       "blender": "5.3.0",
       "compression": "EXT_meshopt_compression"
     },
     {
       "id": "city_citadel",
       "file": "models/city_citadel.glb",
-      "triangles": 1545,
-      "primitives": 2,
+      "triangles": 1577,
+      "primitives": 3,
       "dimensions_xyz": [
         0.46000000834465027,
         0.7900000214576721,
@@ -56,20 +58,21 @@
       ],
       "placement_y": 0.27,
       "nodes": [
+        "city_citadel_owner",
         "city_citadel_static",
-        "city_citadel_owner"
+        "city_citadel_windows"
       ],
       "root": "Catan_city_citadel",
-      "bytes": 41644,
-      "sha256": "ede1ea1f56e6d350d65d8c3896b69ac91c99c798852dc2759a7049e10758fbe8",
+      "bytes": 51064,
+      "sha256": "ad4c997554371cd15a4dad88359d0dd6afe3455fe752a1538ff14c047d7ccfcc",
       "blender": "5.3.0",
       "compression": "EXT_meshopt_compression"
     },
     {
       "id": "city_clockhall",
       "file": "models/city_clockhall.glb",
-      "triangles": 1533,
-      "primitives": 2,
+      "triangles": 1565,
+      "primitives": 3,
       "dimensions_xyz": [
         0.46000000834465027,
         0.8140000104904175,
@@ -77,12 +80,13 @@
       ],
       "placement_y": 0.27,
       "nodes": [
+        "city_clockhall_owner",
         "city_clockhall_static",
-        "city_clockhall_owner"
+        "city_clockhall_windows"
       ],
       "root": "Catan_city_clockhall",
-      "bytes": 41984,
-      "sha256": "3e31f24256e1522da446dcaab6d29e619ffbfbf5a7fbad0620f1e9eec77dc0ca",
+      "bytes": 50684,
+      "sha256": "9134996e828c36557a321be49f63f958a1688ada2b8bffb697dd1b4312ea41b4",
       "blender": "5.3.0",
       "compression": "EXT_meshopt_compression"
     },

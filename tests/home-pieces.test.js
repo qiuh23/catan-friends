@@ -103,7 +103,7 @@ test('home requests only its real model variants, shares the model cache and rel
 
 test('reduced motion settles all four homes and model reloads keep that state; clearing removes demo resources',()=>{
   const state=createHomeExample(),assets=new BoardAssets(),scene=new THREE.Scene();
-  const view=Object.assign(Object.create(Board.prototype),{latestState:state,assets,models:fallback(),scene,homeShowcase:true,homeTime:4,renderer:{domElement:{dataset:{}}},roadLights:{setBoard(){},setReveal(){}},environment:{update(){},lighting:{markDirty(){}}},controls:{},syncScene(){},invalidate(){},stopAmbient(){this.stopped=true;},scheduleAmbient(){throw Error('reduced motion must not schedule');}});
+  const view=Object.assign(Object.create(Board.prototype),{latestState:state,assets,models:fallback(),scene,homeShowcase:true,homeTime:4,renderer:{domElement:{dataset:{}}},roadLights:{setBoard(){},setReveal(){}},environment:{update(){},getState:()=>({night:0,warmth:0}),lighting:{markDirty(){}}},controls:{},syncEnvironmentQuality(){},syncWarmLights(){},syncScene(){},invalidate(){},stopAmbient(){this.stopped=true;},scheduleAmbient(){throw Error('reduced motion must not schedule');}});
   view.buildDemo(state);view.setAmbient(true,{reducedMotion:true});assert.equal(view.homeTime,SHOWCASE_SETTLED_SECONDS);assert.equal(view.stopped,true);
   const expected=showcasePose(SHOWCASE_SETTLED_SECONDS);assert.deepEqual(JSON.parse(view.renderer.domElement.dataset.demo).pose,expected);
   const oldLayer=view.demoLayer;view.buildDemo(state);assert.equal(oldLayer.children.length,0);assert.equal(oldLayer.parent,null);assert.deepEqual(JSON.parse(view.renderer.domElement.dataset.demo).pose,expected);
