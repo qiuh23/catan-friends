@@ -37,6 +37,7 @@ const paths={
   // Cartographic 4-point nautical compass rose inside bearing ring (overview)
   focus:'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 1 0 0-19Z M12 5.2 13.9 10.1 18.8 12l-4.9 1.9L12 18.8l-1.9-4.9L5.2 12l4.9-1.9Z M12 12h.01',
   // Nautical directional compass needle with cardinal ticks (camera follow)
+  menu:'M4.5 7h15 M4.5 12h15 M4.5 17h15',
   follow:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3Z M12 3v2 M12 19v2 M3 12h2 M19 12h2',
   pause:'M8 5v14 M16 5v14',
   cards:'m3.5 7.2 11.2-3.6 5.8 14.2-11.2 3.6Z M6 4.5 14.5 2',

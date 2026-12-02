@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { COSTS } from "../../shared/game.js";
 import { isPlayableTurn } from "../sound-cues.js";
 import { LABELS } from "../../shared/board.js";
@@ -15,9 +15,12 @@ import {
 import { StageTools, GameControls, Banner, Hand, StageContent } from "./table";
 import { QualityChoice } from "./quality";
 import type { UIModel, RoomModel, Resource, Build } from "./types";
-import "./theme.css";
 
 let snapshot: UIModel;
+let commitCount = 0;
+export function getUICommitCount() {
+  return commitCount;
+}
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
@@ -29,7 +32,8 @@ function Interface() {
   const m = useSyncExternalStore(subscribe, () => snapshot),
     room = m as RoomModel,
     s = m.state;
-  const editionLabel = m.backendId === "local" ? "本地" : m.domestic ? "国内站" : "海外站";
+  useLayoutEffect(() => { commitCount++; });
+  const editionLabel = m.deploymentStatus === "checking" ? "正在连接服务器" : m.backendId === "local" ? "本地" : m.domestic ? "国内站" : "海外站";
   const activeTurn = m.status === "connected" && isPlayableTurn(s);
   return (
     <>
@@ -81,6 +85,9 @@ function Interface() {
               aria-live="polite"
               aria-atomic="true"
             />
+          </section>
+          <section id="action-summary" className="action-summary" aria-label="行动摘要" hidden>
+            <p id="action-summary-text" role="status" aria-live="polite" aria-atomic="true" />
           </section>
           <div className="board-controls">
             {(s || m.code) && (
@@ -300,7 +307,7 @@ function Interface() {
             id="practice-start"
             type="submit"
             className="primary"
-            disabled={m.busy}
+            disabled={m.busy || m.deploymentStatus !== "ready"}
           >
             <Icon name="bot" />
             开始游戏
@@ -465,9 +472,12 @@ let root: ReturnType<typeof createRoot> | undefined;
 export function renderUI(model: UIModel) {
   flushSync(() => {
     snapshot = model;
-    if (!root) root = createRoot(document.getElementById("app")!);
-    root.render(<Interface />);
-    listeners.forEach((fn) => fn());
+    if (!root) {
+      root = createRoot(document.getElementById("app")!);
+      root.render(<Interface />);
+    } else {
+      listeners.forEach((fn) => fn());
+    }
   });
 }
 

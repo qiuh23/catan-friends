@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import postcss from 'postcss';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-const order = ['tokens.css', 'chat-preview.css', 'style.css', 'table.css', 'entry.css',
-  'map-first.css', 'immersive-polish.css', 'home-family.css', 'home-showcase.css',
-  'visual-first.css', 'commerce.css', 'notices.css', 'graphics-quality.css', 'ui/theme.css'];
+const layers = ['base', 'home', 'table', 'commerce', 'overlays'];
+const order = ['tokens.css', ...layers.map(name => `styles/${name}.css`)];
 const sheets = order.map(file => ({file, root: postcss.parse(read('src/' + file))}));
 const normalize = text => text.replace(/\s+/g, '');
 
@@ -60,7 +59,7 @@ test('icons share one sizing/stroke owner and the design records retain 180ms mo
   for (const {file, root} of sheets) root.walkRules(rule => {
     if (!/(?:^|\s|[>,])\.icon(?:[:\s,]|$)/.test(rule.selector)) return;
     rule.walkDecls(d => { if (['width','height','stroke-width'].includes(d.prop)) {
-      assert.equal(file, 'ui/theme.css'); assert.equal(rule.selector, '.icon');
+      assert.equal(file, 'styles/base.css'); assert.equal(rule.selector, '.icon');
     }});
   });
   assert.match(read('src/icons.js'), /stroke-width="1\.65"/);
@@ -72,7 +71,7 @@ test('icons share one sizing/stroke owner and the design records retain 180ms mo
   assert.deepEqual(design.extensions.tokens, cssTokens(base));
   assert.deepEqual(design.extensions.reducedMotion.tokens, cssTokens(reducedMotion));
   const markdown = read('DESIGN.md');
-  const theme = read('src/ui/theme.css');
+  const theme = order.slice(1).map(file => read('src/' + file)).join('');
   for (const name of ['--ui-surface', '--ui-control-hover', '--ui-control-active', '--ui-focus']) {
     const value = design.extensions.tokens[name];
     assert.ok(markdown.includes('`' + name + '` | `' + value + '`'), name);
@@ -102,22 +101,63 @@ test('icons share one sizing/stroke owner and the design records retain 180ms mo
   assert.match(read('DESIGN.md'), /120ms \/ 180ms \/ 240ms/);
 });
 
-test('width breakpoints are only 640/950/1190 and short landscape has exactly two owners', () => {
+test('width breakpoints are only 640/950/1190 and each layout owns its short landscape rules', () => {
   const owners = [];
+  const seen = new Map();
   for (const {file, root} of sheets) root.walkAtRules('media', media => {
+    const siblings = seen.get(media.parent) || new Set();
+    assert.ok(!siblings.has(media.params), `${file}: duplicate responsive branch ${media.params}`);
+    siblings.add(media.params);
+    seen.set(media.parent, siblings);
     for (const match of media.params.matchAll(/(?:width:\s*|width\s*>\s*)(\d+)px/g))
       assert.ok([640,950,1190].includes(Number(match[1])), `${file}: ${media.params}`);
-    if (media.params.includes('height')) {
+    if (/(?:height|orientation)/.test(media.params)) {
       assert.equal(media.params, '(orientation: landscape) and (max-height: 600px)');
       owners.push(file);
     }
   });
-  assert.deepEqual(owners, ['table.css', 'ui/theme.css']);
+  assert.deepEqual(owners, ['styles/home.css', 'styles/table.css', 'styles/commerce.css', 'styles/overlays.css']);
   for (const width of [639,640,641,949,950,951,1189,1190,1191,1440]) {
     assert.equal(matches('(max-width: 640px)', width, 900), width <= 640);
     assert.equal(matches('(max-width: 950px)', width, 900), width <= 950);
     assert.equal(matches('(width > 1190px)', width, 900), width > 1190);
   }
+});
+
+test('the CSS entry imports only tokens and the five ordered component layers', () => {
+  const entry = postcss.parse(read('src/styles/index.css'));
+  assert.equal(entry.first.name, 'layer');
+  assert.deepEqual(entry.first.params.split(/,\s*/), layers);
+  assert.deepEqual(entry.nodes.slice(1).map(node => [node.name, JSON.parse(node.params)]), [
+    ['import', '../tokens.css'],
+    ...layers.map(name => ['import', `./${name}.css`]),
+  ]);
+  for (const [index, {root}] of sheets.slice(1).entries()) {
+    assert.deepEqual(root.nodes.filter(node => node.type !== 'comment').map(node => [node.name, node.params]), [
+      ['layer', layers[index]],
+    ]);
+  }
+  assert.deepEqual(readdirSync(new URL('../src/', import.meta.url)).filter(file => file.endsWith('.css')), ['tokens.css']);
+  assert.deepEqual(readdirSync(new URL('../src/styles/', import.meta.url)).sort(), ['index.css', ...layers.map(n => n + '.css')].sort());
+  assert.deepEqual([...read('src/main.js').matchAll(/import\s+['"]([^'"]+\.css)['"]/g)].map(m => m[1]), ['./styles/index.css']);
+  assert.doesNotMatch(read('src/ui/root.tsx'), /\.css['"]/);
+});
+
+test('layered styles reserve stacking and motion overrides for their tokens and preference', () => {
+  const stacking = /^var\(--z-(?:base|sticky|dock|banner|menu|modal|toast)\)$|^calc\(var\(--z-banner\) - 1\)$/;
+  let important = 0;
+  for (const {file, root} of sheets) {
+    root.walkDecls('z-index', d => assert.match(d.value, stacking, `${file}: ${d.parent.selector}`));
+    root.walkDecls(d => {
+      if (d.important) {
+        important++;
+        assert.match(d.parent.selector, /^\.reduced-action-motion /);
+        assert.ok(['transition', 'animation', 'scroll-behavior'].includes(d.prop));
+      }
+    });
+    root.walkRules(rule => assert.doesNotMatch(rule.selector, /\.home-intro\b|#entry-form\b|\.fixed-nickname\b|\.awards\b/));
+  }
+  assert.ok(important <= 3, `${important} !important declarations`);
 });
 
 test('entry, dock, hand, trade and feedback keep their desktop/portrait/landscape media branches', () => {
@@ -128,9 +168,9 @@ test('entry, dock, hand, trade and feedback keep their desktop/portrait/landscap
   assert.equal(declarations('#home-dock', landscape).width, 'min(260px, calc(42vw))');
   assert.equal(declarations('#home-dock', phone).width, 'min(440px, calc(100vw - 24px))');
   assert.equal(declarations('.home-actions', phone)['grid-template-columns'], 'repeat(3, minmax(0, 1fr))');
-  assert.equal(declarations('.at-table #play-dock', phone)['max-width'], 'calc(100% - 16px)');
-  assert.match(declarations('.at-table .hand-tray', phone).bottom, /75px/);
-  assert.match(declarations('.at-table .hand-tray', landscape).bottom, /15px/);
+  assert.equal(declarations('.at-table #play-dock', phone)['max-width'], 'calc(100% - 12px)');
+  assert.match(declarations('.at-table .hand-tray', phone).bottom, /--dock-clearance/);
+  assert.match(declarations('.at-table .hand-tray', landscape).bottom, /max\(6px,/);
   assert.equal(declarations('.exchange', phone).display, 'flex');
   assert.equal(declarations('.exchange', landscape).display, 'grid');
   assert.equal(declarations('.exchange', [844,601]).display, 'flex');
@@ -139,8 +179,8 @@ test('entry, dock, hand, trade and feedback keep their desktop/portrait/landscap
   assert.match(declarations('#action-feedback', phone).width, /230px/);
   assert.equal(declarations('#action-feedback', landscape).width, '214px');
   assert.equal(declarations('#action-feedback p', landscape)['-webkit-line-clamp'], '2');
-  assert.equal(declarations('.at-table .turn-banner', landscape)['min-width'], '170px');
-  assert.equal(declarations('.at-table .turn-banner', [640,390])['min-width'], '140px');
+  assert.equal(declarations('.playing .board-top', landscape).width, '148px');
+  assert.equal(declarations('.playing .board-top', [640,390]).width, '148px');
   assert.equal(declarations('.at-table .playing #camera-toolbar', landscape).display, 'flex');
 });
 

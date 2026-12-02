@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import { Vector3 } from 'three';
 import assert from 'node:assert/strict';
-import { boardCamera, toggleBoard, openStagePanel, closeStagePanel, openCreateDialog, joinInvitedRoom } from './browser-stage-helpers.js';
+import { boardCamera, clickStageMenuItem, toggleBoard, openStagePanel, closeStagePanel, openCreateDialog, joinInvitedRoom } from './browser-stage-helpers.js';
 const url=process.env.TEST_URL||'http://127.0.0.1:5175',browser=await chromium.launch({headless:true});
 const errors=[];
 async function open(context){
@@ -41,10 +41,10 @@ try{
   }
   await a.wait(s=>s.phase==='roll');
   // The retained controller still owns real room actions and confirmation.
-  await a.page.locator('#stage-tools [data-action=pauseGame]').click();await a.page.locator('[data-action=confirmRoomDialog]').click();
+  await clickStageMenuItem(a.page,'pauseGame');await a.page.locator('[data-action=confirmRoomDialog]').click();
   for(const client of clients)await client.wait(s=>s.room.paused);
   await openStagePanel(a.page,'openChat');await openStagePanel(b.page,'openChat');await a.page.locator('#chat-message').fill('今晚一起开拓！');await a.page.getByRole('button',{name:'发送消息'}).click();await b.page.getByText('今晚一起开拓！',{exact:false}).waitFor();
-  await closeStagePanel(a.page);await a.page.locator('#stage-tools [data-action=resumeGame]').click();
+  await closeStagePanel(a.page);await clickStageMenuItem(a.page,'resumeGame');
   for(const client of clients)await client.wait(s=>!s.room.paused&&s.phase==='roll');
   for(const [from,to]of [[a,b],[b,a]]){
     await openStagePanel(from.page,'openSettings');await from.page.locator('[data-action=transferMenu]').click();

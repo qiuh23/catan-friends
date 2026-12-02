@@ -5,7 +5,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createServer } from '../server/index.js';
 import { NICKNAMES } from '../shared/site-policy.js';
-import {fillHomeNickname} from './browser-stage-helpers.js';
+import {fillHomeNickname,openStagePanel} from './browser-stage-helpers.js';
 
 const edition=process.argv[2]||'cn',domestic=edition==='cn';
 const dataDir=await mkdtemp(path.join(os.tmpdir(),'catan-browser-'));
@@ -32,13 +32,13 @@ try{
     assert.equal(await page.locator('#chat-form,.chat-unread,#chat-messages').count(),0);
     if(domestic){assert.equal(await page.locator('[data-action="newNickname"]').isVisible(),false);assert.ok(NICKNAMES.map(n=>n.name).includes(await page.locator('.circle-face').textContent()));}
     else{
-      await page.locator('[data-action="openChat"]').click();await page.locator('#chat-message').fill('海外聊天保留');await page.locator('#chat-form button').click();await page.locator('#chat-messages').getByText('海外聊天保留',{exact:true}).waitFor();await page.locator('[data-action="closeStagePanel"]').click();
+      await openStagePanel(page,'openChat');await page.locator('#chat-message').fill('海外聊天保留');await page.locator('#chat-form button').click();await page.locator('#chat-messages').getByText('海外聊天保留',{exact:true}).waitFor();await page.locator('[data-action="closeStagePanel"]').click();
     }
     await page.locator('[data-action="addBot"]').click();await page.waitForFunction(()=>document.querySelectorAll('.player-circle').length===2);
     await page.locator('[data-action="addBot"]').click();await page.waitForFunction(()=>document.querySelectorAll('.player-circle').length===3);
     await page.locator('[data-action="start"]').click();await page.locator('.turn-banner').waitFor();
     await page.screenshot({path:`test-results/site-edition/${edition}-${viewport.width}-game.png`});
-    await page.locator('#stage-tools [data-action="openSettings"]').click();await page.locator('#stage-dialog[open]').waitFor();
+    await openStagePanel(page,'openSettings');
     await page.screenshot({path:`test-results/site-edition/${edition}-${viewport.width}-settings.png`});
     await page.locator('#stage-dialog [data-action="rules"]').click();await page.locator('#rules-dialog[open]').waitFor();
     assert.equal((await page.locator('#rules-dialog').innerText()).includes('聊天仍可用'),!domestic);

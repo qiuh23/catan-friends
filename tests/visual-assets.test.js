@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {installDOM} from './fixtures/dom.js';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -96,23 +97,28 @@ test('failed loads retain procedural terrain and do not create retry loops',asyn
   await models.prepare(board);assert.equal(calls,result.requested);clearLayer(layer);assets.dispose();await models.dispose();
 });
 
-test('the SVG board renders tokens, dual pier arms and keyboard port selection without loading GLBs',()=>{
-  const board=createBoard(randomFor(3)),port=board.ports[0],selections=[];
-  const element=dataset=>({dataset,style:{},setAttribute(){},getAttribute(){return 'port';},hasAttribute:key=>key==='data-port',addEventListener(){}});
-  const svg=element({}),button=element({port:String(port.id)});
-  const container={clientWidth:390,clientHeight:844,querySelector:()=>svg,querySelectorAll:key=>key==='[data-port]'?[button]:[]};
-  const view=Object.assign(Object.create(FlatBoard.prototype),{container,zoom:1,pan:{x:0,y:0},onSelect:selection=>selections.push(selection),setFeedback(){}});
+test('the SVG board renders tokens, dual pier arms and keyboard port selection without loading GLBs',t=>{
+  const document=installDOM(t),board=createBoard(randomFor(3)),port=board.ports[0],selections=[];
+  const container=document.createElement('div');
+  container.clientWidth=390;container.clientHeight=844;document.body.append(container);
+  const view=new FlatBoard(container,selection=>selections.push(selection),()=>{});
   view.set({board,players:[],robber:null},'');
-  assert.equal((container.innerHTML.match(/<g data-tile=/g)||[]).length,board.tiles.length);
+  const svg=container.querySelector('svg'),terrain=svg.querySelector('[data-layer="terrain"]'),ports=svg.querySelector('[data-layer="ports"]');
+  assert.equal(terrain.querySelectorAll('[data-tile]').length,board.tiles.length);
   const numberedTiles=board.tiles.filter(t=>t.number).length;
-  assert.equal((container.innerHTML.match(/r="18" fill="#fbf3df"/g)||[]).length,numberedTiles);
-  assert.equal((container.innerHTML.match(/r="15\.4" fill="none" stroke="#(?:d4826e|cbb88f)"/g)||[]).length,numberedTiles);
-  assert.equal((container.innerHTML.match(/<g data-port=/g)||[]).length,board.ports.length);
-  assert.equal((container.innerHTML.match(/<line /g)||[]).length,board.ports.length*4);
-  assert.match(container.innerHTML,/>2:1<\/text>/);assert.match(container.innerHTML,/>3:1<\/text>/);
-  assert.doesNotMatch(container.innerHTML,/\.glb/);
+  assert.equal(terrain.querySelectorAll('circle[r="18"][fill="#fbf3df"]').length,numberedTiles);
+  const rings=terrain.querySelectorAll('circle[r="15.4"][fill="none"]');
+  assert.equal(rings.length,numberedTiles);
+  assert.ok(rings.every(ring=>['#d4826e','#cbb88f'].includes(ring.getAttribute('stroke'))));
+  assert.equal(ports.querySelectorAll('[data-port]').length,board.ports.length);
+  assert.equal(ports.querySelectorAll('line').length,board.ports.length*4);
+  const ratios=ports.querySelectorAll('text').map(el=>el.textContent);
+  assert.ok(ratios.includes('2:1'));assert.ok(ratios.includes('3:1'));
+  assert.doesNotMatch(svg.querySelectorAll('*').flatMap(el=>[...el.attributes.values()]).join(' '),/\.glb/);
+  const button=ports.querySelector(`[data-port="${port.id}"]`);
   button.onkeydown({key:'Enter',preventDefault(){}});
   assert.deepEqual(selections,[{kind:'port',id:port.id}]);
+  view.dispose();
 });
 
 test('loaded and fallback docks share all six landmark geometries and dispose only their instances on rebuild',async()=>{

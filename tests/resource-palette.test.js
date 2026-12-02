@@ -78,9 +78,9 @@ test('normal GLB loading applies the shared palette before creating terrain inst
 });
 
 test('production, robber and port feedback resolve semantic colors instead of old inline hex colors',async()=>{
- const css=await read('src/commerce.css');
- assert.match(css,/\.production-outline\s*\{[^}]*stroke:var\(--feedback-gain\)/);
- assert.match(css,/\.robber-outline\s*\{[^}]*stroke:var\(--feedback-robber\)/);
- assert.match(css,/\[data-port\]\[data-selected=true\]\s*\{[^}]*var\(--feedback-select\)/);
- assert.doesNotMatch(css,/#(?:f1c86e|92762e|493e57|d8ad58)\b/);
+ const [commerce,overlays]=await Promise.all(['commerce','overlays'].map(layer=>read(`src/styles/${layer}.css`)));
+ assert.match(overlays,/\.production-outline\s*\{[^}]*stroke:\s*var\(--feedback-gain\)/);
+ assert.match(overlays,/\.robber-outline\s*\{[^}]*stroke:\s*var\(--feedback-robber\)/);
+ assert.match(commerce,/\[data-port\]\[data-selected=true\]\s*\{[^}]*var\(--feedback-select\)/);
+ assert.doesNotMatch(commerce+overlays,/#(?:f1c86e|92762e|493e57|d8ad58)\b/);
 });

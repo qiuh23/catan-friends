@@ -75,7 +75,7 @@ try{
     await fits(page,'#stage-tools .lobby-return-button,#stage-tools button,#play-dock button,#player-orbit button');
     if(phase==='finished')await openStagePanel(page,'openResult');
     await shot(page,`${phase}-${name}`);
-    if(phase==='lobby'){await page.locator('[data-action="openSettings"]:visible').first().click();await shot(page,`settings-${name}`);await outside(page,'#stage-dialog');}
+    if(phase==='lobby'){await openStagePanel(page,'openSettings');await shot(page,`settings-${name}`);await outside(page,'#stage-dialog');}
     if(phase==='action'){await page.locator('[data-action="trade"]:visible').click();await page.locator('.resource-pick[data-side="give"][data-resource="wood"]').click();await outside(page,'#stage-dialog');await page.locator('[data-action="trade"]:visible').click();assert.equal(await page.locator('.exchange-body>.exchange-resources:nth-child(2) .exchange-card.wood output').textContent(),'1');await page.keyboard.press('Escape');assert.equal(client.actions.filter(a=>a.type==='offerTrade').length,0);}
     results.push({name,phase,viewportFits:true});await client.context.close();
   }

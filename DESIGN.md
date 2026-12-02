@@ -96,7 +96,7 @@ components:
 
 ### 3. 断点与视口测量
 - **宽度断点**：全站仅使用 `640px`（手机竖屏）、`950px`（平板/窄桌面）、`1190px`（宽桌面严格大于 `width > 1190px`）。
-- **短横屏**：统一使用 `(orientation: landscape) and (max-height: 600px)`，仅由 `src/table.css` 与 `src/ui/theme.css` 两处管理。
+- **短横屏**：统一使用 `(orientation: landscape) and (max-height: 600px)`，由 `src/styles/home.css`、`src/styles/table.css`、`src/styles/commerce.css` 和 `src/styles/overlays.css` 按组件维护。
 
 ## Stage & Camera
 
@@ -115,7 +115,7 @@ components:
 ## Shapes & Icons
 
 - **圆角标尺**：`--radius-sm: 8px`、`--radius-md: 12px`、`--radius-lg: 14px`、`--radius-pill: 999px`、`--radius-circle: 50%`；语义别名 `--radius-control` / `--radius-panel`。
-- **精工桌游蚀刻图标**：`src/icons.js` 统一使用圆头圆连接、`stroke-width: 1.65` 与 4 档尺寸（`16 / 20 / 24 / 40px`），由 `src/ui/theme.css` 的 `.icon` 唯一控制。核心桌游图标重绘为版画蚀刻风格：村庄（尖顶木屋与烟囱）、城市（双塔雉堞砖堡）、道路（透视石板古道）、发展卡（火漆封缄羊皮卷）、交易（航海天平）、视角（四向航海罗盘与定向指针），告别通用办公线框感。
+- **精工桌游蚀刻图标**：`src/icons.js` 统一使用圆头圆连接、`stroke-width: 1.65` 与 4 档尺寸（`16 / 20 / 24 / 40px`），由 `src/styles/base.css` 的 `.icon` 唯一控制。核心桌游图标重绘为版画蚀刻风格：村庄（尖顶木屋与烟囱）、城市（双塔雉堞砖堡）、道路（透视石板古道）、发展卡（火漆封缄羊皮卷）、交易（航海天平）、视角（四向航海罗盘与定向指针），告别通用办公线框感。
 
 ## Tokens
 

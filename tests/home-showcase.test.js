@@ -54,14 +54,13 @@ test('fixed home composition contains complete billboard ports and scenery throu
 // Stage ownership protects the consolidated cascade without freezing its visuals.
 const { readFileSync, readdirSync } = await import('node:fs');
 const { default: postcss } = await import('postcss');
-const stylesheetFiles = readdirSync(new URL('../src/', import.meta.url))
-  .filter(name => name.endsWith('.css')).map(name => `src/${name}`)
-  .concat('src/ui/theme.css');
+const stylesheetFiles = ['src/tokens.css', ...readdirSync(new URL('../src/styles/', import.meta.url))
+  .filter(name => name.endsWith('.css')).map(name => `src/styles/${name}`)];
 function stylesheets() {
   return stylesheetFiles.map(file => ({file, root:postcss.parse(readFileSync(new URL(`../${file}`, import.meta.url),'utf8'))}));
 }
 function conditions(node) {
-  const result=[]; for(let p=node.parent;p&&p.type!=='root';p=p.parent) if(p.type==='atrule')result.unshift(`@${p.name} ${p.params}`);
+  const result=[]; for(let p=node.parent;p&&p.type!=='root';p=p.parent) if(p.type==='atrule'&&p.name==='media')result.unshift(`@${p.name} ${p.params}`);
   return result;
 }
 function declarations(root, selector) {
@@ -69,20 +68,22 @@ function declarations(root, selector) {
 }
 test('shared viewport components have one stylesheet owner and retain responsive conditions',()=>{
   for(const {file,root} of stylesheets()) root.walkRules(rule=>{
-    if(/#action-feedback(?:\b|-)/.test(rule.selector)) {
-      const shortLandscape = file === 'src/ui/theme.css' && conditions(rule).some(c => c.includes('max-height: 600px'));
-      assert.ok(file === 'src/notices.css' || shortLandscape, `${rule.selector} keeps its base owner or consolidated landscape variant`);
+    if (/#action-feedback(?:\b|-)|#toast\b|\.chat-preview\b/.test(rule.selector)) {
+      assert.equal(file, 'src/styles/overlays.css', rule.selector);
     }
-    if(/\.(?:topbar|turn-banner)\b|#turn-banner\b/.test(rule.selector)) {
-      const responsiveTheme=file==='src/ui/theme.css'&&conditions(rule).some(c=>c.startsWith('@media '));
-      assert.ok(file==='src/table.css'||responsiveTheme,`${rule.selector} in ${file} must move to table`);
+    if (/\.topbar\b|#home-dock\b/.test(rule.selector)) {
+      assert.equal(file, 'src/styles/home.css', rule.selector);
+    }
+    if (/\.turn-banner\b|#turn-banner\b/.test(rule.selector)) {
+      assert.equal(file, 'src/styles/table.css', rule.selector);
     }
   });
-  const table=stylesheets().find(s=>s.file==='src/table.css').root;
-  assert.ok(table.nodes.some(n=>n.type==='atrule'&&n.name==='media'),'table retains viewport variants');
+  const table=stylesheets().find(s=>s.file==='src/styles/table.css').root;
+  const layer=table.nodes.find(n=>n.name==='layer');
+  assert.ok(layer.nodes.some(n=>n.name==='media'),'table retains viewport variants');
 });
 test('sea-glass action feedback keeps visibility, positioning and bounded text behavior',()=>{
-  const root=stylesheets().find(s=>s.file==='src/notices.css').root;
+  const root=stylesheets().find(s=>s.file==='src/styles/overlays.css').root;
   const card=declarations(root,'#action-feedback'),copy=declarations(root,'#action-feedback p');
   assert.equal(card.position,'absolute');assert.equal(card['pointer-events'],'none');assert.equal(card.transform,'none');
   assert.equal(declarations(root,'#action-feedback[hidden]').display,'none');
@@ -99,7 +100,7 @@ test('dialog roots use the twelve-pixel panel token and the retired columns stay
       rule.walkDecls('display',d=>assert.ok(!['grid','flex'].includes(d.value),`retired main layout in ${file}`));
     }
   });
-  const theme=stylesheets().find(s=>s.file==='src/ui/theme.css').root;
+  const theme=stylesheets().find(s=>s.file==='src/styles/overlays.css').root;
   assert.equal(declarations(theme,'dialog')['max-width'],'min(440px, calc(100vw - var(--ui-space-3) * 2))');
   assert.equal(declarations(theme,'dialog:modal')['overscroll-behavior'],'contain');
   assert.equal(declarations(theme,'dialog::backdrop')['overflow'],'hidden');

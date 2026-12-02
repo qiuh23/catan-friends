@@ -1,9 +1,13 @@
 import { anchorChatPreview } from './chat-anchor.js';
+
+export function resolveChatTrigger(chatButton, menuToggle) {
+  return chatButton?.getClientRects().length ? chatButton : menuToggle;
+}
 // Only the fresh live tail produces a preview. History and reconnect hydration
 // stay in the drawer; message IDs and transport acknowledgements are unchanged.
 export class ChatPreview {
-  constructor(open,mapObstacles=()=>[]) {
-    this.mapObstacles=mapObstacles;
+  constructor(open,obstacleRects=()=>[]) {
+    this.obstacleRects=obstacleRects;
     this.root=document.createElement('div');this.root.className='chat-preview';this.root.hidden=true;
     this.root.setAttribute('aria-live','polite');this.root.setAttribute('aria-label','新聊天消息');
     this.button=document.createElement('button');this.button.type='button';
@@ -40,6 +44,8 @@ export class ChatPreview {
   }
   position(){
     if(this.root.hidden)return;
-    anchorChatPreview(this.root,document.querySelector('[data-action="openChat"]'),[...document.querySelectorAll('.player-circle,#play-dock,#hand,#turn-banner,.stage-primary,.stage-utilities > :not([data-action="openChat"])')],this.mapObstacles());
+    if(document.querySelector('dialog[open]')){this.root.style.visibility='hidden';return;}
+    const trigger=resolveChatTrigger(document.querySelector('[data-action="openChat"]'),document.querySelector('#stage-menu-toggle'));
+    anchorChatPreview(this.root,trigger,this.obstacleRects());
   }
 }

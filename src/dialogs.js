@@ -1,6 +1,6 @@
 // Native dialogs keep focus, Escape and nested-modal semantics. One temporary
 // history entry lets the system Back button dismiss only the topmost window.
-export function installDialogDismissal({beforeClose=()=>{},onStageClose=()=>{},onChange=()=>{},canDismiss=()=>true}={}) {
+export function installDialogDismissal({beforeOpen=()=>{},beforeClose=()=>{},onStageClose=()=>{},onChange=()=>{},canDismiss=()=>true}={}) {
   const dialogs=[...document.querySelectorAll('dialog')],order=[];
   let clickedTrigger;
   document.addEventListener('click',event=>{
@@ -21,8 +21,9 @@ export function installDialogDismissal({beforeClose=()=>{},onStageClose=()=>{},o
     let opener,previousFocus;
     dialog.showModal=(trigger)=>{
       if(dialog.open)return;
+      beforeOpen();
       previousFocus=document.activeElement;
-      opener=trigger||clickedTrigger||previousFocus;
+      opener=trigger||(clickedTrigger?.closest('#stage-menu[hidden]') ? previousFocus : clickedTrigger)||previousFocus;
       show();
       const index=order.indexOf(dialog);
       if(index>=0)order.splice(index,1);
