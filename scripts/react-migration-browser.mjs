@@ -156,7 +156,7 @@ async function chatAcknowledgement(client,canvas,label) {
     assert.equal(await p.locator('[data-action="openChat"],#chat-message').count(),0);
     return {disabled:true};
   }
-  await p.locator('[data-action="openChat"]:visible').click();
+  await openStagePanel(p,'openChat');
   await p.locator('#chat-message').fill('提交的消息');
   client.wire.holdChat=true;
   await p.locator('#chat-form button').click();
@@ -173,7 +173,7 @@ async function chatAcknowledgement(client,canvas,label) {
   await eventually(()=>p.locator('#chat-form button').isEnabled(),Boolean,'Chat remained busy after ACK');
   assert.equal(await p.locator('#chat-message').inputValue(),'确认期间继续编辑的草稿','Chat ACK erased a new draft');
   await screenshot(p,`${label}-chat`);
-  await outside(p);await p.locator('[data-action="openChat"]:visible').click();
+  await outside(p);await openStagePanel(p,'openChat');
   assert.equal(await p.locator('#chat-message').inputValue(),'确认期间继续编辑的草稿');
   await outside(p);await sameCanvas(p,canvas,'Chat close and reopen');
   return {delayedAcknowledgement:true,newDraftRetained:true,focusAndSelectionRetained:true};

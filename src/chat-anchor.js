@@ -1,13 +1,13 @@
 // Place a bounded preview beside its actual trigger, avoiding public status
 // and action controls. Compact docks may use a narrower single-line preview.
-export function anchorChatPreview(preview, trigger, obstacles=[],rectangles=[]) {
-  if(!preview?.firstElementChild || !trigger?.isConnected || !trigger.getClientRects().length)return;
+export function anchorChatPreview(preview, trigger, blocked=[]) {
+  if(!preview?.firstElementChild)return;
+  if(!trigger?.isConnected || !trigger.getClientRects().length){preview.style.visibility='hidden';return;}
   const viewport=visualViewport,style=getComputedStyle(preview);
   const pad=edge=>Math.max(8,parseFloat(style.getPropertyValue(`--chat-safe-${edge}`))||0);
   const left=(viewport?.offsetLeft||0)+pad('left'),top=(viewport?.offsetTop||0)+pad('top');
   const right=(viewport?.offsetLeft||0)+(viewport?.width||innerWidth)-pad('right'),bottom=(viewport?.offsetTop||0)+(viewport?.height||innerHeight)-pad('bottom');
   const anchor=trigger.getBoundingClientRect(),gap=10;
-  const blocked=obstacles.filter(node=>node?.getClientRects().length).map(node=>node.getBoundingClientRect()).filter(r=>r.width&&r.height).concat(rectangles);
   for(const desired of [236,196,156,104]) {
     preview.dataset.compact=String(desired<150);
     preview.style.width=`${Math.min(desired,right-left)}px`;

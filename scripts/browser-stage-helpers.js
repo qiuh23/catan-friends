@@ -19,14 +19,8 @@ export async function joinInvitedRoom(page, name, code) {
   const input = dialog.locator('#join-code');
   await dialog.waitFor();
   assert.equal(await input.inputValue(), code, 'the invitation did not prefill the room code');
-  if (await page.locator('#home-dock #nickname').count()) {
-    await dialog.locator('[data-action="closeJoin"]').click();
-    await dialog.waitFor({state:'hidden'});
-    await fillHomeNickname(page, name);
-    await page.locator('#home-dock [data-action="openJoin"]').click();
-    await dialog.waitFor();
-    assert.equal(await input.inputValue(), code, 'entering a nickname lost the invitation code');
-  }
+  const nickname = dialog.locator('#join-nickname');
+  if (await nickname.count()) await nickname.fill(name);
   await dialog.locator('#join-form').getByRole('button', {name:'加入房间', exact:true}).click();
 }
 
@@ -46,12 +40,22 @@ export async function closeStagePanel(page) {
   }
 }
 
+export async function clickStageMenuItem(page, action) {
+  const item = page.locator(`#stage-menu [data-action="${action}"]`);
+  if (!await page.locator('#stage-menu').isVisible()) await page.locator('#stage-menu-toggle').click();
+  await item.click();
+}
+
 export async function openStagePanel(page, action) {
+  await page.locator('#stage-menu-toggle').waitFor();
   await closeStagePanel(page);
   if(action==='openPlayers'&&!await page.locator('[data-action="openPlayers"]').count()){
     await page.locator('[data-player]').first().click();
     if(await page.locator('[data-action="allPlayers"]').isVisible())await page.locator('[data-action="allPlayers"]').click();
-  }else await page.locator(`[data-action="${action}"]`).first().click();
+  }else {
+    if (await page.locator(`#stage-menu [data-action="${action}"]`).count()) await clickStageMenuItem(page, action);
+    else await page.locator(`[data-action="${action}"]:visible`).first().click();
+  }
   await page.locator('#stage-dialog[open]').waitFor();
 }
 

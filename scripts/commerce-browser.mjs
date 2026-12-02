@@ -2,6 +2,7 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {openFixture} from './map-first-fixture.js';
+import {toggleBoard} from './browser-stage-helpers.js';
 const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||'msedge'}),errors=[],results=[];
 const edition=process.env.TEST_EDITION||'global',out='docs/qa/commerce';
 await mkdir(out,{recursive:true});
@@ -44,7 +45,7 @@ try {
     await p.waitForTimeout(150);assert.equal(await p.locator('#stage-dialog').isVisible(),false,'incoming offer interrupted map');
     await p.locator('[data-action="trade"]:visible').click();await p.locator('[data-action="acceptTrade"]').waitFor();await fits(p);
     await p.locator('[data-action="acceptTrade"]').click();assert.equal(c.game.offer,null);
-    await close(p);await p.locator('[data-action="openSettings"]:visible').click();await p.locator('[data-action="toggleFlat"]:visible').click();await close(p);
+    await close(p);await toggleBoard(p,'切换二维棋盘');
     await p.locator('[data-port]').first().focus();await p.keyboard.press('Enter');await p.locator('.port-detail').waitFor();
     await p.screenshot({path:`${out}/after-${edition}-${name}-port-2d.png`});
     await close(p);

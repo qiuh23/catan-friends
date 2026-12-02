@@ -3,11 +3,12 @@ import {PerspectiveCamera,Vector3} from 'three';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {openFixture} from './map-first-fixture.js';
+import {toggleBoard} from './browser-stage-helpers.js';
 const out=process.env.BUILD_DOCK_OUTPUT||'docs/qa/build-dock',edition=process.env.TEST_EDITION||'global';
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})});
 const errors=[],results=[];await mkdir(out,{recursive:true});
 const settle=p=>p.waitForTimeout(180);
-async function flat(p){await p.locator('[data-action="openSettings"]').click();await p.locator('[data-action="toggleFlat"]').click();await p.keyboard.press('Escape');await settle(p);}
+async function flat(p){await toggleBoard(p,'切换二维棋盘');await settle(p);}
 async function shape(p,isFlat){return isFlat?p.locator('#board [data-id]').first().getAttribute('data-site-shape'):p.locator('#board canvas').getAttribute('data-site-shape');}
 async function fits(p,before) {
   const r=await p.evaluate(()=>{

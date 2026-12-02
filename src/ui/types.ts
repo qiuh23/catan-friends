@@ -157,6 +157,7 @@ export interface UIModel {
   state: GameView | null;
   domestic: boolean;
   backendId: string;
+  deploymentStatus: "checking" | "ready" | "error";
   code: string;
   publicCode: string;
   status: string;
@@ -169,6 +170,7 @@ export interface UIModel {
   panel: string;
   cardId: string;
   stagePanel: string;
+  stageMenuOpen: boolean;
   stageTitle: string;
   focusedPlayer: string;
   selectedPort: number | null;

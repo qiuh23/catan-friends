@@ -51,10 +51,11 @@ test('home has only 2D/3D while connection, room, and practice retain their cont
       const model = {...base,domestic,status,isHost:true,autoFollow:true,followPaused:false,busy:false,unreadChat:0,soundEnabled:true,publicCode:'C-ABC234',lobbyURL:'https://example.test/',state:{phase:'action',board:{},room:{paused}}};
       const html = renderToStaticMarkup(React.createElement(StageTools,{model}));
       assert.deepEqual(buttons(html).map(button=>button.match(/data-action="([^"]+)"/)[1]),[
-        'copyRoomCode','overview','toggleFollow','toggleSound',paused?'resumeGame':'pauseGame',...(!domestic?['openChat']:[]),'openLog','openSettings',
+        'copyRoomCode','overview','toggleFollow','toggleFlat','toggleStageMenu',
+        ...(!domestic?['openChat']:[]),'openLog',paused?'resumeGame':'pauseGame','toggleSound','openSettings','rules',
       ]);
       assert.match(html,/class="lobby-return-button" data-lobby-link/);
-      assert.match(html,/aria-label="静音"/);
+      assert.match(html,/role="menuitem" aria-pressed="false" data-action="toggleSound"/);
       assert.equal(buttons(html).find(button=>button.includes('pause-control')).includes('disabled'),status!=='connected');
     }
     assert.equal(buttons(render(base)).length,1,'returning home restores the single-toggle control');
@@ -63,7 +64,7 @@ test('home has only 2D/3D while connection, room, and practice retain their cont
 
 test('default home motion starts without the removed buttons and retains existing pause guards', () => {
   assert.match(main,/let showcaseInterrupted=false,pageAway=false/);
-  const updateAmbient = main.match(/function updateAmbient\(\)\{[\s\S]*?\n\}/)?.[0];
+  const updateAmbient = main.match(/function updateAmbient\([^\n]*\)\{[\s\S]*?\n\}/)?.[0];
   assert.ok(updateAmbient);
   const calls=[];
   const context={state:null,code:'',pageAway:false,showcaseInterrupted:false,document:{hidden:false,querySelector:()=>null},board:{setAmbient:(...args)=>calls.push(args)},reducedMotion:()=>false,renderUI:()=>{},uiModel:()=>({})};

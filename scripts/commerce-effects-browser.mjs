@@ -5,13 +5,14 @@ import {writeFile} from 'node:fs/promises';
 import {openFixture} from './map-first-fixture.js';
 import {portGeometry} from '../src/ports.js';
 import {updateAwards} from '../shared/game.js';
+import {toggleBoard} from './browser-stage-helpers.js';
 const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||'msedge'}),errors=[],results=[],edition=process.env.TEST_EDITION||'global';
 async function waitEvent(p,event){await p.waitForFunction(id=>{const e=document.querySelector('#action-feedback');return !e.hidden&&e.dataset.eventIds?.split(',').includes(String(id));},event.id);}
 async function shot(p,label){await p.screenshot({path:`docs/qa/commerce/after-${edition}-${label}.png`});}
 try{
   for(const flat of [false,true]){
     const c=await openFixture(browser,{count:4,errors}),p=c.page,mode=flat?'2d':'3d';
-    if(flat){await p.locator('[data-action="openSettings"]:visible').click();await p.locator('[data-action="toggleFlat"]').click();await p.keyboard.press('Escape');}
+    if(flat)await toggleBoard(p,'切换二维棋盘');
     let g=structuredClone(c.game);g.board.vertices.forEach(v=>{v.owner=null;v.level=0;});g.board.tiles.forEach(t=>t.number=t.resource==='desert'?0:2);
     const tile=g.board.tiles.find(t=>t.resource!=='desert');tile.number=8;
     Object.assign(g.board.vertices[tile.vertices[0]],{owner:'p0',level:1});Object.assign(g.board.vertices[tile.vertices[2]],{owner:'p1',level:1});

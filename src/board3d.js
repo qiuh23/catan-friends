@@ -674,6 +674,73 @@ export class Board {
         width:(maxX-minX)*rect.width/2+4,height:(maxY-minY)*rect.height/2+4}];
     });
   }
+  projectObstacleBounds(outlines){
+    if(this.disposed||!outlines.length)return [];
+    const canvas=this.renderer.domElement.getBoundingClientRect(),container=this.container.getBoundingClientRect();
+    if(!canvas.width||!canvas.height)return [];
+    const left=canvas.left-container.left,top=canvas.top-container.top;
+    return outlines.flatMap(points=>{
+      const projected=points.map(point=>point.project(this.camera));
+      if(!projected.some(p=>p.z>=-1&&p.z<=1))return [];
+      const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x));
+      const minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
+      if(minX>=1||maxX<=-1||minY>=1||maxY<=-1)return [];
+      const x=left+(minX+1)*canvas.width/2,y=top+(1-maxY)*canvas.height/2;
+      const width=(maxX-minX)*canvas.width/2,height=(maxY-minY)*canvas.height/2;
+      if(![x,y,width,height].every(Number.isFinite)||width<=0||height<=0||
+        x>=container.width||y>=container.height||x+width<=0||y+height<=0)return [];
+      return [{x,y,width,height}];
+    });
+  }
+  projectPortObstacles(){
+    if(this.disposed||!this.portTargets?.length)return [];
+    this.camera.updateMatrixWorld();
+    const right=new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld,0);
+    const up=new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld,1);
+    const outlines=this.portTargets.filter(sprite=>sprite.visible).map(sprite=>{
+      const center=sprite.getWorldPosition(new THREE.Vector3()),scale=sprite.getWorldScale(new THREE.Vector3());
+      return [-.5,.5].flatMap(x=>[-.5,.5].map(y=>center.clone().addScaledVector(right,x*scale.x).addScaledVector(up,y*scale.y)));
+    });
+    return this.projectObstacleBounds(outlines);
+  }
+  projectLegalObstacles(){
+    if(this.disposed||!this.board)return [];
+    this.camera.updateMatrixWorld();
+    const instanceMatrix=new THREE.Matrix4();
+    const addBounds=(points,mesh,index)=>{
+      if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+      const {min,max}=mesh.geometry.boundingBox;
+      mesh.updateWorldMatrix(true,false);
+      if(index!=null)mesh.getMatrixAt(index,instanceMatrix);
+      for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z]){
+        const point=new THREE.Vector3(x,y,z);
+        if(index!=null)point.applyMatrix4(instanceMatrix);
+        points.push(point.applyMatrix4(mesh.matrixWorld));
+      }
+    };
+    let hintIndex=0;
+    const outlines=(this.markerTargets||[]).map((marker,index)=>{
+      const points=[];
+      addBounds(points,this.markerRim,index);
+      for(const mesh of this.selectionLayer.children){
+        if(mesh.userData.marker===marker)addBounds(points,mesh);
+      }
+      if(marker.elevatedPosition){
+        for(const mesh of this.hintMeshes)addBounds(points,mesh,hintIndex);
+        hintIndex++;
+      }
+      return points;
+    });
+    if(this.mode==='robber')for(const tile of this.tiles){
+      if(tile.userData.kind!=='tile')continue;
+      const vertices=this.board.tiles[tile.userData.id].vertices;
+      outlines.push(vertices.map(id=>{
+        const v=this.board.vertices[id];
+        return new THREE.Vector3(v.x,TERRAIN_SURFACE,v.z);
+      }));
+    }
+    return this.projectObstacleBounds(outlines);
+  }
   exportView() {
     return {kind:'3d',mapKey:mapViewKey(this.board),position:this.camera.position.toArray(),target:this.controls.target.toArray(),
       viewMode:this.viewMode,beforePlacementPitch:this.beforePlacementPitch,fitDistance:this.fitDistance,width:this.width,height:this.height,paddingKey:this.paddingKey,view:this.camera.view?{...this.camera.view}:null};
@@ -697,6 +764,7 @@ export class Board {
   }
   siteMesh(marker,material,factor,order){
     const road=marker.userData.kind==='edge',mesh=new THREE.Mesh(this.assets.geometries[road?'box':this.mode==='city'?'site-city-ring':'site-ring'],this.assets.materials.get(material));
+    mesh.userData.marker=marker;
     mesh.position.copy(marker.position);mesh.renderOrder=order;
     if(road){mesh.rotation.y=marker.rotation.y;mesh.scale.set(.52*factor,.012,.025*factor);}
     else {mesh.rotation.x=-Math.PI/2;mesh.scale.setScalar(factor);}
@@ -1104,6 +1172,7 @@ export class Board {
       const sites=isPlacement(mode)?state.legal?.[mode]||[]:[];
       const shape=this.assets.geometries[mode==='road'?'box':mode==='city'?'site-city-ring':'site-ring'];
       const layers=[['outline',1.14,20],['marker',1,21]].map(([material,factor,order])=>({mesh:new THREE.InstancedMesh(shape,this.assets.materials.get(material),sites.length),factor,order}));
+      this.markerRim=layers[0].mesh;
       const transform=new THREE.Object3D();
       for(const [index,id] of sites.entries()) {
         let x,z,rotation=0;if(mode==='road'){const e=b.edges[id],a=b.vertices[e.a],v=b.vertices[e.b];x=(a.x+v.x)/2;z=(a.z+v.z)/2;rotation=-Math.atan2(v.z-a.z,v.x-a.x);}else({x,z}=b.vertices[id]);

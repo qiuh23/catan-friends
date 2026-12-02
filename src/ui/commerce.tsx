@@ -681,20 +681,45 @@ export function CostPanel({ model, kind }: { model: RoomModel; kind: Build }) {
   );
 }
 
+type AwardThreshold = {
+  key: "longest" | "army" | "harbormaster";
+  stat: "roadLength" | "knights" | "harborPoints";
+  minimum: number;
+  unit: string;
+  verb: string;
+};
+
+export function awardGapText(state: GameView, { key, stat, minimum, unit, verb }: AwardThreshold) {
+  const holder = state.players.find((p) => p.id === state[key]);
+  const myCount = state.players.find((p) => p.id === state.me)?.[stat] || 0;
+  const others = state.players.filter((p) => p.id !== state.me);
+  const bestRival = Math.max(0, ...others.map((p) => p[stat] || 0));
+  if (holder?.id === state.me) {
+    return `你正持有（${myCount} ${unit}）· 领先最近对手 ${Math.max(0, myCount - bestRival)} ${unit}`;
+  }
+  if (holder) {
+    const holderCount = holder[stat] || 0;
+    const need = Math.max(1, Math.max(minimum, holderCount + 1) - myCount);
+    return `持有人 ${holder.name} ${holderCount} ${unit}，你 ${myCount} ${unit}，${verb} ${need} ${unit}超越`;
+  }
+  if (myCount >= minimum && bestRival === myCount) {
+    return `当前平手（${myCount} ${unit}），${verb} 1 ${unit}超越独享`;
+  }
+  const target = bestRival >= minimum ? bestRival + 1 : minimum;
+  const need = Math.max(1, target - myCount);
+  return `待获得 · 门槛 ${minimum} ${unit}，你 ${myCount} ${unit}，还差 ${need} ${unit}`;
+}
+
 export function AwardPanel({ state }: { state: GameView }) {
-  const awards: {
-    key: "longest" | "army" | "harbormaster";
-    glyph: string;
-    label: string;
-    stat: "roadLength" | "knights" | "harborPoints";
-    minimum: number;
-  }[] = [
+  const awards: (AwardThreshold & {glyph: string; label: string})[] = [
     {
       key: "longest",
       glyph: "road",
       label: "最长道路",
       stat: "roadLength",
       minimum: 5,
+      unit: "段",
+      verb: "再接",
     },
     {
       key: "army",
@@ -702,6 +727,8 @@ export function AwardPanel({ state }: { state: GameView }) {
       label: "最大军队",
       stat: "knights",
       minimum: 3,
+      unit: "张",
+      verb: "再出",
     },
   ];
   if (state.options?.harbormaster)
@@ -711,11 +738,13 @@ export function AwardPanel({ state }: { state: GameView }) {
       label: "卡坦港口",
       stat: "harborPoints",
       minimum: 3,
+      unit: "分",
+      verb: "再得",
     });
   return (
     <div className="award-progress">
-      {awards.map(({ key, glyph, label, stat, minimum }) => {
-        const holder = state.players.find((player) => player.id === state[key]);
+      {awards.map((award) => {
+        const { key, glyph, label, stat, minimum } = award;
         return (
           <section key={key}>
             <h3>
@@ -723,7 +752,7 @@ export function AwardPanel({ state }: { state: GameView }) {
               {label}
               <b>+2 分</b>
             </h3>
-            <p>{holder ? `${holder.name} 持有` : `待获得 · 门槛 ${minimum}`}</p>
+            <p className="award-gap">{awardGapText(state, award)}</p>
             <div>
               {state.players.map((player) => (
                 <span

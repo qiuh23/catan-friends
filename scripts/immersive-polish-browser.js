@@ -2,7 +2,7 @@ import {chromium,webkit} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {openPolishFixture,polishGame,polishURL} from './immersive-polish-fixture.js';
-import {openStagePanel,closeStagePanel,toggleBoard,openCreateDialog} from './browser-stage-helpers.js';
+import {clickStageMenuItem,openStagePanel,closeStagePanel,toggleBoard,openCreateDialog} from './browser-stage-helpers.js';
 
 const errors=[],results=[],engines=process.env.POLISH_ENGINE?[[process.env.POLISH_ENGINE,process.env.POLISH_ENGINE==='webkit'?webkit:chromium]]:[['chromium',chromium],['webkit',webkit]];
 await mkdir('test-results/immersive-polish',{recursive:true});
@@ -14,6 +14,32 @@ async function viewportFits(page,selector){
   for(const c of report.controls)assert.ok(c.rect.left>=-1&&c.rect.top>=-1&&c.rect.right<=report.width+1&&c.rect.bottom<=report.height+1,`control outside viewport: ${JSON.stringify(c)}`);
   return report;
 }
+const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+async function checkCompactHud(page) {
+  const {controls,width,scrollWidth}=await viewportFits(page,'#stage-menu-toggle,#camera-toolbar button,.player-circle,.stage-primary .lobby-return-button,.room-code-chip');
+  assert.equal(controls.length,12,'expected six players and six toolbar controls');
+  assert.ok(scrollWidth<=width,'horizontal overflow');
+  for (const [index,{name,rect}] of controls.entries()) {
+    assert.ok(rect.width>=44&&rect.height>=44,`small touch target: ${name}`);
+    for(const other of controls.slice(index+1))assert.ok(!overlaps(rect,other.rect),`overlapping touch targets: ${name} / ${other.name}`);
+  }
+}
+async function checkCostFrame(page, screenshot) {
+  await toggleBoard(page,'切换二维棋盘');
+  const svg=page.locator('#board > svg');
+  const before=await svg.getAttribute('viewBox');
+  await page.locator('[data-build="development"]').click();
+  const cost=page.locator('.build-cost');
+  await cost.waitFor();
+  assert.notEqual(await svg.getAttribute('viewBox'),before,'build-cost inspection did not reframe the board');
+  const popup=await cost.evaluate(el=>el.getBoundingClientRect().toJSON());
+  const targets=await page.locator('[data-port-label], .player-circle').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+  assert.ok(targets.length>6,'port labels are missing');
+  assert.ok(targets.every(rect=>!overlaps(popup,rect)),'cost popover obscures a port or player');
+  await shot(page,screenshot);
+  await cost.locator('[data-action="closeCost"]').click();
+  assert.equal(await svg.getAttribute('viewBox'),before,'closing build costs did not restore the board frame');
+}
 async function outside(page,id='#stage-dialog'){
   const point=await page.locator(id).evaluate(el=>{const r=el.getBoundingClientRect();for(const p of [{x:2,y:2},{x:innerWidth-2,y:2},{x:2,y:innerHeight-2},{x:innerWidth-2,y:innerHeight-2}])if(p.x<r.left||p.x>r.right||p.y<r.top||p.y>r.bottom)return p;return null;});
   assert.ok(point,'dialog covers every backdrop corner');await page.mouse.click(point.x,point.y);
@@ -23,6 +49,14 @@ async function waitPhase(client,phase){await client.page.waitForFunction(phase=>
 for(const [engine,type] of engines){
   const browser=await type.launch({headless:true,...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})});
   try{
+    for(const [name,viewport,touch] of [
+      ['desktop',{width:1366,height:768},false],['narrow-portrait',{width:320,height:568},true],['short-landscape',{width:667,height:320},true],
+    ]){
+      const client=await openPolishFixture(browser,{count:6,viewport,touch,errors});
+      if(touch)await checkCompactHud(client.page);
+      await checkCostFrame(client.page,`${engine}-cost-${name}`);
+      await client.context.close();
+    }
     for(const [name,viewport,touch] of (process.env.POLISH_PHASE==='game'?[]:[['desktop',{width:1366,height:768},false],['portrait',{width:390,height:844},true],['short-landscape',{width:667,height:320},true]])){
       const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch}),page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(polishURL);await page.locator('#board canvas[data-camera]').waitFor();
       await viewportFits(page,'#home-dock button,#home-rooms-details > summary,.topbar a,.topbar button');await shot(page,`${engine}-home-${name}`);
@@ -70,7 +104,10 @@ for(const [engine,type] of engines){
     for(const practice of [false,true]){
       const client=await openPolishFixture(browser,{count:6,practice,viewport:{width:667,height:320},touch:true,errors}),{page}=client;
       const roomURL=page.url();assert.equal(new URL(roomURL).searchParams.get('room'),'ABC234');
-      assert.ok(await page.locator('#stage-tools [data-action="pauseGame"]').isVisible(),'host pause must be directly in HUD');await page.locator('#stage-tools [data-action="pauseGame"]').click();await page.locator('[data-action="confirmRoomDialog"]').click();await page.waitForFunction(()=>document.querySelector('#turn-banner').textContent.includes('暂停'));
+      const pause=page.locator('#stage-menu [data-action="pauseGame"]');
+      assert.equal(await pause.count(),1,'host pause is present in the overflow menu');
+      assert.equal(await pause.isVisible(),false,'host pause is hidden while the menu is closed');
+      await clickStageMenuItem(page,'pauseGame');await page.locator('[data-action="confirmRoomDialog"]').click();await page.waitForFunction(()=>document.querySelector('#turn-banner').textContent.includes('暂停'));
       assert.ok(client.paused);assert.equal(await page.locator('#board canvas').getAttribute('data-site-shape'),'');await viewportFits(page,'#stage-tools button,#play-dock button,#player-orbit button');await shot(page,`${engine}-${practice?'practice':'human'}-paused-short-landscape`);
       await page.locator('#stage-dialog [data-action="resumeGame"]').click();await page.waitForFunction(()=>!document.querySelector('#turn-banner').textContent.includes('暂停'));assert.equal(client.paused,false);assert.equal(client.game.phase,'action');
       assert.equal(page.url(),roomURL,'first room overlay cleanup changed the room URL');

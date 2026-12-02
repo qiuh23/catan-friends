@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {chromium} from 'playwright';
 import {createServer} from '../server/index.js';
-import {openCreateDialog, joinInvitedRoom} from './browser-stage-helpers.js';
+import {clickStageMenuItem, openCreateDialog, joinInvitedRoom} from './browser-stage-helpers.js';
 const out='test-results/day-night';await mkdir(out,{recursive:true});
 const dir=await mkdtemp(path.join(os.tmpdir(),'catan-day-night-'));let now=Date.now();
 const app=await createServer({development:true,port:0,host:'127.0.0.1',dataDir:dir,now:()=>now});
@@ -57,10 +57,10 @@ try{
   }
   assert.ok(results.night.desktop.windows>.99);assert.equal((await c.stats()).sceneTimer,false);
   const moving=await a.stats();await a.page.mouse.move(680,500);await a.page.mouse.down();await a.page.mouse.move(790,530,{steps:12});await a.page.mouse.up();await a.page.waitForTimeout(900);assert.ok((await a.stats()).moon[0]>moving.moon[0],'game drag stopped moon orbit');
-  await a.page.locator('#stage-tools [data-action=pauseGame]').click();await a.page.locator('[data-action=confirmRoomDialog]').click();await a.wait(s=>s.room.paused);await a.page.waitForTimeout(150);
+  await clickStageMenuItem(a.page,'pauseGame');await a.page.locator('[data-action=confirmRoomDialog]').click();await a.wait(s=>s.room.paused);await a.page.waitForTimeout(150);
   const paused=await a.stats();now+=60000;await a.sync();await a.page.waitForTimeout(400);assert.equal((await a.stats()).cycle,paused.cycle);assert.equal((await a.stats()).sceneTimer,false);
   await b.page.reload();await b.wait(s=>s.room.paused);await b.page.waitForFunction(()=>window.__visualBoard?.environment.getState().cycle>.5);assert.ok(Math.abs((await b.stats()).cycle-paused.cycle)<1e-9,'reload reset night');
-  await a.page.locator('#stage-tools [data-action=resumeGame]').click();await a.wait(s=>!s.room.paused);now+=30000;await a.sync();await a.wait(s=>s.room.sceneClock.elapsedMs===390000);assert.ok((await a.stats()).cycle>paused.cycle);
+  await a.page.locator('#stage-dialog [data-action=resumeGame]').click();await a.wait(s=>!s.room.paused);now+=30000;await a.sync();await a.wait(s=>s.room.sceneClock.elapsedMs===390000);assert.ok((await a.stats()).cycle>paused.cycle);
   results.pause={cycle:paused.cycle,reconnected:(await b.stats()).cycle};
   assert.deepEqual(errors,[]);await writeFile(`${out}/results.json`,JSON.stringify({...results,errors},null,2));console.log('PASS real three-player start/setup, day/dusk/night, smooth live movement, shared clock, pause/reload/resume, desktop/portrait/landscape and reduced motion');
 }finally{await browser?.close();await app.close();await rm(dir,{recursive:true,force:true});}

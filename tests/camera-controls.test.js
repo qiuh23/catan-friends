@@ -14,7 +14,7 @@ test('camera states always use a camera pictogram and short visible labels',()=>
   const html=renderToStaticMarkup(createElement(CameraControls,{model:{autoFollow,followPaused}}));
   assert.match(html,/class="icon camera-state-icon"/);assert.ok(html.includes(`<span>${label}</span>`));assert.ok(html.includes(`aria-pressed="${pressed}"`));assert.match(html,/仅控制镜头，不会暂停对局/);assert.doesNotMatch(html,/暂停自动跟随/);
  }
- const css=readFileSync(new URL('../src/ui/theme.css',import.meta.url),'utf8');assert.match(css,/#camera-follow > span \{\s*display:inline/);assert.match(css,/\.at-table \.playing #camera-toolbar \{\s*display:flex/);
+ const css=readFileSync(new URL('../src/styles/table.css',import.meta.url),'utf8');assert.match(css,/#camera-follow > span \{\s*display:\s*inline/);assert.match(css,/\.at-table \.playing #camera-toolbar \{\s*display:\s*flex/);
 });
 test('match pause and resume remain independent of camera follow',()=>{
  for(const paused of [false,true])for(const autoFollow of [false,true]){

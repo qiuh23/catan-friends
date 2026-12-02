@@ -7,6 +7,7 @@ import path from 'node:path';
 import {chromium} from 'playwright';
 import {createServer} from '../server/index.js';
 import {createGame,addPlayer,act,botAction} from '../shared/game.js';
+import {openStagePanel} from './browser-stage-helpers.js';
 
 const edition=process.argv[2]||'global',dataDir=await mkdtemp(path.join(os.tmpdir(),'catan-start-browser-'));
 const app=await createServer({port:0,dataDir,siteEdition:edition});
@@ -30,7 +31,7 @@ try {
     const measure=await note.evaluate(node=>{const r=node.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,scroll:node.scrollWidth,client:node.clientWidth};});
     assert.ok(measure.x>=0&&measure.y>=0&&measure.x+measure.width<=viewport.width+1&&measure.y+measure.height<=viewport.height+1);assert.ok(measure.scroll<=measure.client+1);
     await page.screenshot({path:`${out}/${name}-setup.png`});
-    await page.locator('#stage-tools [data-action="openLog"]').click();await page.locator('#stage-dialog[open]').waitFor();
+    await openStagePanel(page,'openLog');
     assert.match(await page.locator('#stage-dialog').innerText(),/先手掷骰：.*玩家1 5\+5=10/);assert.match(await page.locator('#stage-dialog').innerText(),/同分加掷：玩家1 2\+3=5；海风和很长很长的名字 5\+6=11/);
     await page.keyboard.press('Escape');await page.locator('#stage-dialog').waitFor({state:'hidden'});
     await page.reload();await note.waitFor();assert.match(await note.innerText(),/5\+6=11/);assert.equal(await page.locator('dialog[open]').count(),0);

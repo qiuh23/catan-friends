@@ -1,7 +1,7 @@
 import { rulesLabel, roomAvailability, variantOptions } from "../room-ui.js";
 import { Button, Icon, initial, playerStyle } from "./primitives";
 import { AwardPanel } from "./commerce";
-import { ownPlayer, type Options, type RoomModel, type UIModel } from "./types";
+import { ownPlayer, type GameView, type Options, type PlayerView, type RoomModel, type UIModel } from "./types";
 
 const displayCode = (model: UIModel, code: string) =>
   model.backendId === "aliyun"
@@ -84,7 +84,7 @@ export function OptionsFields({
 }
 
 export function HomeDock({ model: m }: { model: UIModel }) {
-  const disabled = m.busy || Boolean(m.entryError);
+  const disabled = m.busy || m.deploymentStatus !== "ready";
   return (
     <section id="home-dock" aria-label="开始游戏" hidden={Boolean(m.state)}>
       {m.entryError && (
@@ -107,7 +107,7 @@ export function HomeDock({ model: m }: { model: UIModel }) {
             <Button
               action="newNickname"
               className="square"
-              disabled={Boolean(m.code) || disabled}
+              disabled={Boolean(m.code) || m.busy}
               aria-label="随机换一个昵称"
               title="随机换一个昵称"
             >
@@ -160,7 +160,7 @@ export function HomeDock({ model: m }: { model: UIModel }) {
 }
 
 export function EntryDialogs({ model: m }: { model: UIModel }) {
-  const disabled = m.busy || Boolean(m.entryError);
+  const disabled = m.busy || m.deploymentStatus !== "ready";
   return (
     <>
       <dialog id="create-dialog" aria-labelledby="create-title" closedby="any">
@@ -204,6 +204,20 @@ export function EntryDialogs({ model: m }: { model: UIModel }) {
             placeholder={m.backendId === "aliyun" ? "房间码 / A- 前缀" : m.backendId === "cloudflare" ? "房间码 / C- 前缀" : "6 位房间码"}
             aria-describedby="join-feedback"
           />
+          {!m.domestic && (
+            <>
+              <label htmlFor="join-nickname">你的昵称</label>
+              <input
+                id="join-nickname"
+                data-persist=""
+                maxLength={16}
+                autoComplete="nickname"
+                defaultValue={m.name}
+                placeholder="输入昵称后直接进房"
+                aria-describedby="join-feedback"
+              />
+            </>
+          )}
           <p id="join-feedback" role="alert" />
           <button type="submit" className="primary" disabled={disabled}>加入房间</button>
         </form>
@@ -222,7 +236,7 @@ export function PublicRooms({ model }: { model: UIModel }) {
           action="refreshRooms"
           aria-label="刷新在线房间"
           title="刷新在线房间"
-          disabled={list.status === "loading" || Boolean(model.entryError)}
+          disabled={list.status === "loading" || model.deploymentStatus !== "ready"}
         >
           <Icon name="reset" />
         </Button>
@@ -315,7 +329,7 @@ export function PublicRooms({ model }: { model: UIModel }) {
                       ? `加入房间 ${displayCode(model, room.code)}`
                       : availability.label
                   }
-                  disabled={availability.disabled || Boolean(model.entryError)}
+                  disabled={availability.disabled || model.deploymentStatus !== "ready"}
                 >
                   {availability.label === "加入房间"
                     ? "加入房间"
@@ -556,62 +570,86 @@ export function LobbyControls({ model }: { model: RoomModel }) {
   );
 }
 
+const orbitAwards = [
+  {key: "longest", glyph: "road", label: "最长道路"},
+  {key: "army", glyph: "knight", label: "最大军队"},
+  {key: "harbormaster", glyph: "harbor", label: "卡坦港口"},
+] as const;
+
 export function PlayerOrbit({ model }: { model: RoomModel }) {
   const s = model.state,
     hostId = s.room?.hostId || s.players[0]?.id;
   return (
     <>
       {s.players.map((p, i) => {
-        const active = s.phase !== "lobby" && i === s.turn;
+        const inPlay = s.phase !== "lobby";
+        const active = inPlay && i === s.turn;
+        const awards = inPlay ? orbitAwards.filter(({ key }) => s[key] === p.id) : [];
         const ready = p.bot || p.ready || p.id === hostId;
-        const description = `${p.name}${p.nicknameBadge ? `，编号${p.nicknameBadge}` : ""}${model.domestic && p.bot ? "，电脑" : ""}${p.id === s.me ? "，你" : ""}，${s.phase === "lobby" ? (p.id === hostId ? "房主" : p.bot || p.ready ? "已准备" : "未准备") : `${p.points} 分`}${active ? "，当前行动者" : ""}${!p.online ? "，离线" : ""}`;
+        const tactics = inPlay ? `，资源 ${p.cards} 张，发展卡 ${p.developmentCount} 张` : "";
+        const awardNames = awards.map(({ label }) => `，持有${label}`).join("");
+        const description = `${p.name}${p.nicknameBadge ? `，编号${p.nicknameBadge}` : ""}${model.domestic && p.bot ? "，电脑" : ""}${p.id === s.me ? "，你" : ""}，${s.phase === "lobby" ? (p.id === hostId ? "房主" : p.bot || p.ready ? "已准备" : "未准备") : `${p.points} 分`}${tactics}${awardNames}${active ? "，当前行动者" : ""}${!p.online ? "，离线" : ""}`;
         return (
-          <button
-            key={p.id}
-            type="button"
-            data-player={p.id}
-            className={`player-circle ${p.id === s.me ? "self" : ""} ${!p.online ? "offline" : ""}`}
-            style={playerStyle(p.color)}
-            aria-current={active}
-            aria-label={description}
-            title={`${p.name}${active ? " · 行动中" : ""}`}
-            aria-haspopup="dialog"
-          >
-            <span className="circle-face">
-              {model.domestic ? (
-                p.name
-              ) : p.bot ? (
-                <Icon name="bot" />
-              ) : (
-                initial(p.name, false)
-              )}
-            </span>
-            {model.domestic && p.bot && (
-              <span className="circle-bot">电脑</span>
-            )}
-            <span className="circle-score">
-              {s.phase === "lobby" ? (
-                ready ? (
-                  <Icon name="check" />
+          <div key={p.id} className={`player-badge${inPlay ? " in-play" : ""}`}>
+            <button
+              type="button"
+              data-player={p.id}
+              className={`player-circle ${p.id === s.me ? "self" : ""} ${!p.online ? "offline" : ""}`}
+              style={playerStyle(p.color)}
+              aria-current={active}
+              aria-label={description}
+              title={`${p.name}${active ? " · 行动中" : ""}`}
+              aria-haspopup="dialog"
+            >
+              <span className="circle-face">
+                {model.domestic ? (
+                  p.name
+                ) : p.bot ? (
+                  <Icon name="bot" />
                 ) : (
-                  "…"
-                )
-              ) : (
-                p.points
+                  initial(p.name, false)
+                )}
+              </span>
+              {model.domestic && p.bot && (
+                <span className="circle-bot">电脑</span>
               )}
-            </span>
-            {active && (
-              <span className="circle-turn" aria-hidden="true">
-                <Icon name="arrow" />
+              <span className="circle-score">
+                {s.phase === "lobby" ? (
+                  ready ? (
+                    <Icon name="check" />
+                  ) : (
+                    "…"
+                  )
+                ) : (
+                  p.points
+                )}
               </span>
-            )}
-            {p.id === s.me && <span className="circle-self">你</span>}
-            {!p.online && (
-              <span className="circle-offline" aria-hidden="true">
-                <Icon name="offline" />
-              </span>
-            )}
-          </button>
+              {active && (
+                <span className="circle-turn" aria-hidden="true">
+                  <Icon name="arrow" />
+                </span>
+              )}
+              {p.id === s.me && <span className="circle-self">你</span>}
+              {!p.online && (
+                <span className="circle-offline" aria-hidden="true">
+                  <Icon name="offline" />
+                </span>
+              )}
+              {inPlay && (
+                <span className="circle-tactics" aria-hidden="true">
+                  <span><Icon name="cards" />{p.cards}</span>
+                  <span><Icon name="development" />{p.developmentCount}</span>
+                </span>
+              )}
+              {awards.length > 0 && (
+                <span className="circle-awards" aria-hidden="true">
+                  {awards.map(({key, glyph, label}) => (
+                    <span key={key} data-award={key} title={label}><Icon name={glyph} /></span>
+                  ))}
+                </span>
+              )}
+            </button>
+          </div>
         );
       })}
     </>
@@ -697,6 +735,16 @@ export function PlayerDetail({ model }: { model: RoomModel }) {
   );
 }
 
+export function victoryBreakdown(state: GameView, player: PlayerView) {
+  const vertices = state.board?.vertices || [];
+  const settlements = vertices.filter((v) => v.owner === player.id && v.level === 1).length;
+  const cities = vertices.filter((v) => v.owner === player.id && v.level === 2).length;
+  const buildings = settlements + cities * 2;
+  const awards = (state.longest === player.id ? 2 : 0) + (state.army === player.id ? 2 : 0) + (state.harbormaster === player.id ? 2 : 0);
+  const victoryCards = Math.max(0, player.points - buildings - awards);
+  return { buildings, settlements, cities, awards, victoryCards, total: player.points };
+}
+
 export function ResultPanel({ model }: { model: RoomModel }) {
   const s = model.state,
     winner = s.players.find((p) => p.id === s.winner),
@@ -719,15 +767,19 @@ export function ResultPanel({ model }: { model: RoomModel }) {
         </Button>
       </div>
       <ol className="result-ranking" aria-label="本局最终成绩">
-        {ranked.map((p) => (
-          <li key={p.id} style={playerStyle(p.color)}>
-            <span>
-              {p.name}
-              {p.id === s.me && <small> · 你</small>}
-            </span>
-            <strong>{p.points} 分</strong>
-          </li>
-        ))}
+        {ranked.map((p) => {
+          const b = victoryBreakdown(s, p);
+          return (
+            <li key={p.id} style={playerStyle(p.color)}>
+              <span>
+                {p.name}
+                {p.id === s.me && <small> · 你</small>}
+              </span>
+              <strong>{p.points} 分</strong>
+              <div className="result-breakdown">建筑 {b.buildings} · 奖项 {b.awards} · 胜利卡 {b.victoryCards}</div>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

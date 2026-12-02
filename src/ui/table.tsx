@@ -4,10 +4,11 @@ import { COSTS, DEV_NAMES, SHORT_LABELS } from "../../shared/game.js";
 import { buildAvailability, tradeRestriction } from "../commerce.js";
 import { portOwners } from "../ports.js";
 import { rulesLabel, remainingTime } from "../room-ui.js";
-import { Icon, Button, ResourceArt, Die, playerStyle, LobbyReturnChip, RoomCodeChip, SoundToggle } from "./primitives";
+import { Icon, Button, ResourceArt, Die, playerStyle, LobbyReturnChip, RoomCodeChip } from "./primitives";
 import {
   ownPlayer,
   type Build,
+  type GameView,
   type Resource,
   type RollLedger,
   type RoomModel,
@@ -55,10 +56,21 @@ export function CameraControls({ model: m }: { model: UIModel }) {
           {!m.autoFollow ? "关闭" : m.followPaused ? "手动" : "跟随"}
         </span>
       </Button>
+      <Button
+        id="camera-view-mode"
+        action="toggleFlat"
+        className="camera-view-toggle"
+        aria-pressed={m.flat}
+        aria-label={m.flat ? "切换三维棋盘" : "切换二维棋盘"}
+        title={m.flat ? "切换三维棋盘" : "切换二维棋盘"}
+      >
+        <span>{m.flat ? "3D" : "2D"}</span>
+      </Button>
     </>
   );
 }
 export function StageTools({ model: m }: { model: RoomModel }) {
+  const paused = m.state.room?.paused;
   const canPause = m.isHost && m.state.board && m.state.phase !== "finished";
   return (
     <>
@@ -77,36 +89,51 @@ export function StageTools({ model: m }: { model: RoomModel }) {
         </div>
       </div>
       <div className="stage-utilities">
-        <SoundToggle enabled={m.soundEnabled} />
-        {canPause && (
-          <Button
-            action={m.state.room?.paused ? "resumeGame" : "pauseGame"}
-            className={`pause-control ${m.state.room?.paused ? "is-paused" : ""}`}
-            aria-label={m.state.room?.paused ? "继续对局" : "暂停对局"}
-            title={m.state.room?.paused ? "继续对局" : "暂停对局"}
-            disabled={m.busy || m.status !== "connected"}
-          >
-            <Icon name={m.state.room?.paused ? "play" : "pause"} />
+        <Button
+          id="stage-menu-toggle"
+          action="toggleStageMenu"
+          aria-haspopup="menu"
+          aria-expanded={m.stageMenuOpen}
+          aria-controls="stage-menu"
+          aria-label="更多对局工具"
+          title="更多对局工具"
+        >
+          <Icon name="menu" />
+          {!m.domestic && m.unreadChat > 0 && <span className="chat-unread badge">{m.unreadChat}</span>}
+          {paused && <span className="paused-dot" role="img" aria-label="对局已暂停" title="对局已暂停" />}
+        </Button>
+        <div id="stage-menu" className="stage-menu" role="menu" aria-label="更多对局工具" hidden={!m.stageMenuOpen}>
+          {!m.domestic && (
+            <Button action="openChat" role="menuitem" aria-haspopup="dialog">
+              <Icon name="chat" /><span>围桌聊聊</span>
+              {m.unreadChat > 0 && <span className="menu-badge">{m.unreadChat}</span>}
+            </Button>
+          )}
+          <Button action="openLog" role="menuitem" aria-haspopup="dialog">
+            <Icon name="log" /><span>岛屿记事</span>
           </Button>
-        )}
-        {[
-          ...(!m.domestic ? [["chat", "openChat", "聊天"]] : []),
-          ["log", "openLog", "记录"],
-          ["settings", "openSettings", "设置"],
-        ].map(([glyph, action, label]) => (
-          <Button
-            key={action}
-            action={action}
-            aria-label={label}
-            title={label}
-            aria-haspopup="dialog"
-          >
-            <Icon name={glyph} />
-            {action === "openChat" && m.unreadChat > 0 && (
-              <span className="chat-unread badge">{m.unreadChat}</span>
-            )}
+          {canPause && (
+            <Button
+              action={paused ? "resumeGame" : "pauseGame"}
+              role="menuitem"
+              className={`pause-control${paused ? " is-paused" : ""}`}
+              aria-label={paused ? "继续对局" : "暂停对局"}
+              disabled={m.busy || m.status !== "connected"}
+            >
+              <Icon name={paused ? "play" : "pause"} />
+              <span>{paused ? "继续对局" : "暂停对局"}</span>
+            </Button>
+          )}
+          <Button action="toggleSound" role="menuitem" aria-pressed={!m.soundEnabled}>
+            <Icon name={m.soundEnabled ? "volume" : "volumeOff"} /><span>{m.soundEnabled ? "音效：开" : "音效：关"}</span>
           </Button>
-        ))}
+          <Button action="openSettings" role="menuitem" aria-haspopup="dialog">
+            <Icon name="settings" /><span>对局设置</span>
+          </Button>
+          <Button action="rules" role="menuitem" aria-haspopup="dialog">
+            <Icon name="book" /><span>玩法规则</span>
+          </Button>
+        </div>
       </div>
     </>
   );
@@ -188,30 +215,31 @@ export function GameControls({ model: m }: { model: RoomModel }) {
     </>
   );
 }
+export function lobbyBlockerSummary(state: GameView, isHost: boolean) {
+  const hostId = state.room?.hostId || state.players[0]?.id;
+  const humans = state.players.filter((p) => !p.bot);
+  const offline = humans.filter((p) => !p.online).map((p) => p.name);
+  const unready = humans.filter((p) => p.id !== hostId && p.online && !p.ready).map((p) => p.name);
+  const parts = [];
+  if (state.players.length < 3) parts.push(`还差 ${3 - state.players.length} 人即可开局（当前 ${state.players.length}/3）`);
+  if (offline.length) parts.push(`离线：${offline.join("、")}`);
+  if (unready.length) parts.push(`未准备：${unready.join("、")}`);
+  return parts.join(" · ") || (isHost ? "全部就绪 · 可开始游戏" : "全部就绪 · 等待房主开始");
+}
+
 export function Banner({ model: m }: { model: RoomModel }) {
   const s = m.state;
-  if (s.phase === "lobby")
+  if (s.phase === "lobby") {
+    const blocker = lobbyBlockerSummary(s, m.isHost);
     return (
       <div className="waiting-banner">
         <strong>
           {s.room?.visibility === "private" ? "私密房间" : "公开房间"} · {s.players.length} / 6 人
         </strong>
-        <small>
-          {s.players.length < 3
-            ? `再来 ${3 - s.players.length} 人即可开局`
-            : s.players.some(
-                  (p) =>
-                    !p.bot &&
-                    p.id !== (s.room?.hostId || s.players[0]?.id) &&
-                    (!p.ready || !p.online),
-                )
-              ? "等待朋友在线并准备"
-              : "已就绪 · 房主可开始"}
-          {s.options?.friendlyRobber ? " · 友善强盗" : ""}
-          {s.options?.harbormaster ? " · 卡坦港口" : ""}
-        </small>
+        <small title={blocker}>{blocker}</small>
       </div>
     );
+  }
   if (!s.board) return null;
   const p = s.players[s.turn],
     task = m.task;
@@ -322,6 +350,7 @@ const totalDice = (dice: number[]) => dice.reduce((a, b) => a + b, 0);
 export function Hand({ model: m }: { model: RoomModel }) {
   if (!m.state.board) return null;
   const me = ownPlayer(m.state);
+  const handTotal = total(me.hand);
   const build = m.inspectedBuild || m.selectedBuild;
   const cost = build ? buildAvailability(m.state, build).cost : {};
   const gainItems = !build && m.handGains?.items?.length ? m.handGains.items : [];
@@ -359,6 +388,15 @@ export function Hand({ model: m }: { model: RoomModel }) {
             <strong>{me.hand[r]}</strong>
           </div>
         ))}
+        <div
+          className={`hand-total${handTotal > 7 ? " over-limit" : ""}`}
+          role="status"
+          aria-label={`你的资源手牌共 ${handTotal} 张${handTotal > 7 ? "，超过 7 张掷出 7 须弃半" : ""}`}
+          title={handTotal > 7 ? `手牌共 ${handTotal} 张 · 超过 7 张掷出 7 须弃半` : `当前资源手牌共 ${handTotal} 张`}
+        >
+          <Icon name="cards" />
+          <strong>{handTotal}</strong>
+        </div>
         <Button
           action="openHand"
           className="hand-entry"

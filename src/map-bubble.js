@@ -37,3 +37,7 @@ export class BubbleVisibility {
     this.blocked=false;this.clearAt=null;return true;
   }
 }
+
+export function resolveBubbleFallback(placement, targetVisible) {
+  return {mode: targetVisible && placement && placement.blocked === 0 ? 'bubble' : 'summary'};
+}

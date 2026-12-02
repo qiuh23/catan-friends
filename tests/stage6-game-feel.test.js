@@ -391,8 +391,11 @@ test('reducedMotion, low quality, paused and clearTransientAnimations enforce im
     await dispose();
   }
 
-  const themeCss = readFileSync(new URL('../src/ui/theme.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(themeCss, /backdrop-filter/i);
-  assert.match(themeCss, /\.fx-layer/);
-  assert.match(themeCss, /prefers-reduced-motion:\s*reduce/);
+  const overlaysCss = readFileSync(new URL('../src/styles/overlays.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(overlaysCss, /backdrop-filter/i);
+  assert.match(overlaysCss, /\.fx-layer/);
+  assert.match(overlaysCss, /prefers-reduced-motion:\s*reduce/);
+  const tableCss = readFileSync(new URL('../src/styles/table.css', import.meta.url), 'utf8');
+  assert.match(tableCss, /\.dice-pair\.dice-rolling/);
+  assert.match(tableCss, /\.dice-pair\.dice-settled/);
 });

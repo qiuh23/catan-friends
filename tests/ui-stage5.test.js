@@ -13,7 +13,7 @@ import {BoardAssets} from '../src/terrain.js';
 import {createRobberHighlight} from '../src/visuals/robber.js';
 const read = file => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
 const css = file => postcss.parse(read('src/'+file));
-const uiStyles = readdirSync(new URL('../src',import.meta.url)).filter(file=>file.endsWith('.css')).concat('ui/theme.css');
+const uiStyles = ['tokens.css', ...readdirSync(new URL('../src/styles',import.meta.url)).map(file=>'styles/'+file)];
 const rule = (file, selector) => {
   const values = {};
   css(file).walkRules(r => {
@@ -23,7 +23,7 @@ const rule = (file, selector) => {
 };
 
 test('home dock uses parchment grain, a chart inset and panel tokens', () => {
-  const dock = rule('home-family.css','#home-dock');
+  const dock = rule('styles/home.css','#home-dock');
   assert.equal(dock['background-color'],'var(--ui-surface)');
   assert.equal(dock['background-image'],'var(--paper-grain)');
   assert.equal(dock['box-shadow'],'var(--chart-inset), var(--shadow-2)');
@@ -54,7 +54,7 @@ test('daylight and candlelight text meet WCAG contrast targets', () => {
 });
 
 test('primary action wax seals use accent colors and compress the tactile bottom lip', () => {
-  for(const [file,selector] of [['ui/theme.css','button.primary'],['home-family.css','.home-actions .primary']]) {
+  for(const [file,selector] of [['styles/base.css','button.primary'],['styles/home.css','.home-actions .primary']]) {
     const primary = rule(file,selector);
     assert.equal(primary.background,'var(--accent)',selector);
     assert.equal(primary.color,'var(--on-accent)',selector);
@@ -68,11 +68,12 @@ test('primary action wax seals use accent colors and compress the tactile bottom
 test('Noto Serif SC covers turn titles, dialog headers, awards, results and tabletop numbers', () => {
   assert.match(rule('tokens.css',':root')['--font-display'],/^"Noto Serif SC",/);
   for(const [file,selectors] of [
-    ['table.css',['.at-table .turn-banner strong']],
-    ['notices.css',['dialog .dialog-heading h2']],
-    ['commerce.css',['.award-progress h3','.award-progress h3>b']],
-    ['ui/theme.css',[
-      '.waiting-banner > strong','#stage-dialog-title','.create-heading h2','#practice-title',
+    ['styles/table.css',['.at-table .turn-banner strong']],
+    ['styles/overlays.css',['dialog .dialog-heading h2','#stage-dialog-title']],
+    ['styles/home.css',['.create-heading h2','#practice-title']],
+    ['styles/commerce.css',['.award-progress h3','.award-progress h3 > b']],
+    ['styles/table.css',[
+      '.waiting-banner > strong',
       '.winner h2','.result-ranking li > strong','.at-table .resource-card > strong',
       '.at-table .hand-entry b','.at-table .circle-score','.at-table .dice-pair > b','.game-goal > strong',
     ]],
@@ -141,41 +142,41 @@ test('scene atmosphere progresses in quantized steps and skips duplicate DOM wri
 });
 
 test('turn identity, unavailable cards and semantic trade states use existing tokens', () => {
-  const banner = rule('table.css','.at-table .turn-banner');
+  const banner = rule('styles/table.css','.at-table .turn-banner');
   assert.equal(banner['border-left'],'3px solid var(--muted)');
   assert.equal(banner['box-shadow'],'var(--shadow-2)');
-  assert.equal(rule('table.css','.at-table .turn-banner.your-turn')['border-left-color'],'var(--player)');
-  assert.equal(rule('ui/theme.css','.at-table .resource-card')['background-color'],'var(--ui-paper)');
-  for(const file of ['style.css','table.css','ui/theme.css']) css(file).walkRules(r => {
+  assert.equal(rule('styles/table.css','.at-table .turn-banner.your-turn')['border-left-color'],'var(--player)');
+  assert.equal(rule('styles/table.css','.at-table .resource-card')['background-color'],'var(--ui-paper)');
+  for(const file of ['styles/table.css']) css(file).walkRules(r => {
     if(/\.resource-card\s*>\s*strong$/.test(r.selector)) r.walkDecls('font-size',d => assert.equal(d.value,'18px'));
     if(/^\.resource-card(?:\.\w+)?$/.test(r.selector)) r.walkDecls('background',d => assert.equal(d.value,'var(--paper)'));
   });
-  assert.equal(rule('ui/theme.css','.at-table .resource-card > strong')['font-weight'],'700');
-  assert.equal(rule('ui/theme.css','.at-table .resource-card.unavailable').filter,'saturate(.4)');
-  assert.equal(rule('ui/theme.css','.at-table .resource-card.unavailable > strong').color,'var(--muted)');
-  assert.equal(rule('commerce.css','.exchange-tabs button[aria-pressed=true]')['box-shadow'],'inset 0 -2px var(--accent)');
+  assert.equal(rule('styles/table.css','.at-table .resource-card > strong')['font-weight'],'700');
+  assert.equal(rule('styles/table.css','.at-table .resource-card.unavailable').filter,'saturate(.4)');
+  assert.equal(rule('styles/table.css','.at-table .resource-card.unavailable > strong').color,'var(--muted)');
+  assert.equal(rule('styles/commerce.css','.exchange-tabs button[aria-pressed=true]')['box-shadow'],'inset 0 -2px var(--accent)');
   for(const [state,color] of [['ready','wood'],['unavailable','brick']]) {
-    const value = rule('commerce.css',`.trade-${state} > :is(.exchange-preview, .exchange-reason)`);
+    const value = rule('styles/commerce.css',`.trade-${state} > :is(.exchange-preview, .exchange-reason)`);
     assert.equal(value.color,`var(--${color})`);
     assert.equal(value.background,`color-mix(in srgb, var(--${color}) 10%, transparent)`);
   }
 });
 
 test('five trade columns fit independent 44px targets; footer remains in the scroll flow', () => {
-  const button = rule('commerce.css','.exchange-card .exchange-stepper button');
+  const button = rule('styles/commerce.css','.exchange-card .exchange-stepper button');
   for(const dimension of ['width','min-width','height','min-height']) assert.equal(button[dimension],'var(--touch-size)');
   assert.equal(button['border-radius'],'50%'); assert.match(button.background,/32px 32px/);
-  assert.equal(rule('commerce.css','.exchange-stepper').display,'grid');
-  assert.equal(rule('commerce.css','.exchange-footer').position,'static','no sticky footer can cover a stepper');
-  assert.equal(rule('table.css','#stage-dialog-content')['overflow-y'],'auto');
-  assert.equal(rule('table.css','#stage-dialog-content')['min-height'],'0');
+  assert.equal(rule('styles/commerce.css','.exchange-stepper').display,'grid');
+  assert.equal(rule('styles/commerce.css','.exchange-footer').position,'static','no sticky footer can cover a stepper');
+  assert.equal(rule('styles/overlays.css','#stage-dialog-content')['overflow-y'],'auto');
+  assert.equal(rule('styles/overlays.css','#stage-dialog-content')['min-height'],'0');
   // Arithmetic checks the known CSS tracks, not browser text layout or pixels.
   const portraitTrack = ((390-24-2-24)-4*3)/5-2;
   const landscapeTrack = (((600-2-28)-10)/2-4*6)/5-2;
   assert.ok(portraitTrack>=44); assert.ok(landscapeTrack>=44);
   // At 844x390 the two give/want blocks share a row. Every long block and the
   // footer stay in the same min-height:0, overflow-y:auto dialog scroll region.
-  assert.match(read('src/ui/theme.css'),/\.exchange-body:not\(\.current-offer\):not\(\.exchange-empty\)\s*\{[^}]*grid-template-columns: 1fr 1fr/);
+  assert.match(read('src/styles/commerce.css'),/\.exchange-body:not\(\.current-offer\):not\(\.exchange-empty\)\s*\{[^}]*grid-template-columns: 1fr 1fr/);
   assert.ok(2*44+16*1.6+44 < 390-12,'one landscape picker fits before scrollable headings/footer');
 });
 
