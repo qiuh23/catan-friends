@@ -7,14 +7,23 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {collectModelAssets,modelAssetPlugin,cloudflareHeaders,digest,IMMUTABLE_CACHE,REVALIDATE_CACHE} from '../scripts/asset-cache.mjs';
 import {staticAssets} from '../server/static-assets.js';
-import {createModelByteCache} from '../src/visuals/model-byte-cache.js';
 import worker from '../worker/index.js';
 
 const logical='/assets/v9/model.glb';
+const publicHeaders=new URL('../public/_headers',import.meta.url);
 function glb(label,uri){const text=JSON.stringify({asset:{version:'2.0',generator:label},buffers:uri?[{uri}]:[]}),json=Buffer.from(text.padEnd(Math.ceil(text.length/4)*4));const header=Buffer.alloc(20);header.writeUInt32LE(0x46546c67,0);header.writeUInt32LE(2,4);header.writeUInt32LE(header.length+json.length,8);header.writeUInt32LE(json.length,12);header.writeUInt32LE(0x4e4f534a,16);return Buffer.concat([header,json]);}
 async function temporary(fn){const dir=await mkdtemp(path.join(tmpdir(),'catan-assets-'));try{await fn(dir);}finally{await rm(dir,{recursive:true,force:true});}}
 async function put(dir,name,bytes){await mkdir(path.dirname(path.join(dir,name)),{recursive:true});await writeFile(path.join(dir,name),bytes);}
-async function output(dir,entries){const plugin=modelAssetPlugin(entries),bundle={};plugin.configResolved({root:dir,build:{outDir:'dist'}});plugin.buildStart.call({emitFile(asset){bundle[asset.fileName]={...asset};}});for(const e of entries)await put(path.join(dir,'dist'),e.logical,e.bytes);for(const [file,asset]of Object.entries(bundle))await put(path.join(dir,'dist'),file,asset.source);await plugin.writeBundle({},bundle);return JSON.parse(await readFile(path.join(dir,'dist/asset-cache-manifest.json'),'utf8'));}
+async function output(dir,entries){
+  const plugin=modelAssetPlugin(entries),bundle={},dist=path.join(dir,'dist');
+  plugin.configResolved({root:dir,build:{outDir:'dist'}});
+  plugin.buildStart.call({emitFile(asset){bundle[asset.fileName]={...asset};}});
+  await put(dist,'_headers',await readFile(publicHeaders));
+  for(const e of entries)await put(dist,e.logical,e.bytes);
+  for(const [file,asset]of Object.entries(bundle))await put(dist,file,asset.source);
+  await plugin.writeBundle({},bundle);
+  return JSON.parse(await readFile(path.join(dist,'asset-cache-manifest.json'),'utf8'));
+}
 
 test('model URLs are content hashes, stable across builds/editions and only changed bytes get new URLs',async()=>temporary(async dir=>{
   const publicDir=path.join(dir,'public');await put(publicDir,logical,glb('a'));await put(publicDir,'/assets/v9/unchanged.glb',glb('stable'));
@@ -26,9 +35,18 @@ test('model URLs are content hashes, stable across builds/editions and only chan
   await put(publicDir,logical,glb('a'));assert.deepEqual(await collectModelAssets(publicDir),first,'rollback restores identical URLs, not a new deploy identifier');
   await put(publicDir,logical,glb('external','texture.bin'));await assert.rejects(collectModelAssets(publicDir),/External GLB dependency/);
 }));
-test('Cloudflare emits explicit immutable paths, revalidates HTML/fixed files and rejects rule overflow',()=>{
-  const headers=cloudflareHeaders(['/assets/content/hash/model.glb']);assert.ok(headers.startsWith(`/*\n  Cache-Control: ${REVALIDATE_CACHE}`));assert.match(headers,/! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable/);assert.doesNotMatch(headers,/\/assets\/\*/);assert.throws(()=>cloudflareHeaders(Array(100).fill('/hash')),/limit/);
-});
+test('Cloudflare build preserves wildcard security headers and appends exact immutable paths',async()=>temporary(async dir=>{
+  const base=await readFile(publicHeaders,'utf8');
+  assert.deepEqual(base.trimEnd().split('\n'),[
+    '/*',`  Cache-Control: ${REVALIDATE_CACHE}`,'  X-Content-Type-Options: nosniff',
+    '  Referrer-Policy: no-referrer','  X-Frame-Options: DENY',
+  ]);
+  const url='/assets/content/hash/model.glb';
+  await output(dir,[{logical,url,bytes:glb('one')}]);
+  const headers=await readFile(path.join(dir,'dist/_headers'),'utf8');
+  assert.equal(headers,`${base.trimEnd()}\n\n${url}\n  ! Cache-Control\n  Cache-Control: ${IMMUTABLE_CACHE}\n`);
+  assert.throws(()=>cloudflareHeaders(Array(100).fill('/hash'),base),/limit/);
+}));
 test('Node HTTP: long cache only verified hashes; 304 unchanged, 200 changed, no stale HTML or missing-model fallback',async()=>temporary(async dir=>{
   const bytes=glb('one'),hashed=`/assets/content/${digest(bytes)}/model.glb`,dist=path.join(dir,'dist');await put(dist,hashed,bytes);await put(dist,'index.html','<html>first</html>');await put(dist,'build-info.json','{"revision":"a"}');await put(dist,'fixed.txt','fixed');
   await put(dist,'asset-cache-manifest.json',JSON.stringify({schema:1,models:{[logical]:hashed},files:{[hashed]:{etag:`"${digest(bytes)}"`,size:bytes.length}}}));
@@ -50,6 +68,7 @@ test('Node HTTP: long cache only verified hashes; 304 unchanged, 200 changed, no
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }));
 test('parse failure evicts bytes and forces exactly the next explicit attempt past HTTP cache',async()=>{
+  const {createModelByteCache}=await import('../src/visuals/model-byte-cache.js');
   const modes=[],cache=createModelByteCache({fetcher:async(_url,options)=>{modes.push(options.cache);return {ok:true,arrayBuffer:async()=>new ArrayBuffer(8)};}});
   await cache.load('/hash');cache.evict('/hash',{forceReload:true});await cache.load('/hash');await cache.load('/hash');cache.clear();await cache.load('/hash');assert.deepEqual(modes,['default','reload','default']);
 });

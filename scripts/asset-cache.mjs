@@ -29,11 +29,11 @@ export async function collectModelAssets(publicDir){
   }
   return entries;
 }
-export function cloudflareHeaders(urls){
+export function cloudflareHeaders(urls,publicHeaders){
   // Exact paths avoid caching a missing/removed asset's SPA fallback as immutable.
   // Workers accepts at most 100 rules. Fail loudly rather than silently losing policy.
   if(urls.length+1>100)throw Error('Asset header rules exceed Cloudflare limit; update the cache routing design.');
-  return `/*\n  Cache-Control: ${REVALIDATE_CACHE}\n\n`+urls.map(url=>`${url}\n  ! Cache-Control\n  Cache-Control: ${IMMUTABLE_CACHE}\n`).join('\n');
+  return [publicHeaders.trimEnd()+'\n',...urls.map(url=>`${url}\n  ! Cache-Control\n  Cache-Control: ${IMMUTABLE_CACHE}\n`)].join('\n');
 }
 export function modelAssetPlugin(entries){
   let output;
@@ -53,7 +53,9 @@ export function modelAssetPlugin(entries){
       // a temporary redirect, never a one-year immutable response.
       for(const entry of entries)await rm(path.join(output,entry.logical.slice(1)));
       await writeFile(path.join(output,'asset-cache-manifest.json'),JSON.stringify({schema:1,models,files})+'\n');
-      await writeFile(path.join(output,'_headers'),cloudflareHeaders(Object.keys(files)));
+      // Vite has copied the wildcard policy from public/_headers by this hook.
+      const headers=path.join(output,'_headers');
+      await writeFile(headers,cloudflareHeaders(Object.keys(files),await readFile(headers,'utf8')));
       await writeFile(path.join(output,'_redirects'),entries.map(e=>`${e.logical} ${e.url} 302`).join('\n')+'\n');
     }
   };

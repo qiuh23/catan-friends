@@ -42,8 +42,12 @@ install -o root -g root -m 0755 "$SOURCE/deploy.py" /usr/local/sbin/catan-friend
 install -o root -g root -m 0644 "$SOURCE/catan-friends.service" /etc/systemd/system/catan-friends.service
 [[ -e /etc/catan-friends/server.env ]] || install -o root -g catan-friends -m 0640 "$SOURCE/server.env.example" /etc/catan-friends/server.env
 [[ -e /etc/nginx/sites-available/catan-friends ]] || install -o root -g root -m 0644 "$SOURCE/nginx.conf" /etc/nginx/sites-available/catan-friends
-install -o root -g root -m 0644 "$SOURCE/logrotate.conf" /etc/logrotate.d/catan-friends
+install -o root -g root -m 0644 "$SOURCE/logrotate.conf" /etc/catan-friends/logrotate.conf
 install -o root -g root -m 0644 "$SOURCE/catan-friends.cron" /etc/cron.d/catan-friends
+# Keep the previous config for rollback, outside the system logrotate include.
+if [[ -e /etc/logrotate.d/catan-friends ]]; then
+    mv --backup=numbered /etc/logrotate.d/catan-friends /var/lib/catan-friends-deploy-state/logrotate.conf.legacy
+fi
 printf 'catan-friends-deploy ALL=(root) NOPASSWD: /usr/local/sbin/catan-friends-deploy\n' >/etc/sudoers.d/catan-friends-deploy
 chmod 0440 /etc/sudoers.d/catan-friends-deploy
 visudo -cf /etc/sudoers.d/catan-friends-deploy

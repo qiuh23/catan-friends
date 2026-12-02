@@ -8,6 +8,33 @@ import { repository, selectRelease } from '../scripts/deploy/gate.mjs';
 import { cloudAssistantCommand, cloudflareRequest, marker, mayRollbackWorker, publicOrigin, runWorkerDeploy, signedArtifactURL, transientCloudflareCommand } from '../scripts/deploy/release.mjs';
 
 const commit = 'a'.repeat(40), workflowId = 41;
+test('Catan log rotation uses a private state file and configuration', async () => {
+  const cron = await readFile(new URL('../ops/catan-friends.cron', import.meta.url), 'utf8');
+  const bootstrap = await readFile(new URL('../ops/bootstrap.sh', import.meta.url), 'utf8');
+  assert.match(cron, /\/usr\/sbin\/logrotate -s \/var\/lib\/catan-friends-deploy-state\/logrotate\.status \/etc\/catan-friends\/logrotate\.conf /);
+  assert.match(bootstrap, /install [^\n]+logrotate\.conf" \/etc\/catan-friends\/logrotate\.conf/);
+  assert.doesNotMatch(bootstrap, /install [^\n]+ \/etc\/logrotate\.d\/catan-friends/);
+  assert.match(bootstrap, /mv [^\n]+\/etc\/logrotate\.d\/catan-friends \/var\/lib\/catan-friends-deploy-state\//);
+});
+test('Nginx owns a single nosniff header for redirects, local errors and proxied responses', async () => {
+  const config = await readFile(new URL('../ops/nginx.conf', import.meta.url), 'utf8');
+  const [, http, https] = config.split(/^server \{/m);
+  for (const block of [http, https]) {
+    assert.match(block, /^    server_tokens off;$/m);
+    assert.deepEqual(block.match(/^\s*add_header X-Content-Type-Options[^\n]+/gmi)?.map(line => line.trim()), [
+      'add_header X-Content-Type-Options nosniff always;',
+    ]);
+  }
+  assert.match(https, /^    proxy_hide_header X-Content-Type-Options;$/m);
+});
+test('production Workers Logs keeps automatic invocation logs disabled', async () => {
+  const config = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.deepEqual(config.observability, {
+    enabled: true,
+    head_sampling_rate: 1,
+    logs: { enabled: true, invocation_logs: false },
+  });
+});
 test('Cloudflare management reads survive transient 503, rate limiting and transport failures', async () => {
   const waits = [], responses = [new Response('busy', {status:503}), new Response('limited', {status:429, headers:{'Retry-After':'3'}}), new TypeError('network failed'), Response.json({success:true})];
   const fetchImpl = async (_url, init) => {assert.equal(init.method,'GET');assert(init.signal);const next=responses.shift();if(next instanceof Error)throw next;return next;};
