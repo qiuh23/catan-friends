@@ -491,15 +491,6 @@
   }
   .at-home #practice-dialog .count-buttons label > span { border-radius: var(--radius-sm); }
   .at-home #home-welcome { display: block; top: calc(105px + env(safe-area-inset-top)); }
-  .home .board-controls #home-motion {
-    gap: 6px;
-    font-size: 12px;
-    white-space: nowrap;
-    flex-shrink: 0;
-    width: 44px;
-    padding: 8px;
-  }
-  #home-motion[hidden] { display: none; }
   #home-safe-area {
     position: absolute;
     visibility: hidden;
@@ -570,7 +561,6 @@
     background: color-mix(in oklab, var(--wood) 10%, var(--ui-paper-raised));
     box-shadow: inset 3px 0 var(--wood), 0 2px 0 color-mix(in oklab, var(--wood) 28%, var(--ui-paper-edge));
   }
-  .home .board-controls #home-motion > .icon-fragment { display: contents; }
   .variant-card > .icon-fragment:first-of-type > .icon { color: var(--muted); }
   .variant-card > .icon-fragment:last-child > .icon {
     margin-left: auto;

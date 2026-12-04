@@ -68,14 +68,14 @@ test('primary action wax seals use accent colors and compress the tactile bottom
 test('Noto Serif SC covers turn titles, dialog headers, awards, results and tabletop numbers', () => {
   assert.match(rule('tokens.css',':root')['--font-display'],/^"Noto Serif SC",/);
   for(const [file,selectors] of [
-    ['styles/table.css',['.at-table .turn-banner strong']],
+    ['styles/table.css',['.hub-label']],
     ['styles/overlays.css',['dialog .dialog-heading h2','#stage-dialog-title']],
     ['styles/home.css',['.create-heading h2','#practice-title']],
     ['styles/commerce.css',['.award-progress h3','.award-progress h3 > b']],
     ['styles/table.css',[
-      '.waiting-banner > strong',
-      '.winner h2','.result-ranking li > strong','.at-table .resource-card > strong',
-      '.at-table .hand-entry b','.at-table .circle-score','.at-table .dice-pair > b','.game-goal > strong',
+      '.waiting-banner strong',
+      '.winner h2','.result-ranking li > strong','.resource-card strong',
+      '.hand-entry b','.dice-pair > b','.game-goal > strong',
     ]],
   ]) {
     for(const selector of selectors) assert.equal(rule(file,selector)['font-family'],'var(--font-display)',selector);
@@ -142,18 +142,14 @@ test('scene atmosphere progresses in quantized steps and skips duplicate DOM wri
 });
 
 test('turn identity, unavailable cards and semantic trade states use existing tokens', () => {
-  const banner = rule('styles/table.css','.at-table .turn-banner');
-  assert.equal(banner['border-left'],'3px solid var(--muted)');
-  assert.equal(banner['box-shadow'],'var(--shadow-2)');
-  assert.equal(rule('styles/table.css','.at-table .turn-banner.your-turn')['border-left-color'],'var(--player)');
-  assert.equal(rule('styles/table.css','.at-table .resource-card')['background-color'],'var(--ui-paper)');
-  for(const file of ['styles/table.css']) css(file).walkRules(r => {
-    if(/\.resource-card\s*>\s*strong$/.test(r.selector)) r.walkDecls('font-size',d => assert.equal(d.value,'18px'));
-    if(/^\.resource-card(?:\.\w+)?$/.test(r.selector)) r.walkDecls('background',d => assert.equal(d.value,'var(--paper)'));
-  });
-  assert.equal(rule('styles/table.css','.at-table .resource-card > strong')['font-weight'],'700');
-  assert.equal(rule('styles/table.css','.at-table .resource-card.unavailable').filter,'saturate(.4)');
-  assert.equal(rule('styles/table.css','.at-table .resource-card.unavailable > strong').color,'var(--muted)');
+  const banner = rule('styles/table.css','.turn-hub');
+  assert.equal(banner.height,'36px');
+  assert.equal(banner['box-shadow'],'var(--shadow-1)');
+  assert.match(rule('styles/table.css','.turn-hub.your-turn')['border-color'],/var\(--accent\).*var\(--ui-brass\)/);
+  assert.equal(rule('styles/table.css','.micro-hand-bar').background,'var(--paper-grain), var(--ui-surface)');
+  assert.equal(rule('styles/table.css','.resource-card strong')['font-size'],'var(--font-size-14)');
+  assert.equal(rule('styles/table.css','.resource-card strong')['font-weight'],'var(--font-weight-700)');
+  assert.equal(rule('styles/table.css','.resource-card.unavailable').opacity,'.45');
   assert.equal(rule('styles/commerce.css','.exchange-tabs button[aria-pressed=true]')['box-shadow'],'inset 0 -2px var(--accent)');
   for(const [state,color] of [['ready','wood'],['unavailable','brick']]) {
     const value = rule('styles/commerce.css',`.trade-${state} > :is(.exchange-preview, .exchange-reason)`);
@@ -194,27 +190,19 @@ test('3D selection and robber ground feedback mirror CSS while retaining depth/p
   assert.ok(colors.size<=90,`${colors.size} CSS hex colors`);
 });
 
-test('React presentation follows live shortages, turn ownership and every trade restriction without mutating state', async (t) => {
+test('React presentation follows live shortages, turn ownership and every trade restriction without mutating state', async () => {
   const server=await createServer({configFile:false,server:{middlewareMode:true,ws:false},optimizeDeps:{noDiscovery:true,include:[]},esbuild:{jsx:'automatic'},define:{__SITE_EDITION__:'"global"'}});
   try {
-    const {Hand,Banner,CameraControls}=await server.ssrLoadModule('/src/ui/table.tsx');
+    const {Hand,Banner}=await server.ssrLoadModule('/src/ui/table.tsx');
     const {TradePanel}=await server.ssrLoadModule('/src/ui/commerce.tsx');
-    await t.test('camera follow renders the bespoke icon in every follow state', () => {
-      for(const [autoFollow,followPaused] of [[false,false],[true,true],[true,false]]) {
-        const html = renderToStaticMarkup(React.createElement(CameraControls,{model:{autoFollow,followPaused}}));
-        const followButton = html.match(/<button[^>]*\bid="camera-follow"[^>]*>[\s\S]*?<\/button>/);
-        assert.ok(followButton);
-        assert.ok(followButton[0].includes(icon('follow','camera-state-icon')));
-      }
-    });
     const game=fixture(4);game.board.vertices.forEach(v=>{v.owner=null;v.level=0;});
     const state=viewFor(game,'p0');state.room={paused:false};
-    const model={state,status:'connected',statusText:'已连接',busy:false,myTurn:true,task:null,selectedBuild:'',inspectedBuild:'',draft:new Map(),tradeView:'bank',tradePage:'compose'};
+    const model={state,status:'connected',statusText:'已连接',busy:false,myTurn:true,task:null,selectedBuild:'',draft:new Map(),tradeView:'bank'};
     const render=Component=>renderToStaticMarkup(React.createElement(Component,{model}));
     const me=state.players.find(p=>p.id===state.me);me.hand.wood=0;me.hand.ore=2;me.hand.wheat=2;
     assert.match(render(Hand),/resource-card wood unavailable/);
     assert.doesNotMatch(render(Hand),/resource-card ore unavailable/);
-    model.inspectedBuild='city';assert.match(render(Hand),/resource-card ore unavailable/);
+    me.hand.ore=0;assert.match(render(Hand),/resource-card ore unavailable/);
     me.hand.ore=3;assert.doesNotMatch(render(Hand),/resource-card ore unavailable/);
     const before=structuredClone(state);render(Hand);assert.deepEqual(state,before);
     assert.match(render(Banner),/your-turn/);assert.ok(render(Banner).includes(`--player:${state.players[state.turn].color}`));
@@ -225,6 +213,13 @@ test('React presentation follows live shortages, turn ownership and every trade 
       assert.equal(button.includes('disabled'),!yes);
     };
     me.hand.wood=4;state.bank.ore=1;available(true,'exchangeBank');
+    const tabs = () => [...render(TradePanel).matchAll(/data-trade-view="([^"]+)"/g)].map(m=>m[1]);
+    assert.deepEqual(tabs(),['players','bank']);
+    me.hand.wood=12;state.bank.ore=3;
+    model.draft.set('bank-count','3');
+    assert.match(render(TradePanel),/data-bank-count="3" aria-pressed="true"/);
+    assert.match(render(TradePanel),/兑换 3 张矿石/);
+    model.draft.delete('bank-count');me.hand.wood=4;
     state.bank.ore=0;available(false,'exchangeBank');state.bank.ore=1;
     me.hand.wood=3;available(false,'exchangeBank');me.hand.wood=4;
     model.draft.set('bank-want','wood');available(false,'exchangeBank');model.draft.delete('bank-want');
@@ -234,11 +229,11 @@ test('React presentation follows live shortages, turn ownership and every trade 
     }
     model.tradeView='players';available(false,'publishTrade');
     model.draft.set('give-wood','1');model.draft.set('want-ore','1');available(true,'publishTrade');
-    state.turn=1;available(false,'publishTrade');state.turn=0;
-    state.pairStep='secondary';available(false,'publishTrade');state.pairStep='primary';
-    state.offer={id:'offer-1',from:'p1',give:{ore:1},want:{wood:2}};state.turn=1;model.tradePage='offers';available(true,'acceptTrade');
+    state.turn=1;assert.doesNotMatch(render(TradePanel),/data-action="publishTrade"/);state.turn=0;
+    state.pairStep='secondary';assert.doesNotMatch(render(TradePanel),/data-action="publishTrade"/);state.pairStep='primary';
+    state.offer={id:'offer-1',from:'p1',give:{ore:1},want:{wood:2}};state.turn=1;available(true,'acceptTrade');
     me.hand.wood=1;available(false,'acceptTrade');me.hand.wood=4;
     state.offer.from='p0';assert.match(render(TradePanel),/trade-pending/);assert.doesNotMatch(render(TradePanel),/trade-ready/);
-    state.offer=null;assert.match(render(TradePanel),/暂无公开报价/);
+    state.offer=null;assert.match(render(TradePanel),/暂无朋友报价/);
   } finally { await server.close(); }
 });

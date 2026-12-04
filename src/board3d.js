@@ -1,3 +1,4 @@
+import {boardInteraction} from './board-interaction.js';
 import {portHitShape,spriteOpaqueAt} from './visuals/sprite-hit.js';
 import {roadSiteHeight} from './visuals/road-geometry.js';
 import {AnimationStutterMonitor,normalizeQuality,boardPixelRatio} from './graphics-quality.js';
@@ -87,34 +88,38 @@ export class Board {
     this.pieces.add(this.roadPieces,this.buildingPieces,this.robberPieces);
     this.scene.add(this.land,this.pieces,this.markers,this.selectionLayer,this.feedbackLayer);
     this.terrainPresentation=new ProgressiveTerrain(this.models,this.assets,this.land);
-    this.modelStatus=document.createElement('div');this.modelStatus.className='board-model-status';this.modelStatus.setAttribute('role','status');this.modelStatus.setAttribute('aria-live','polite');
-    this.modelStatusText=document.createElement('span');this.modelRetry=document.createElement('button');this.modelRetry.type='button';this.modelRetry.textContent='重试';
-    this.modelStatus.append(this.modelStatusText,this.modelRetry);container.append(this.modelStatus);
-    this.modelRetry.addEventListener('click',()=>{this.models.retryFailed();this.requestedModelsKey=null;this.set(this.latestState,this.mode);});
     this.createSiteAssets();
     // Painted pieces use depth so their pale plinth cannot draw over a roof or
     // tower. They keep one shared material and do not add mobile shadow passes.
     this.assets.materials.set('pieces',new THREE.MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:.04,flatShading:true}));
     this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();this.pointers=new Set();
+    this.interaction=boardInteraction(this);
     this.events=new AbortController();const options={signal:this.events.signal};
     canvas.addEventListener('pointerdown',()=>{if(this.homeShowcase)this.manualInput();else this.cancelFocus();},{...options,capture:true});
-    canvas.addEventListener('wheel',()=>this.manualInput(),{...options,capture:true,passive:true});
+    canvas.addEventListener('wheel',()=>{this.interaction.wheel();this.manualInput();},{...options,capture:true,passive:true});
     canvas.addEventListener('keydown',e=>{
-      if(!['+','=','-','0'].includes(e.key))return;e.preventDefault();this.manualInput();
-      if(e.key==='0')this.reset();else this.zoomBy(e.key==='-'?.8:1.25);
+      if(!['+','=','-','0'].includes(e.key))return;e.preventDefault();
+      if(e.key==='0'){this.reset();this.onReset?.();}else this.zoomBy(e.key==='-'?.8:1.25);
     },options);
     canvas.addEventListener('pointerdown',e=>{
       this.pointers.add(e.pointerId);this.down=this.pointers.size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
-      if(this.pointers.size===1){this.pointerManual=false;this.selectSite(this.pick(e,e.pointerType==='touch',false));}else {this.selectSite(null);this.manualInput();}
+      if(this.pointers.size===1){this.pointerManual=false;this.selectSite(this.pick(e,e.pointerType==='touch',false));}else {this.pointerManual=true;this.selectSite(null);this.interaction.startPointer();this.manualInput();}
     },options);
-    canvas.addEventListener('pointercancel',e=>{this.pointers.delete(e.pointerId);this.down=null;this.selectSite(null);},options);
+    const cancelPointer=e=>{
+      if(!this.pointers.delete(e.pointerId))return;
+      this.down=null;this.selectSite(null);
+      if(!this.pointers.size)this.interaction.endPointer();
+    };
+    canvas.addEventListener('pointercancel',cancelPointer,options);
+    canvas.addEventListener('lostpointercapture',cancelPointer,options);
     canvas.addEventListener('pointerup',e=>{
       this.pointers.delete(e.pointerId);const down=this.down;this.down=null;
+      if(!this.pointers.size)this.interaction.endPointer();
       if(!down||down.id!==e.pointerId||this.pointers.size||this.pointerManual||Math.hypot(e.clientX-down.x,e.clientY-down.y)>7)return;
       const target=this.pick(e,e.pointerType==='touch');this.selectSite(target);if(target)this.onSelect(target);else if(!this.ambiguousPick)this.onBlankTap?.();
     },options);
     canvas.addEventListener('pointermove',e=>{
-      if(this.down&&this.pointers.has(e.pointerId)&&!this.pointerManual&&Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>3){this.pointerManual=true;this.selectSite(null);this.manualInput();}
+      if(this.down&&this.pointers.has(e.pointerId)&&!this.pointerManual&&Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>3){this.pointerManual=true;this.selectSite(null);this.interaction.startPointer();this.manualInput();}
       if(e.pointerType==='touch'||this.pointers.size)return;
       const hit=this.hit(e),data=hit?.object.userData,tile=data?.tile;
       const target=this.pick(e,false,false,hit);this.selectSite(target);canvas.style.cursor=target?'pointer':'grab';
@@ -999,9 +1004,17 @@ export class Board {
     const stats=this.terrainPresentation.stats();
     this.renderer.domElement.dataset.models=JSON.stringify(stats);
     const failures=(this.requiredModelUrls||[]).filter(url=>this.models.failed.has(url)).length;
-    this.modelStatus.hidden=!stats.pending&&!failures;
-    this.modelStatusText.textContent=stats.pending?`正在铺设岛屿 ${stats.tiles}/${stats.total}`:'部分场景使用简化显示';
-    this.modelRetry.hidden=Boolean(stats.pending)||!failures;
+    this.onModelStatus?.({
+      text:stats.pending?`正在铺设岛屿 ${stats.tiles}/${stats.total}`:'部分场景使用简化显示',
+      canRetry:!stats.pending&&Boolean(failures),
+      hidden:!stats.pending&&!failures,
+    });
+  }
+  retryModels() {
+    if(!this.latestState||this.disposed)return;
+    this.models.retryFailed();
+    this.requestedModelsKey=null;
+    this.set(this.latestState,this.mode);
   }
   requestModels(state,key) {
     const options={robber:state.robber!==null&&state.robber!==undefined,homeDemo:state.homeDemo};
@@ -1194,7 +1207,7 @@ export class Board {
     if(this.disposed)return;this.disposed=true;this.clearTransientAnimations();this.diceTray.dispose();this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
     const root=typeof document!=='undefined'?document.documentElement:null;
     if(root?.style){root.style.removeProperty('--scene-warmth');delete root.dataset.sceneAtmosphere;}
-    this.loadGeneration=(this.loadGeneration||0)+1;this.terrainPresentation.dispose();this.models.dispose();this.modelStatus.remove();
+    this.loadGeneration=(this.loadGeneration||0)+1;this.terrainPresentation.dispose();this.models.dispose();this.interaction.dispose();
     for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer,this.blockedFxLayer,this.harvestFxLayer])clearLayer(group);
     this.numberFaces=[];
     this.roadLights.dispose();this.nightLights.dispose();this.environment.dispose();this.scene.clear();this.assets.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();

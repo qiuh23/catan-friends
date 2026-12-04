@@ -7,7 +7,7 @@ import { build, buildSync } from 'esbuild';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { fixture } from '../scripts/map-first-fixture.js';
-import { viewFor } from '../shared/game.js';
+import { tradeRatio, viewFor } from '../shared/game.js';
 import { boardFrame, computeHudPadding } from '../src/board-frame.js';
 import { resolveChatTrigger } from '../src/chat-preview.js';
 import { icon } from '../src/icons.js';
@@ -17,9 +17,9 @@ import { installDOM, mockGlobal } from './fixtures/dom.js';
 const compiled = buildSync({
   stdin: {
     contents: `
-      export { Banner, CameraControls, Hand, StageTools, lobbyBlockerSummary } from './src/ui/table.tsx';
+      export { Banner, Hand, StageTools, lobbyBlockerSummary } from './src/ui/table.tsx';
       export { AwardPanel, awardGapText } from './src/ui/commerce.tsx';
-      export { EntryDialogs, PlayerOrbit, ResultPanel, victoryBreakdown } from './src/ui/entry.tsx';
+      export { EntryDialogs, GamePanel, ResultPanel, victoryBreakdown } from './src/ui/entry.tsx';
     `,
     resolveDir: process.cwd(),
   },
@@ -28,7 +28,7 @@ const compiled = buildSync({
 const ui = {exports: {}};
 runInThisContext(`(function(require,module,exports){${compiled.outputFiles[0].text}\n})`)(createRequire(import.meta.url), ui, ui.exports);
 const {
-  AwardPanel, Banner, CameraControls, EntryDialogs, Hand, PlayerOrbit, ResultPanel, StageTools,
+  AwardPanel, Banner, EntryDialogs, GamePanel, Hand, ResultPanel, StageTools,
   awardGapText, lobbyBlockerSummary, victoryBreakdown,
 } = ui.exports;
 const render = (component, model) => renderToStaticMarkup(createElement(component, {model}));
@@ -123,55 +123,51 @@ test('overflow is closed by default and separates host controls, badges and edit
   assert.deepEqual([...utilities.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]),['toggleStageMenu']);
   const menu = html.slice(html.indexOf('id="stage-menu"'));
   assert.deepEqual([...menu.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]),[
-    'openChat','openLog','pauseGame','toggleSound','openSettings','rules',
+    'copyRoomCode','openChat','openLog','pauseGame','toggleSound','toggleFlat','openSettings','rules',
   ]);
   assert.match(menu,/围桌聊聊<\/span><span class="menu-badge">3/);
-  assert.match(menu,/aria-pressed="false" data-action="toggleSound"/);
+  assert.match(menu,/音效：开/);
   model.stageMenuOpen = true;
   model.state.room.paused = true;
   model.busy = true;
   html = render(StageTools,model);
   assert.match(html,/aria-expanded="true"/);
   assert.match(html,/class="paused-dot"/);
-  assert.match(html,/<button[^>]*aria-label="继续对局"[^>]*disabled=""[^>]*data-action="resumeGame"/);
+  assert.match(html,/<button[^>]*disabled=""[^>]*data-action="resumeGame"/);
   html = render(StageTools,{...model,domestic:true,isHost:false,soundEnabled:false});
   assert.doesNotMatch(html,/openChat|menu-badge|chat-unread|data-action="resumeGame"/);
-  assert.match(html,/aria-pressed="true" data-action="toggleSound"/);
+  assert.match(html,/音效：关/);
   model.state.room.practice = true;
   assert.doesNotMatch(render(StageTools,model),/copyRoomCode/);
-  assert.match(render(CameraControls,{...model,flat:true}),/id="camera-view-mode"[^>]*aria-pressed="true"[^>]*aria-label="切换三维棋盘"[^>]*><span>3D<\/span>/);
-  assert.match(render(CameraControls,model),/id="camera-view-mode"[^>]*aria-pressed="false"[^>]*aria-label="切换二维棋盘"[^>]*><span>2D<\/span>/);
+  assert.match(render(StageTools,{...model,flat:true}),/aria-label="当前 2D，视角：切至 3D"/);
+  assert.match(render(StageTools,model),/aria-label="当前 3D，视角：切至 2D"/);
 });
 
-test('tactical counters and awards use public summaries with complete accessible labels', () => {
+test('the player panel presents public counters and all enabled awards together', () => {
   const model = roomModel();
   Object.assign(model.state,{longest:'p0',army:'p0',harbormaster:'p1'});
-  Object.assign(model.state.players[0],{cards:12,developmentCount:3,online:true});
+  model.state.options.harbormaster = true;
+  Object.assign(model.state.players[0],{cards:12,developmentCount:3,knights:4,online:true});
   model.state.players[1].online = false;
-  const html = render(PlayerOrbit,model);
-  assert.equal((html.match(/class="circle-tactics" aria-hidden="true"/g)||[]).length,6);
-  assert.match(html,/资源 12 张，发展卡 3 张，持有最长道路，持有最大军队，当前行动者/);
-  assert.match(html,/持有卡坦港口，离线/);
-  for (const [key,title] of [['longest','最长道路'],['army','最大军队'],['harbormaster','卡坦港口']]) {
-    assert.ok(html.includes(`data-award="${key}" title="${title}"`));
-  }
-  assert.match(html,/class="circle-score"/);
-  assert.match(html,/class="circle-self"/);
-  assert.match(html,/class="circle-offline"/);
-  model.state.phase = 'lobby';
-  assert.doesNotMatch(render(PlayerOrbit,model),/circle-tactics|circle-awards|发展卡/);
+  const html = render(GamePanel,model);
+  assert.match(html,/aria-label="12 张资源"/);
+  assert.match(html,/aria-label="3 张发展卡"/);
+  assert.match(html,/aria-label="骑士 4"/);
+  assert.match(html,/class="player-offline"/);
+  for (const title of ['最长道路','最大军队','卡坦港口']) assert.ok(html.includes(title));
 });
 
-test('resource total is persistent and the discard warning begins at eight', () => {
+test('the micro hand shows the discard warning from eight resources', () => {
   const model = roomModel(), player = model.state.players[0];
-  for (const [wood,total] of [[0,0],[7,7],[8,8]]) {
+  for (const wood of [0,7,8]) {
     player.hand = {wood,brick:0,sheep:0,wheat:0,ore:0};
     player.dev = [{id:'one',type:'knight'}];
     const html = render(Hand,model);
+    assert.match(html,/class="micro-hand-bar"/);
     assert.equal((html.match(/class="resource-card /g)||[]).length,5);
-    assert.ok(html.includes(`你的资源手牌共 ${total} 张${total>7?'，超过 7 张掷出 7 须弃半':''}`));
-    assert.equal(html.includes('hand-total over-limit'),total>7);
-    assert.ok(html.indexOf('class="hand-total')<html.indexOf('class="hand-entry"'));
+    assert.match(html,/class="hand-entry"/);
+    assert.equal(html.includes('data-action="handLimitInfo"'),wood>7);
+    if (wood>7) assert.match(html,/当前手牌 8 张，超过 7 张掷出 7 须弃半/);
   }
 });
 
@@ -206,7 +202,7 @@ test('lobby reports missing seats and every offline or unready human', () => {
   s.room.hostId = host.id;
   const player = (name,online,ready=false) => ({id:name,name,online,ready});
   s.players = [host,player('甲',true)];
-  assert.equal(lobbyBlockerSummary(s,true),'还差 1 人即可开局（当前 2/3） · 离线：房主 · 未准备：甲');
+  assert.equal(lobbyBlockerSummary(s,true),'还差 1 人 · 离线：房主 · 未准备：甲');
   s.players.push(player('乙',false),player('丙',false),player('丁',true),player('戊',true));
   const summary = '离线：房主、乙、丙 · 未准备：甲、丁、戊';
   assert.equal(lobbyBlockerSummary(s,false),summary);
@@ -376,16 +372,24 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
   ]) $(selector).getBoundingClientRect = () => bounds;
   window.dispatchEvent(new Event('resize'));
   const padding = board.padding;
-  click($('[data-build="development"]'));
-  const buildCost = $('.build-cost');
-  buildCost.getBoundingClientRect = () => rect(240,440,400,56);
+  click($('[data-action="toggleBuildMenu"]'));
+  const recipe = $('.build-recipe-bar');
+  recipe.getBoundingClientRect = () => rect(240,440,400,54);
   window.dispatchEvent(new Event('resize'));
-  assert.equal(board.padding.bottom,170);
-  click($('[data-action="closeCost"]'));
+  assert.equal(board.padding.bottom,168);
+  click($('[data-action="toggleBuildMenu"]'));
   assert.deepEqual(board.padding,padding);
 
-  for (const el of [$('.stage-primary'),$('#camera-toolbar'),$('.stage-utilities'),$('#player-orbit'),
-    $('#play-dock'),$('.hand-tray'),$('#turn-banner > div')]) el.getClientRects = () => [];
+  dispatch('keydown',trigger,{key:'p'});
+  assert.equal($('#stage-dialog').open,true);
+  assert.ok($('.award-progress'));
+  dispatch('keydown',$('#stage-dialog [data-action="closeStagePanel"]'),{key:'p'});
+  assert.equal($('#stage-dialog').open,false);
+
+  for (const el of [$('.stage-primary'),$('.stage-utilities'),
+    $('#play-dock'),$('.hand-tray'),$('#turn-banner > .turn-hub'),$('.hand-limit-alert')]) {
+    if (el) el.getClientRects = () => [];
+  }
   const feedback = $('#action-feedback'), summary = $('#action-summary'), leader = $('#action-feedback-leader');
   feedback.offsetWidth = 170;
   const event = {id:1,kind:'road',actorId:'p0',bubbleTarget:{kind:'edge',id:2},targets:[],text:'海风铺设道路',count:1};
@@ -407,7 +411,7 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
     board[obstacles] = [];
   }
   const cost = document.createElement('section');
-  cost.className = 'build-cost';
+  cost.className = 'build-recipe-bar';
   cost.getBoundingClientRect = () => rect(0,0,800,600);
   $('#play-dock').append(cost);
   positionActionFeedback();
@@ -428,6 +432,40 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
   $('#rules-dialog').close();
   showActionFeedback(null);
   assert.equal($('#action-summary-text').textContent,'');
+  const socket = sockets[0];
+  const bankState = structuredClone(state);
+  const me = bankState.players.find(p => p.id === bankState.me);
+  me.hand = {wood:1,brick:0,sheep:12,wheat:0,ore:0};
+  bankState.legal.road = [0];
+  bankState.bank.brick = 8;
+  socket.receive({type:'state',revision:2,state:bankState});
+  click($('[data-action="toggleBuildMenu"]'));
+  click($('[data-build="road"]'));
+  click($('[data-action="tradeForShortage"]'));
+  assert.equal($('[data-trade-view="bank"]').getAttribute('aria-pressed'),'true');
+  click($('[data-bank-count="2"]'));
+  click($('[data-action="exchangeBank"]'));
+  const bankActions = () => socket.sent.filter(m => m.action?.type === 'bankTrade');
+  assert.equal(bankActions().length,1);
+  assert.deepEqual(bankActions()[0].action,{type:'bankTrade',give:'sheep',want:'brick'});
+  const ratio = tradeRatio(bankState,bankState.me,'sheep');
+  for (const i of [0,1]) {
+    const envelope = bankActions()[i];
+    socket.receive({type:'ack',id:envelope.id});
+    await new Promise(setImmediate);
+    assert.equal(bankActions().length,i+1,'waits for the committed state after each ack');
+    me.hand.sheep -= ratio;
+    me.hand.brick++;
+    bankState.bank.brick--;
+    socket.receive({type:'state',revision:3+i,state:bankState});
+    await new Promise(setImmediate);
+  }
+  assert.equal(bankActions()[1].revision,3);
+  assert.equal($('#stage-dialog').open,false);
+  assert.ok($('#table').classList.contains('is-placing'));
+  assert.match($('.placing-cancel-pill').textContent,/正在建道路/);
+  click($('.placing-cancel-pill'));
+
   click(trigger);
   sockets[0].receive({type:'removed',message:'座位已移除'});
   assert.equal($('#stage-menu'),null);

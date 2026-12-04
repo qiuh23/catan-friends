@@ -37,15 +37,15 @@ function declarations(selector, viewport) {
 }
 
 test('every UI font declaration uses the nine px steps and standard weights', () => {
-  const steps = new Set([11,12,13,14,16,18,20,24,32].map(n => n+'px'));
+  const steps = new Set([11,12,13,14,16,18,20,24,32].flatMap(n => [n+'px',`var(--font-size-${n})`]));
   for (const {file, root} of sheets) {
-    root.walkDecls('font-size', d => assert.ok(steps.has(d.value), `${file}: ${d.parent.selector} ${d.value}`));
-    root.walkDecls('font-weight', d => assert.ok(['400','500','600','700','800'].includes(d.value), `${file}: ${d.value}`));
+    root.walkDecls('font-size', d => assert.ok(steps.has(d.value) || d.value === 'inherit', `${file}: ${d.parent.selector} ${d.value}`));
+    root.walkDecls('font-weight', d => assert.ok(/^(?:[4-8]00|var\(--font-weight-[4-8]00\))$/.test(d.value), `${file}: ${d.value}`));
     root.walkDecls('font', d => assert.equal(d.value, 'inherit', 'shorthand cannot hide another font scale'));
   }
   assert.equal(declarations('.chat-report', [390,844])['font-size'], '12px');
   assert.equal(declarations('.chat-preview span', [390,844])['font-size'], '12px');
-  assert.equal(declarations('.circle-bot', [390,844])['font-size'], '11px');
+  assert.equal(declarations('.hand-limit-alert', [390,844])['font-size'], 'var(--font-size-11)');
 });
 
 test('icons share one sizing/stroke owner and the design records retain 180ms motion', () => {
@@ -101,7 +101,7 @@ test('icons share one sizing/stroke owner and the design records retain 180ms mo
   assert.match(read('DESIGN.md'), /120ms \/ 180ms \/ 240ms/);
 });
 
-test('width breakpoints are only 640/950/1190 and each layout owns its short landscape rules', () => {
+test('width breakpoints are limited to the documented UI tiers and each layout owns its short landscape rules', () => {
   const owners = [];
   const seen = new Map();
   for (const {file, root} of sheets) root.walkAtRules('media', media => {
@@ -110,7 +110,7 @@ test('width breakpoints are only 640/950/1190 and each layout owns its short lan
     siblings.add(media.params);
     seen.set(media.parent, siblings);
     for (const match of media.params.matchAll(/(?:width:\s*|width\s*>\s*)(\d+)px/g))
-      assert.ok([640,950,1190].includes(Number(match[1])), `${file}: ${media.params}`);
+      assert.ok([640,950,1024,1190].includes(Number(match[1])), `${file}: ${media.params}`);
     if (/(?:height|orientation)/.test(media.params)) {
       assert.equal(media.params, '(orientation: landscape) and (max-height: 600px)');
       owners.push(file);
@@ -168,9 +168,10 @@ test('entry, dock, hand, trade and feedback keep their desktop/portrait/landscap
   assert.equal(declarations('#home-dock', landscape).width, 'min(260px, calc(42vw))');
   assert.equal(declarations('#home-dock', phone).width, 'min(440px, calc(100vw - 24px))');
   assert.equal(declarations('.home-actions', phone)['grid-template-columns'], 'repeat(3, minmax(0, 1fr))');
-  assert.equal(declarations('.at-table #play-dock', phone)['max-width'], 'calc(100% - 12px)');
-  assert.match(declarations('.at-table .hand-tray', phone).bottom, /--dock-clearance/);
-  assert.match(declarations('.at-table .hand-tray', landscape).bottom, /max\(6px,/);
+  assert.equal(declarations('#play-dock', phone)['max-width'], '100%');
+  assert.equal(declarations('.stage-bottom', phone)['flex-direction'], 'column');
+  assert.equal(declarations('.stage-bottom', landscape)['flex-flow'], 'row wrap');
+  assert.equal(declarations('.stage-bottom', desktop)['flex-direction'], 'row');
   assert.equal(declarations('.exchange', phone).display, 'flex');
   assert.equal(declarations('.exchange', landscape).display, 'grid');
   assert.equal(declarations('.exchange', [844,601]).display, 'flex');
@@ -179,13 +180,13 @@ test('entry, dock, hand, trade and feedback keep their desktop/portrait/landscap
   assert.match(declarations('#action-feedback', phone).width, /230px/);
   assert.equal(declarations('#action-feedback', landscape).width, '214px');
   assert.equal(declarations('#action-feedback p', landscape)['-webkit-line-clamp'], '2');
-  assert.equal(declarations('.playing .board-top', landscape).width, '148px');
-  assert.equal(declarations('.playing .board-top', [640,390]).width, '148px');
-  assert.equal(declarations('.at-table .playing #camera-toolbar', landscape).display, 'flex');
+  assert.equal(declarations('#turn-banner', landscape).left, '50%');
+  assert.equal(declarations('#turn-banner', phone).top, declarations('#stage-tools', phone).top);
+  assert.equal(declarations('#stage-tools', landscape).display, 'flex');
 });
 
 test('forced colors adds a system highlight outline to turn indicators', () => {
-  const selector = '.at-table #play-dock.your-turn, .at-table .player-circle[aria-current=true]';
+  const selector = '.turn-hub.your-turn';
   assert.equal(declarations(selector, [1440,900]).outline, undefined);
   assert.equal(declarations(selector, [1440,900,'active']).outline, '2px solid Highlight');
 });

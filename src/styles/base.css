@@ -170,10 +170,10 @@
   .icon-fragment, .art-fragment { display: contents; }
   button .icon { stroke-linecap: round; stroke-linejoin: round; }
   .at-table :where(button) { border-radius: var(--radius-md); }
-  :is(.mini-resource, .resource-input, .player-stat-legend, .player-stats, .chat-footer, .chat-report, .action-preferences, .turn-description, .room-facts, .room-variants, .circle-score, .circle-turn, .circle-offline, .rate-source, .rules-costs, .roll-ledger-blocked) .icon {
+  :is(.mini-resource, .player-stat-legend, .player-stats, .chat-footer, .chat-report, .action-preferences, .room-facts, .room-variants, .rate-source, .rules-costs, .roll-ledger-blocked) .icon {
     --icon-size: var(--icon-inline);
   }
-  :is(.brand-mark, .circle-face, .detail-avatar, .public-stats, .piece-stock, .resource-art, .resource-card, .game-goal, .development-hand, .port-detail) .icon {
+  :is(.brand-mark, .piece-stock, .resource-card, .game-goal, .development-hand, .port-detail) .icon {
     --icon-size: var(--icon-toolbar);
   }
   :is(.chat-empty, .hand-empty, .exchange-empty) .icon { --icon-size: var(--icon-empty); }

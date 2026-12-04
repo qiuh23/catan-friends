@@ -2,7 +2,7 @@
 // Here only genuine taps on noninteractive space outside the board dismiss costs.
 export function installOutsideCostDismissal(root,onDismiss) {
   const pointers=new Set();let tap=null;
-  const blank=target=>target?.closest&&!target.closest('#board,#play-dock,.build-cost,button,a,input,select,textarea,label,summary,[role="button"],dialog');
+  const blank=target=>target?.closest&&!target.closest('#board,#play-dock,button,a,input,select,textarea,label,summary,[role="button"],dialog');
   root.addEventListener('pointerdown',event=>{
     pointers.add(event.pointerId);
     tap=pointers.size===1&&event.button===0&&blank(event.target)?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;

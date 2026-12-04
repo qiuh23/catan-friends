@@ -1,24 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {boardInteraction} from '../src/board-interaction.js';
 import {buildSync} from 'esbuild';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-mkdirSync('.local/component-tests',{recursive:true});
-const path=new URL('../.local/component-tests/camera.cjs',import.meta.url);
-writeFileSync(path,buildSync({entryPoints:['src/ui/table.tsx'],bundle:true,platform:'node',format:'cjs',packages:'external',write:false,jsx:'automatic'}).outputFiles[0].contents);
-const {CameraControls,StageTools}=createRequire(import.meta.url)(path.pathname);
-test('camera states always use a camera pictogram and short visible labels',()=>{
- for(const [autoFollow,followPaused,label,pressed] of [[true,false,'跟随',true],[true,true,'手动',false],[false,false,'关闭',false],[false,true,'关闭',false]]){
-  const html=renderToStaticMarkup(createElement(CameraControls,{model:{autoFollow,followPaused}}));
-  assert.match(html,/class="icon camera-state-icon"/);assert.ok(html.includes(`<span>${label}</span>`));assert.ok(html.includes(`aria-pressed="${pressed}"`));assert.match(html,/仅控制镜头，不会暂停对局/);assert.doesNotMatch(html,/暂停自动跟随/);
- }
- const css=readFileSync(new URL('../src/styles/table.css',import.meta.url),'utf8');assert.match(css,/#camera-follow > span \{\s*display:\s*inline/);assert.match(css,/\.at-table \.playing #camera-toolbar \{\s*display:\s*flex/);
+const {outputFiles} = buildSync({entryPoints:['src/ui/table.tsx'],bundle:true,platform:'node',format:'cjs',packages:'external',write:false,jsx:'automatic'});
+const compiled = {exports:{}};
+new Function('require','module','exports',outputFiles[0].text)(createRequire(import.meta.url),compiled,compiled.exports);
+const {StageTools} = compiled.exports;
+const model = {isHost:true,state:{board:{},phase:'action',room:{paused:false}},status:'connected'};
+const render = overrides => renderToStaticMarkup(createElement(StageTools,{model:{...model,...overrides}}));
+
+test('a manual camera shows one reset beside the overflow menu',()=>{
+  assert.doesNotMatch(render({cameraMoved:false}),/camera-reset/);
+  assert.match(render({cameraMoved:true}),/id="camera-reset"[^>]*aria-label="复位棋盘视角"[^>]*data-action="overview"/);
+  assert.doesNotMatch(render({cameraMoved:true,state:{phase:'lobby'}}),/camera-reset/);
 });
-test('match pause and resume remain independent of camera follow',()=>{
- for(const paused of [false,true])for(const autoFollow of [false,true]){
-  const html=renderToStaticMarkup(createElement(StageTools,{model:{isHost:true,state:{board:{},phase:'action',room:{paused}},autoFollow,followPaused:false,status:'connected',unreadChat:0}}));
-  assert.ok(html.includes(`data-action="${paused?'resumeGame':'pauseGame'}"`));assert.ok(html.includes(`aria-label="${paused?'继续对局':'暂停对局'}"`));assert.ok(html.includes(`data-follow-state="${autoFollow?'following':'off'}"`));
- }
+
+test('match pause and resume remain independent of the camera reset',()=>{
+  for(const paused of [false,true])for(const cameraMoved of [false,true]){
+    const html=render({cameraMoved,state:{...model.state,room:{paused}}});
+    assert.ok(html.includes(`data-action="${paused?'resumeGame':'pauseGame'}"`));
+    assert.ok(html.includes(paused?'继续对局':'暂停对局'));
+    assert.equal(html.includes('camera-reset'),cameraMoved);
+  }
+});
+
+test('a wheel burst fades once and stays active across simultaneous pointer gestures',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const events=[];
+  const interaction=boardInteraction({onInteractStart:()=>events.push('start'),onInteractEnd:()=>events.push('end')});
+  interaction.wheel();
+  t.mock.timers.tick(200);
+  interaction.wheel();
+  t.mock.timers.tick(259);
+  assert.deepEqual(events,['start']);
+  interaction.startPointer();
+  t.mock.timers.tick(1);
+  assert.deepEqual(events,['start']);
+  interaction.endPointer();
+  assert.deepEqual(events,['start','end']);
+  interaction.wheel();
+  interaction.dispose();
+  t.mock.timers.tick(260);
+  assert.deepEqual(events,['start','end','start','end']);
 });

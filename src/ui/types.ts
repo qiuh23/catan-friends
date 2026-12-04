@@ -166,16 +166,21 @@ export interface UIModel {
   isHost: boolean;
   myTurn: boolean;
   selectedBuild: Build | "";
-  inspectedBuild: Build | "";
+  placingMode: Build | "robber" | "";
+  buildMenuOpen: boolean;
+  confirmingDev: boolean;
+  shortageBuild: Build | "";
+  cameraMoved: boolean;
+  isPanning: boolean;
+  modelStatus: { text: string; canRetry: boolean; hidden: boolean } | null;
   panel: string;
   cardId: string;
   stagePanel: string;
   stageMenuOpen: boolean;
   stageTitle: string;
-  focusedPlayer: string;
   selectedPort: number | null;
   tradeView: string;
-  tradePage: string;
+  tradeComposing: boolean;
   counterOfferId?: string;
   draft: Map<string, string | boolean>;
   handGains: { id: number; items: { resource: Resource; count: number }[] } | null;
@@ -225,13 +230,6 @@ export interface UIModel {
     confirmText: string;
     chooseTransfer?: boolean;
   } | null;
-  homeMotion: {
-    hidden: boolean;
-    disabled: boolean;
-    label: string;
-    glyph: string;
-    playing: boolean;
-  };
   practiceOptions: Options;
   practiceCount: number;
 }

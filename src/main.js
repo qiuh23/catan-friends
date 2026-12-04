@@ -2,15 +2,15 @@ import './styles/index.css';
 import { ChatPreview } from './chat-preview.js';
 import { DOMESTIC, SITE_EDITION } from './site-config.js';
 import { NICKNAMES, randomNickname } from '../shared/site-policy.js';
-import {buildAvailability,normalizeTradeDraft,bankDraftFromShortage,bankDraftFromPort} from './commerce.js';
+import {buildAvailability,buildNames,normalizeTradeDraft,bankDraftFromShortage,bankDraftFromPort,tradeRestriction} from './commerce.js';
 import {installOutsideCostDismissal} from './cost-dismissal.js';
 import {renderUI} from './ui/root';
 import { Board, FlatBoard } from './board.js';
 import { Connection } from './connection.js';
 import { newId } from './id.js';
 import { readRoom, readInvitation, invitationURL } from './invitation.js';
-import { createBoard, RESOURCES } from '../shared/board.js';
-import { COSTS, DEV_NAMES } from '../shared/game.js';
+import { createBoard, RESOURCES, total } from '../shared/board.js';
+import { COSTS, DEV_NAMES, tradeRatio } from '../shared/game.js';
 import { variantOptions, remainingTime, gameLobbyURL, safeReturnDescription, leaveDescription, mergeRoomPages, expansionForCount } from './room-ui.js';
 import { requiredTask } from './table-layout.js';
 import { NoticeQueue } from './notice-queue.js';
@@ -41,15 +41,18 @@ const largePreview={...preview,board:createBoard(undefined,{playerExpansion:'fiv
 const homeExample=createHomeExample(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || undefined);
 const sceneState=()=>state?.board?state:state?state.players.length>4?largePreview:preview:code?preview:homeExample;
 let showcaseInterrupted=false,pageAway=false;
-let stagePanel='', focusedPlayer='', stageMenuOpen=false;
-let inspectedBuild='',selectedPort=null,tradeView='players',tradePage='compose',counterOfferId='';
+let stagePanel='', stageMenuOpen=false;
+let selectedPort=null,tradeView='players',tradeComposing=false,counterOfferId='';
+let buildMenuOpen=false,confirmingDev=false,shortageBuild='',pendingBuildIntent='';
+let cameraMoved=false,isPanning=false,modelStatus=null;
+let bankSnapshotWaiter=null;
 let handGains=null,handGainsTimer=0,seenRollKey='';
 let diceMotion=null,diceMotionTimer=0,diceSettleTimer=0;
 const harvestFx=createHarvestFx();
 const savedBoardViews=new Map();
 const feedbackCursor=new ActionFeedbackCursor(), motionQuery=matchMedia('(prefers-reduced-motion:reduce)');
 const shortLandscapeQuery = matchMedia('(orientation: landscape) and (max-height: 600px)');
-const narrowHudQuery = matchMedia('(max-width: 640px)');
+const desktopBuildQuery = matchMedia('(min-width: 1024px)');
 let autoFollow=storage.get('auto-follow')!==false, followPaused=false, motionPreference=storage.get('reduce-motion');
 let feedbackVisibility=new BubbleVisibility(),feedbackRevealTimer=0,feedbackLayoutFrame=0;
 let actionFeedback=null, feedbackPlacement=null, lastCameraAt=0, feedbackEpoch='', feedbackCanFollow=false;
@@ -127,7 +130,13 @@ async function openReport(message){if(DOMESTIC)return;
   renderReport();
 }
 function mode(){if(!state||!myTurn()||state.room?.paused)return '';if(state.phase==='setup-settlement')return 'settlement';if(['setup-road','road-building'].includes(state.phase))return 'road';if(state.phase==='robber')return 'robber';return state.phase==='action'?selectedBuild:'';}
-function dismissCost(){if(inspectedBuild||selectedBuild){inspectedBuild='';selectedBuild='';render();}}
+function clearBuildPrompt(){confirmingDev=false;shortageBuild='';}
+function dismissCost(){
+  if(!selectedBuild&&!confirmingDev&&!shortageBuild)return;
+  selectedBuild='';
+  clearBuildPrompt();
+  render();
+}
 function clearHandGains(){clearTimeout(handGainsTimer);handGainsTimer=0;handGains=null;}
 function clearDiceMotion(){clearTimeout(diceMotionTimer);clearTimeout(diceSettleTimer);diceMotionTimer=0;diceSettleTimer=0;diceMotion=null;}
 function canRunGameFeel(){return Boolean(state?.board&&status==='connected'&&!document.hidden&&!flat&&!reducedMotion()&&graphicsQuality.value!=='low'&&!state.room?.paused&&state.phase!=='lobby');}
@@ -206,11 +215,12 @@ function receiveHandGains(prev,next){
   if(!items.length)return;
   clearHandGains();
   handGains={id:roll.id,items};
-  handGainsTimer=setTimeout(()=>{clearHandGains();renderUI(uiModel());},4200);
+  handGainsTimer=setTimeout(()=>{clearHandGains();renderUI(uiModel());syncViewport();},4200);
 }
 function makeBoard({initialize=true}={}){
   if(initialize&&board&&state?.board)savedBoardViews.set(board instanceof FlatBoard,board.exportView?.());
   board?.dispose();
+  cameraMoved=false;modelStatus=null;setPanning(false);
   const container=$('#board');
   container.innerHTML='';
   try{board=flat?new FlatBoard(container,select,hover):new Board(container,select,hover,{quality:graphicsQuality.value});}
@@ -221,9 +231,32 @@ function makeBoard({initialize=true}={}){
   }
   board.onBlankTap=dismissCost;
   board.onQualitySuggestion=showQualitySuggestion;
+  const mounted=board;
+  board.onModelStatus=next=>{
+    if(modelStatus?.text===next.text&&modelStatus.canRetry===next.canRetry&&modelStatus.hidden===next.hidden)return;
+    const wasVisible=modelStatus&&!modelStatus.hidden;
+    modelStatus=next;
+    if(!state?.board||(!wasVisible&&next.hidden))return;
+    queueMicrotask(()=>{
+      if(board!==mounted||modelStatus!==next||!state?.board)return;
+      renderUI(uiModel());
+      syncViewport();
+    });
+  };
+  board.onInteractStart=()=>setPanning(true);
+  board.onInteractEnd=()=>setPanning(false);
+  board.onReset=()=>{
+    if(!state&&!code){showcaseInterrupted=true;updateAmbient({skipRender:true});return;}
+    cameraMoved=false;
+    pauseFollowing(true);
+  };
   board.onManual=()=>{
-    if(!state&&!code){showcaseInterrupted=true;updateAmbient();}
-    else pauseFollowing();
+    if(!state&&!code){showcaseInterrupted=true;updateAmbient({skipRender:true});}
+    else if(!cameraMoved||!followPaused){
+      const changed=Boolean(state)&&!cameraMoved;
+      if(state)cameraMoved=true;
+      pauseFollowing(changed);
+    }
   };
   board.onProjectionChange=()=>{
     positionActionFeedback();
@@ -239,21 +272,27 @@ function makeBoard({initialize=true}={}){
   board.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});
   positionActionFeedback();
 }
+function setPanning(active){
+  isPanning=active;
+  $('#table')?.classList.toggle('is-panning',isPanning);
+}
 function dismissQualitySuggestion(){qualityHint=false;clearTimeout(qualityHintTimer);qualityHintTimer=0;render();}
 function chooseGraphicsQuality(value){graphicsQuality.choose(value);if(graphicsQuality.value==='low')clearGameFeel();board?.setQuality?.({quality:graphicsQuality.value});dismissQualitySuggestion();}
 function showQualitySuggestion(){
   if(!graphicsQuality.canSuggest||flat||document.hidden||!document.hasFocus()||document.querySelector('dialog[open]')||requiredTask(state)||busy)return;
   // Reserve a strip above the map, never cover resource counts or board numbers.
-  const top=qualitySuggestionTop();
-  if(qualitySuggestionBottom()-top<300)return;
+  if(!layoutQualityHint())return;
   qualityHint=true;render();graphicsQuality.markShown();
   qualityHintTimer=setTimeout(dismissQualitySuggestion,15000);
 }
-function qualitySuggestionBottom(){return state?Math.min(...['#hand .hand-tray','#play-dock'].map(s=>$(s)?.getBoundingClientRect().top||innerHeight)):$('#home-dock').getBoundingClientRect().top;}
-function qualitySuggestionTop(){
-  const selectors = state ? ['#stage-tools', '#turn-banner > div', '#action-summary'] : ['.topbar', '#home-welcome'];
-  if (state && narrowHudQuery.matches && !shortLandscapeQuery.matches) selectors.push('#player-orbit');
-  return Math.max(0, ...selectors.map(selector => visibleRect($(selector))?.bottom || 0)) + 6;
+function layoutQualityHint(){
+  const top = state
+    ? Math.max(visibleRect($('#turn-banner'))?.bottom || 0, visibleRect($('#action-summary'))?.bottom || 0,
+      visibleRect($('.stage-primary'))?.bottom || 0, visibleRect($('.stage-utilities'))?.bottom || 0)
+    : Math.max(visibleRect($('.topbar'))?.bottom || 0, visibleRect($('#home-welcome'))?.bottom || 0);
+  const bottom = state ? visibleRect($('.stage-bottom'))?.top ?? innerHeight : $('#home-dock').getBoundingClientRect().top;
+  $('#quality-hint').style.top=`${top+8}px`;
+  return bottom-top>=300;
 }
 function storedBoardView(){if(!state?.board||!code)return null;try{return JSON.parse(sessionStorage.getItem(`catan:view:${backendId}:${code}:${state.me}:${flat}`)||'null');}catch{return null;}}
 function saveBoardView(){clearTimeout(viewSaveTimer);viewSaveTimer=0;if(!state?.board||!code)return;try{sessionStorage.setItem(`catan:view:${backendId}:${code}:${state.me}:${flat}`,JSON.stringify({...board.exportView?.(),followPaused}));sessionStorage.setItem(`catan:renderer:${backendId}:${code}:${state.me}`,JSON.stringify(flat));}catch{}}
@@ -270,24 +309,35 @@ function restoreBoardView(){
     return view;
   }catch{}
 }
-function paintCameraControls(){render();}
-function pauseFollowing(){followPaused=true;feedbackCanFollow=false;board?.cancelFocus?.();paintCameraControls();saveBoardView();}
+function pauseFollowing(refresh=false){
+  followPaused=true;
+  feedbackCanFollow=false;
+  board?.cancelFocus?.();
+  if(refresh){renderUI(uiModel());syncViewport();}
+  saveBoardView();
+}
+function resetCamera(){
+  cameraMoved=false;
+  if(!state&&!code)return board?.reset({defaultOrientation:true});
+  board?.reset();
+  pauseFollowing(true);
+}
 function cameraBlocked(){return !state?.board||status!=='connected'||busy||Boolean(mode())||Boolean(state.room?.paused)||Boolean(document.querySelector('dialog[open]'))||Boolean(document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))||document.hidden;}
 function clearActionFeedback(){feedbackCanFollow=false;feedbackQueue.clear();}
-const hudBoxes = [
-  ['.stage-primary', 'top', 'left'],
-  ['#camera-toolbar', 'top', 'right'],
-  ['.stage-utilities', 'top', 'right'],
-  ['#turn-banner > div', 'top', 'left'],
-  ['#player-orbit', 'top', 'right'],
+const hudElements = [
+  ['.stage-primary', 'top'],
+  ['.stage-utilities', 'top'],
+  ['#turn-banner > .turn-hub', 'top'],
+  ['#turn-banner > .waiting-banner', 'top'],
   ['#hand .hand-tray', 'bottom'],
   ['.hand-gain-strip', 'bottom'],
   ['#play-dock', 'bottom'],
-  ['.build-cost', 'bottom'],
-  ['#action-summary', 'top', 'left'],
+  ['.build-recipe-bar', 'bottom'],
+  ['#action-summary', 'top'],
   ['#quality-hint', 'top'],
 ];
-const hudObstacles = [...hudBoxes.map(([selector]) => selector), '#stage-menu'].join(',');
+const hudObstacles = [...hudElements.map(([selector]) => selector),
+  '#stage-menu', '#turn-banner > .board-model-status', '.hand-limit-alert'].join(',');
 function visibleRect(node) {
   if (!node?.getClientRects().length) return null;
   const rect = node.getBoundingClientRect();
@@ -424,9 +474,125 @@ async function select(target){
   if(target.kind==='edge'&&m==='road')return send({type:'buildRoad',edge:target.id});
   if(target.kind==='vertex'&&['settlement','city'].includes(m))return send({type:m==='city'?'buildCity':'buildSettlement',vertex:target.id});
 }
+function clearBundleDraft(prefix){
+  for(const resource of RESOURCES)inputDrafts.delete(`${prefix}-${resource}`);
+}
 async function send(action){
-  if(busy)return;$('#stage-feedback').textContent='';busy=true;render();
-  try{await connection.action(action);if(['buildRoad','buildCity','buildSettlement','buyDevelopment','playDevelopment'].includes(action.type)){inspectedBuild='';selectedBuild='';panel='';cardId='';stagePanel='';$('#stage-dialog').close();}if(action.type==='offerTrade'||action.type==='counterTrade'){tradePage='offers';counterOfferId='';}if(action.type==='bankTrade')toast('兑换完成');if(action.type==='declineTrade')toast(action.counterId?'已拒绝还价':'已拒绝报价');if(action.type==='counterTrade')toast('已发送改价还价');if(action.type==='acceptCounterTrade')toast('已按还价成交');if(['discard','offerTrade','counterTrade','playDevelopment'].includes(action.type)){const prefix={discard:'discard',offerTrade:'give',counterTrade:'counter-give',playDevelopment:'plenty'}[action.type];for(const key of inputDrafts.keys())if(key.startsWith(prefix+'-')||action.type==='offerTrade'&&key.startsWith('want-')||action.type==='counterTrade'&&key.startsWith('counter-want-'))inputDrafts.delete(key);for(const el of document.querySelectorAll(`[id^="${prefix}-"]${action.type==='offerTrade'?', [id^="want-"]':''}`))if(el.matches('input'))el.value='0';}return true;}catch(error){toast(error.message);if(['offerTrade','acceptTrade','cancelTrade','declineTrade','counterTrade','acceptCounterTrade','bankTrade'].includes(action.type))connection.sync();return false;}finally{busy=false;render();}
+  if(busy)return;
+  $('#stage-feedback').textContent='';
+  busy=true;
+  render();
+  const current=connection;
+  try{
+    await current.action(action);
+    if(current!==connection)return false;
+    if(['buildRoad','buildCity','buildSettlement','buyDevelopment','playDevelopment'].includes(action.type)){
+      pendingBuildIntent='';
+      clearBuildPrompt();
+      selectedBuild='';panel='';cardId='';stagePanel='';
+      $('#stage-dialog').close();
+    }
+    if(action.type==='offerTrade'){
+      tradeComposing=false;
+      clearBundleDraft('give');clearBundleDraft('want');
+    }
+    if(action.type==='counterTrade'){
+      counterOfferId='';
+      clearBundleDraft('counter-give');clearBundleDraft('counter-want');
+      toast('已发送改价还价');
+    }
+    if(action.type==='declineTrade')toast(action.counterId?'已拒绝还价':'已拒绝报价');
+    if(action.type==='acceptCounterTrade')toast('已按还价成交');
+    if(action.type==='discard')clearBundleDraft('discard');
+    if(action.type==='playDevelopment')clearBundleDraft('plenty');
+    return true;
+  }catch(error){
+    if(current===connection){
+      toast(error.message);
+      if(['offerTrade','acceptTrade','cancelTrade','declineTrade','counterTrade','acceptCounterTrade'].includes(action.type))current.sync();
+    }
+    return false;
+  }finally{busy=false;render();}
+}
+
+function setBankDraft({give,want}){
+  inputDrafts.set('bank-give',give);
+  inputDrafts.set('bank-want',want);
+  inputDrafts.set('bank-count','1');
+}
+
+function waitForBankSnapshot(current, revision){
+  if(current!==connection||current.stopped)return Promise.reject(new Error('房间连接已结束'));
+  if(current.revision>revision)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>finish(new Error('兑换已确认，棋盘同步超时')),5000);
+    function finish(error){
+      clearTimeout(timer);
+      bankSnapshotWaiter=null;
+      if(error)reject(error);
+      else resolve();
+    }
+    bankSnapshotWaiter=(next, nextRevision)=>{
+      if(next!==current||current.stopped)finish(new Error('房间连接已结束'));
+      else if(nextRevision>revision)finish();
+    };
+  });
+}
+
+function returnToBuild(){
+  if(!pendingBuildIntent||!state?.board||stagePanel!=='decision'||panel!=='trade')return;
+  const kind=pendingBuildIntent;
+  const info=buildAvailability(state,kind);
+  if(info.can){
+    pendingBuildIntent='';
+    stagePanel='';panel='';
+    $('#stage-dialog').close();
+    if(kind==='development'){confirmingDev=true;buildMenuOpen=true;}
+    else{
+      selectedBuild=kind;
+      toast(`资源已齐，直接选择${buildNames[kind]}位置`);
+    }
+  }else if(info.missing[0]){
+    setBankDraft(bankDraftFromShortage(state,info.missing[0].resource,COSTS[kind]));
+  }
+}
+
+async function exchangeBank(){
+  if(busy||status!=='connected'||!state?.board||tradeRestriction(state))return;
+  const give=inputDrafts.get('bank-give')||'wood',want=inputDrafts.get('bank-want')||'ore';
+  if(give===want||!RESOURCES.includes(give)||!RESOURCES.includes(want))return;
+  const ratio=tradeRatio(state,state.me,give);
+  const maxRepeats=Math.min(Math.floor(mine().hand[give]/ratio),state.bank[want]);
+  const count=Math.min(maxRepeats,Math.max(1,Math.floor(Number(inputDrafts.get('bank-count'))||1)));
+  if(!count)return;
+  const current=connection,turnNo=state.turnNo,turn=state.turn;
+  let done=0,synced=false;
+  busy=true;
+  render();
+  try{
+    while(done<count&&current===connection&&state?.turnNo===turnNo&&state.turn===turn&&!tradeRestriction(state)){
+      const revision=current.revision;
+      await current.action({type:'bankTrade',give,want});
+      done++;
+      synced=false;
+      await waitForBankSnapshot(current,revision);
+      synced=true;
+    }
+    if(done)toast(count>1?`已完成 ${done} 次兑换`:'兑换完成');
+  }catch(error){
+    if(current===connection){
+      if(done&&count>1)toast(`已完成 ${done} 次兑换`);
+      toast(error.message);
+      current.sync();
+    }
+  }finally{
+    if(current===connection){
+      inputDrafts.set('bank-count','1');
+      if(done&&synced)returnToBuild();
+    }
+    busy=false;
+    render();
+  }
 }
 function setSoundEnabled(enabled){
   soundEnabled=enabled;
@@ -521,10 +687,10 @@ function connect(room,token,name){
   if(!canEnterRoom())return;
   try {room=readRoom(room,backendId);}catch(error){return toast(error.message);}
   showcaseInterrupted=false;savedBoardViews.clear();toastQueue.clear();
-  connection?.close();resetRoomCues();clearActionFeedback();feedbackEpoch='';followPaused=false;code=room;state=null;seenChatIds=new Set();chatBusy=false;stagePanel='';stageMenuOpen=false;lastTaskKey='';status='connecting';
+  connection?.close();bankSnapshotWaiter?.(null);resetRoomCues();clearActionFeedback();feedbackEpoch='';followPaused=false;cameraMoved=false;pendingBuildIntent='';selectedBuild='';clearBuildPrompt();tradeComposing=false;counterOfferId='';panel='';code=room;state=null;seenChatIds=new Set();chatBusy=false;stagePanel='';stageMenuOpen=false;lastTaskKey='';status='connecting';
   closeEntryDialogs();
   terminalMessage='';if(!DOMESTIC)storage.set('name',name);replaceViewURL(invitationURL(location.origin,code,backendId));
-  connection=new Connection(code,token,name,next=>{
+  connection=new Connection(code,token,name,(next,revision)=>{
     const old=state;
     receivedAt=Date.now();
     if(next.room?.closed)return terminal({type:'closed',message:next.room.closeReason||'房间已关闭。'});
@@ -539,15 +705,22 @@ function connect(room,token,name){
     storage.set('last',{code,token,...(DOMESTIC?{nicknameId:selectedNickname.id}:{name})});
     storage.set(`token:${code}`,token);
     if(old?.turnNo!==next.turnNo||old?.turn!==next.turn||old?.phase!==next.phase){
-      selectedBuild='';inspectedBuild='';if(panel!=='trade')panel='';cardId='';
+      selectedBuild='';clearBuildPrompt();pendingBuildIntent='';
+      buildMenuOpen=next.phase==='action'&&myTurn()&&desktopBuildQuery.matches;
+      if(panel!=='trade')panel='';
+      cardId='';
+      clearBundleDraft('discard');clearBundleDraft('plenty');
       if(old?.turnNo!==next.turnNo){clearHandGains();clearDiceMotion();}
     }
     if(next.room?.paused)clearGameFeel();
+    if(next.room?.paused&&!old?.room?.paused){
+      if(stagePanel==='decision'){stagePanel='';panel='';pendingBuildIntent='';}
+    }
+    if(old?.offer?.id!==next.offer?.id)tradeComposing=false;
     if(counterOfferId&&next.offer?.id!==counterOfferId){
-      const wasEditing=tradePage==='counter';
       counterOfferId='';
       for(const key of [...inputDrafts.keys()])if(key.startsWith('counter-give-')||key.startsWith('counter-want-'))inputDrafts.delete(key);
-      if(wasEditing){tradePage='offers';if(next.offer&&next.offer.from!==next.me)toast('原报价已更新，请重新核对');}
+      if(next.offer&&next.offer.from!==next.me)toast('原报价已更新，请重新核对');
     }
     if(old&&next.offer&&next.offer.from!==next.me&&old.offer?.id!==next.offer.id)toast('收到新报价 · 点交易查看');
     if(old&&next.offer&&next.offer.from===next.me){
@@ -566,6 +739,7 @@ function connect(room,token,name){
     }
     queueActionFeedback(liveEvents);
     playGameFeel?.();
+    bankSnapshotWaiter?.(connection,revision);
   },(s,meta)=>{
     status=s;
     if(s!=='connected'){
@@ -651,7 +825,30 @@ async function refreshRooms(append=false){
   }
   render();
 }
-function formBundle(prefix){return Object.fromEntries(RESOURCES.map(r=>[r,Number($(`#${prefix}-${r}`)?.value||0)]));}
+function formBundle(prefix){
+  return Object.fromEntries(RESOURCES.map(r=>[r,Number(inputDrafts.get(`${prefix}-${r}`))||0]));
+}
+function quantityLimits(prefix){
+  if(!state?.board)return null;
+  if(prefix==='discard'&&state.phase==='discard'&&state.discards[state.me]){
+    return {required:state.discards[state.me],limits:mine().hand};
+  }
+  if(prefix==='plenty'&&panel==='development'&&mine().dev.some(c=>c.id===cardId&&c.type==='plenty')){
+    return {required:2,limits:state.bank};
+  }
+  return null;
+}
+function normalizeQuantityDraft(prefix){
+  const config=quantityLimits(prefix);
+  if(!config)return;
+  let remaining=config.required;
+  for(const resource of RESOURCES){
+    const key=`${prefix}-${resource}`;
+    const value=Math.max(0,Math.min(remaining,config.limits[resource],Math.floor(Number(inputDrafts.get(key)))||0));
+    inputDrafts.set(key,String(value));
+    remaining-=value;
+  }
+}
 function chatObstacleRects() {
   const bounds = $('#board').getBoundingClientRect();
   const rectangles = [
@@ -691,7 +888,7 @@ function restoreDrafts(){
 function applyDrafts(activeElement){
   for(const [id,value] of inputDrafts){
     const el=document.getElementById(id);
-    if(el&&el!==activeElement){
+    if(el?.matches('input,select,textarea')&&el!==activeElement){
       if(['checkbox','radio'].includes(el.type))el.checked=value;
       else el.value=value;
     }
@@ -699,7 +896,13 @@ function applyDrafts(activeElement){
 }
 function saveDrafts(){const selector=draftScope==='home'?'#home-dock [data-persist],#create-form [data-persist],#join-form [data-persist],#practice-form [data-persist]':'#left-panel [data-persist],#stage-dialog-content [data-persist]';for(const el of document.querySelectorAll(selector))inputDrafts.set(el.id,['checkbox','radio'].includes(el.type)?el.checked:el.value);try{sessionStorage.setItem(`catan:drafts:${draftScope}`,JSON.stringify([...inputDrafts]));}catch{}}
 function openStagePanel(next){if(DOMESTIC&&next==='chat')return;saveDrafts();if(stagePanel)panelScroll.set(stagePanel,$('#stage-dialog-content').scrollTop);stagePanel=next;$('#stage-feedback').textContent='';render();}
-function closeStagePanel(){saveDrafts();if(stagePanel)panelScroll.set(stagePanel,$('#stage-dialog-content').scrollTop);stagePanel='';$('#stage-dialog').close();render();}
+function closeStagePanel(){
+  saveDrafts();
+  if(stagePanel)panelScroll.set(stagePanel,$('#stage-dialog-content').scrollTop);
+  stagePanel='';panel='';cardId='';pendingBuildIntent='';tradeComposing=false;counterOfferId='';
+  $('#stage-dialog').close();
+  render();
+}
 function prepareStage(task){
   if(!state){stagePanel='';stageMenuOpen=false;lastTaskKey='';stagePhase='';return;}
   if(state.phase==='lobby'&&stagePhase&&stagePhase!=='lobby'){stagePanel='';lastTaskKey='';}
@@ -709,10 +912,10 @@ function prepareStage(task){
   if(stagePanel)stageMenuOpen=false;
   stagePhase=state.phase;
 }
-function stageTitle(){return !state?'':({chat:'围桌聊聊',players:`本桌玩家 · ${state.players.length} 人`,log:'岛屿记事',settings:'对局设置',hand:'你的手牌',port:'海岸港口',result:'本局结算',decision:requiredTask(state)?.title||(panel==='development'?DEV_NAMES[mine().dev.find(c=>c.id===cardId)?.type]||'发展卡':panel==='trade'?'交换资源':'交换与行动')})[stagePanel]||'';}
+function stageTitle(){return !state?'':({chat:'围桌聊聊',players:state.phase==='lobby'?`本桌玩家 · ${state.players.length} 人`:'全桌玩家与奖项',log:'岛屿记事',settings:'对局设置',hand:'发展卡与库存',port:'海岸港口',result:'本局结算',decision:requiredTask(state)?.title||(panel==='development'?DEV_NAMES[mine().dev.find(c=>c.id===cardId)?.type]||'发展卡':panel==='trade'?'交换资源':'交换与行动')})[stagePanel]||'';}
 function uiModel(){
   const last=storage.get('last');
-  return {state,domestic:DOMESTIC,backendId,deploymentStatus,code,publicCode:displayCode(code),status,statusText:statusText(),busy,stageMenuOpen,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,inspectedBuild,panel,cardId,stagePanel,stageTitle:stageTitle(),focusedPlayer,selectedPort,tradeView,tradePage,counterOfferId,draft:inputDrafts,handGains,diceMotion,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,homeMotion:{hidden:Boolean(state||code),disabled:flat||reducedMotion(),label:(flat||reducedMotion()?'静态展示':showcaseInterrupted?'恢复展示':'暂停展示')+'首页岛屿',glyph:flat||reducedMotion()?'island':showcaseInterrupted?'play':'pause',playing:!state&&!code&&!flat&&!reducedMotion()&&!pageAway&&!document.hidden&&!document.querySelector('dialog[open]')&&!showcaseInterrupted},practiceOptions,practiceCount};
+  return {state,domestic:DOMESTIC,backendId,deploymentStatus,code,publicCode:displayCode(code),status,statusText:statusText(),busy,stageMenuOpen,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,placingMode:mode(),buildMenuOpen,confirmingDev,shortageBuild,cameraMoved,isPanning,modelStatus,panel,cardId,stagePanel,stageTitle:stageTitle(),selectedPort,tradeView,tradeComposing,counterOfferId,draft:inputDrafts,handGains,diceMotion,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,practiceOptions,practiceCount};
 }
 function syncStage(previousPanel,previousScroll){
   const dialog=$('#stage-dialog'),scroller=$('#stage-dialog-content');
@@ -728,7 +931,12 @@ function render({restoredView}={}){
   const nextScope=state?.me&&code?`${backendId}:${code}:${state.me}`:'home';
   if(nextScope!==draftScope){saveDrafts();inputDrafts.clear();draftScope=nextScope;restoreDrafts();$('#stage-dialog-content').dataset.panel='';}else saveDrafts();
   const activeElement=document.activeElement,active=activeElement?.id,start=activeElement?.selectionStart;
-  if(state?.board){normalizeTradeDraft(state,inputDrafts);if(selectedBuild&&!buildAvailability(state,selectedBuild).can)selectedBuild='';}
+  if(state?.board){
+    normalizeTradeDraft(state,inputDrafts);
+    normalizeQuantityDraft('discard');normalizeQuantityDraft('plenty');
+    if(selectedBuild&&!buildAvailability(state,selectedBuild).can)selectedBuild='';
+    if(confirmingDev&&!buildAvailability(state,'development').can)confirmingDev=false;
+  }
   const task=requiredTask(state);
   const previousPanel=$('#stage-dialog-content').dataset.panel,previousScroll=$('#stage-dialog-content').scrollTop;
   prepareStage(task);
@@ -739,12 +947,12 @@ function render({restoredView}={}){
   document.body.classList.toggle('reduced-action-motion',reducedMotion());
   document.body.dataset.gameTheme='catan';
   renderUI(uiModel());
-  if($('#sound-enabled'))$('#sound-enabled').checked=soundEnabled;
+  if($('#auto-follow'))$('#auto-follow').checked=autoFollow&&!followPaused;
   syncStage(previousPanel,previousScroll);
   applyDrafts(activeElement);
   updateRuleSummaries();
   for(const [id,open] of detailsState){const el=document.getElementById(id);if(el)el.open=open;}
-  if(active){const el=document.getElementById(active);if(el&&el!==activeElement){el.focus({preventScroll:true});if(start!=null && ['text','search'].includes(el.type))try{el.setSelectionRange(start,start);}catch{}}}
+  if(active){const el=document.getElementById(active);if(el?.matches('input,select,textarea')&&el!==activeElement){el.focus({preventScroll:true});if(start!=null && ['text','search'].includes(el.type))try{el.setSelectionRange(start,start);}catch{}}}
   // Measure the new HUD before the first island fit, including reduced-motion
   // sessions whose later notice padding must preserve their settled camera.
   syncViewport();board?.set(sceneState(),mode());
@@ -766,26 +974,22 @@ function updateAmbient({skipRender=false}={}){
   if(!skipRender)renderUI(uiModel());
 }
 
-function bindQuantityForms(){
-  for(const form of document.querySelectorAll('form[data-required-count]')){
-    const update=()=>{
-      const required=Number(form.dataset.requiredCount),inputs=[...form.querySelectorAll('input[type="number"]')],selected=inputs.reduce((n,input)=>n+Number(input.value||0),0);
-      const valid=inputs.every(input=>input.checkValidity())&&Number.isInteger(selected)&&selected===required;
-      const output=form.querySelector('.quantity-summary');output.textContent=`已选 ${selected} / ${required} 张`;output.classList.toggle('complete',valid);
-      form.querySelector('button.primary').disabled=busy||status!=='connected'||!valid;
-    };
-    form.oninput=update;update();
-  }
-}
 function bindForms(){
   $('#practice-form').onsubmit=e=>{e.preventDefault();if(!busy)create(true);};
   if($('#room-settings-form'))$('#room-settings-form').onsubmit=e=>{e.preventDefault();const options=readOptions('room');send({type:'configure',visibility:$('#room-visibility').value,options});};
   $('#create-form').onsubmit=e=>{e.preventDefault();if(!busy)create();};
   $('#join-form').onsubmit=e=>{e.preventDefault();if(!busy)join();};
-  if($('#discard-form'))$('#discard-form').onsubmit=e=>{e.preventDefault();send({type:'discard',cards:formBundle('discard')});};
+  if($('#discard-form'))$('#discard-form').onsubmit=e=>{
+    e.preventDefault();
+    if(!e.currentTarget.querySelector('[type="submit"]').disabled)send({type:'discard',cards:formBundle('discard')});
+  };
   if(!DOMESTIC&&$('#chat-form'))$('#chat-form').onsubmit=sendChat;
-  if($('#development-form'))$('#development-form').onsubmit=e=>{e.preventDefault();send({type:'playDevelopment',cardId,cards:formBundle('plenty'),resource:$('#monopoly-resource')?.value});};
-  bindQuantityForms();
+  if($('#development-form'))$('#development-form').onsubmit=e=>{
+    e.preventDefault();
+    if(!e.currentTarget.querySelector('[type="submit"]').disabled){
+      send({type:'playDevelopment',cardId,cards:formBundle('plenty'),resource:$('#monopoly-resource')?.value});
+    }
+  };
 }
 installOutsideCostDismissal(document,dismissCost);
 function setStageMenu(open, restoreFocus = false) {
@@ -802,7 +1006,19 @@ document.addEventListener('keydown',event=>{
     if (stageMenuOpen) {
       event.preventDefault();
       setStageMenu(false, true);
-    } else if ((inspectedBuild || selectedBuild) && !document.querySelector('dialog[open]')) dismissCost();
+    } else if (!document.querySelector('dialog[open]')) dismissCost();
+    return;
+  }
+  if (event.key.toLowerCase() === 'p' && state && !event.repeat && !event.ctrlKey && !event.metaKey &&
+      !event.altKey && !event.target.closest('input,textarea,select,[contenteditable="true"]')) {
+    const openDialog = document.querySelector('dialog[open]');
+    if (openDialog?.id === 'stage-dialog' && stagePanel === 'players' && document.querySelectorAll('dialog[open]').length === 1) {
+      event.preventDefault();
+      closeStagePanel();
+    } else if (!openDialog && !event.target.closest('dialog')) {
+      event.preventDefault();
+      openStagePanel('players');
+    }
     return;
   }
   if (!event.target.closest('.stage-utilities') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -821,21 +1037,39 @@ document.addEventListener('click',async e=>{
   const nav=e.target.closest('a[data-lobby-link],a[data-home-link]');if(nav&&code){e.preventDefault();openSafeReturn(nav.hasAttribute('data-lobby-link')?'lobby':'home');return;}
   const b=e.target.closest('button');
   if(!b||b.disabled)return;
-  if (stageMenuOpen && b.closest('#stage-menu')) setStageMenu(false, true);
-  if(b.dataset.player){focusedPlayer=b.dataset.player;return openStagePanel('players');}
+  if (stageMenuOpen && b.closest('#stage-menu') && b.dataset.action !== 'copyRoomCode') setStageMenu(false, true);
   if(b.dataset.reportMessage){const message=state?.chat.find(message=>message.id===b.dataset.reportMessage);return openReport(message);}
   if(b.dataset.build){
-    const next=b.dataset.build;
-    if(inspectedBuild===next||selectedBuild===next){inspectedBuild='';selectedBuild='';return render();}
-    const info=buildAvailability(state,next);
-    inspectedBuild=next;
-    selectedBuild=next!=='development'&&info.can&&!info.free?next:'';
-    panel='';
+    if(busy||status!=='connected'||!myTurn()||state.phase!=='action'||!buildMenuOpen)return;
+    const kind=b.dataset.build;
+    const info=buildAvailability(state,kind);
+    const alreadyOpen=shortageBuild===kind||(confirmingDev&&kind==='development');
+    clearBuildPrompt();
+    if(alreadyOpen)return render();
+    if(info.status==='shortage')shortageBuild=kind;
+    else if(info.can){
+      if(kind==='development')confirmingDev=true;
+      else selectedBuild=kind;
+    }else toast(info.reason);
     return render();
   }
   if(b.dataset.tradeView){tradeView=b.dataset.tradeView;return render();}
-  if(b.dataset.tradePage){tradePage=b.dataset.tradePage;return render();}
-  if(b.dataset.bankSide){inputDrafts.set('bank-'+b.dataset.bankSide,b.dataset.resource);saveDrafts();return render();}
+  if(b.dataset.bankSide){
+    inputDrafts.set('bank-'+b.dataset.bankSide,b.dataset.resource);
+    inputDrafts.set('bank-count','1');
+    return render();
+  }
+  if(b.dataset.bankCount){inputDrafts.set('bank-count',b.dataset.bankCount);return render();}
+  if(b.dataset.qtyPrefix){
+    const prefix=b.dataset.qtyPrefix,resource=b.dataset.resource;
+    const config=quantityLimits(prefix);
+    if(busy||status!=='connected'||!config||!RESOURCES.includes(resource))return;
+    const bundle=formBundle(prefix);
+    const max=Math.min(config.limits[resource],config.required-total(bundle)+bundle[resource]);
+    const value=Math.max(0,Math.min(max,bundle[resource]+Number(b.dataset.delta)));
+    inputDrafts.set(`${prefix}-${resource}`,String(value));
+    return render();
+  }
   if(b.dataset.side){const prefix=b.dataset.draftPrefix||'',side=b.dataset.side,r=b.dataset.resource,key=prefix+side+'-'+r,other=prefix+(side==='give'?'want':'give')+'-'+r,max=side==='give'?mine().hand[r]:state.profile?.resourceCount||19;
     if(Number(b.dataset.delta)>0&&Number(inputDrafts.get(other)))return;
     inputDrafts.set(key,String(Math.max(0,Math.min(max,(Number(inputDrafts.get(key))||0)+Number(b.dataset.delta)))));saveDrafts();return render();}
@@ -852,7 +1086,10 @@ document.addEventListener('click',async e=>{
   if(b.dataset.transfer)return openConfirmation({type:'transferHost',playerId:b.dataset.transfer},'转交房主',`将房主权限交给 ${state.players.find(p=>p.id===b.dataset.transfer)?.name||'该玩家'}？你的座位保留，解散与房间设置权限会立即转移。`,'确认转交');
   if(b.dataset.removeBot)return send({type:'removeBot',playerId:b.dataset.removeBot});
   if(b.dataset.victim)return send({type:'steal',victim:b.dataset.victim});
-  if(b.dataset.card){cardId=b.dataset.card;panel='development';return openStagePanel('decision');}
+  if(b.dataset.card){
+    if(cardId!==b.dataset.card)clearBundleDraft('plenty');
+    cardId=b.dataset.card;panel='development';return openStagePanel('decision');
+  }
   const action=b.dataset.action;
   if(action==='toggleStageMenu'){
     setStageMenu(!stageMenuOpen);
@@ -860,12 +1097,6 @@ document.addEventListener('click',async e=>{
     return;
   }
   if(action==='newNickname'&&DOMESTIC&&!code){selectedNickname=randomNickname(selectedNickname.id);storage.set('nicknameId',selectedNickname.id);return render();}
-  if(action==='homeMotion'){
-    if(state||code||flat||reducedMotion())return;
-    showcaseInterrupted=!showcaseInterrupted;
-    if(!showcaseInterrupted)board.resumeShowcase?.();
-    updateAmbient();return;
-  }
   if(action==='openJoin')return openJoin('',b);
   if(['openCreate','homePractice'].includes(action)){
     if(!requireNickname())return;
@@ -876,20 +1107,26 @@ document.addEventListener('click',async e=>{
   if(action==='closeJoin')return $('#join-dialog').close();
   if(action==='closeCopy')return $('#copy-dialog').close();
   if(action==='toggleSound')return setSoundEnabled(!soundEnabled);
-  if(action==='allPlayers'){focusedPlayer='';return render();}
   if(action==='report')return openReport();
   if(action==='closeReport')return $('#report-dialog').close();
   if(action==='focusTask'){openStagePanel('decision');$('#decision-panel')?.focus({preventScroll:true});return;}
   const stageActions={openChat:'chat',openPlayers:'players',openLog:'log',openSettings:'settings',openHand:'hand',openResult:'result'};
-  if(stageActions[action]){if(action==='openPlayers')focusedPlayer='';return openStagePanel(stageActions[action]);}
+  if(stageActions[action])return openStagePanel(stageActions[action]);
   if(action==='closeStagePanel')return closeStagePanel();
   if(action==='openQuality')return $('#quality-dialog').showModal();
   if(action==='closeQuality')return $('#quality-dialog').close();
   if(action==='lowerQuality')return chooseGraphicsQuality('low');
   if(action==='keepQuality')return chooseGraphicsQuality('high');
   if(action==='dismissQualityHint')return dismissQualitySuggestion();
-  if(action==='toggleFollow'){if(!autoFollow||followPaused){autoFollow=true;followPaused=false;}else autoFollow=false;storage.set('auto-follow',autoFollow);board?.cancelFocus?.();paintCameraControls();saveBoardView();return;}
-  if(action==='overview'){pauseFollowing();return board.reset();}
+  if(action==='overview'||action==='reset')return resetCamera();
+  if(action==='retryModels')return board?.retryModels?.();
+  if(action==='handLimitInfo')return toast(`当前手牌 ${total(mine().hand)} 张，超过 7 张若掷出 7 须弃半`);
+  if(action==='toggleBuildMenu'){
+    buildMenuOpen=!buildMenuOpen;
+    if(!buildMenuOpen)clearBuildPrompt();
+    return render();
+  }
+  if(action==='cancelBuildPrompt'){clearBuildPrompt();return render();}
   if(action==='ready')return send({type:'ready',ready:!mine().ready});
   if(action==='refreshRooms')return refreshRooms();
   if(action==='loadMoreRooms')return refreshRooms(true);
@@ -915,35 +1152,48 @@ document.addEventListener('click',async e=>{
       inputDrafts.set(`counter-give-${r}`,String(g));
       inputDrafts.set(`counter-want-${r}`,String(w));
     }
-    saveDrafts();tradePage='counter';return render();
+    return render();
   }
-  if(action==='cancelCounter'){counterOfferId='';tradePage='offers';return render();}
+  if(action==='cancelCounter'){counterOfferId='';return render();}
   if(action==='submitCounter'){
     const targetOfferId=b.dataset.offerId;
-    if(!targetOfferId||targetOfferId!==state?.offer?.id){counterOfferId='';tradePage='offers';toast('原报价已更新，请重新核对');return render();}
+    if(!targetOfferId||targetOfferId!==state?.offer?.id){counterOfferId='';toast('原报价已更新，请重新核对');return render();}
     return send({type:'counterTrade',offerId:targetOfferId,give:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(mine().hand[r],Number(inputDrafts.get('counter-give-'+r))||0)])),want:Object.fromEntries(RESOURCES.map(r=>[r,Number(inputDrafts.get('counter-want-'+r))||0]))});
   }
+  if(action==='startCompose'){
+    const offer=state?.offer;
+    if(!offer||offer.from!==state.me)return;
+    for(const r of RESOURCES){
+      inputDrafts.set(`give-${r}`,String(offer.give[r]||0));
+      inputDrafts.set(`want-${r}`,String(offer.want[r]||0));
+    }
+    tradeComposing=true;
+    return render();
+  }
+  if(action==='cancelCompose'){tradeComposing=false;return render();}
   if(action==='publishTrade')return send({type:'offerTrade',give:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(mine().hand[r],Number(inputDrafts.get('give-'+r))||0)])),want:Object.fromEntries(RESOURCES.map(r=>[r,Number(inputDrafts.get('want-'+r))||0]))});
-  if(action==='exchangeBank')return send({type:'bankTrade',give:inputDrafts.get('bank-give')||'wood',want:inputDrafts.get('bank-want')||'ore'});
+  if(action==='exchangeBank')return exchangeBank();
   if(action==='tradeForShortage'){
-    const {give,want}=bankDraftFromShortage(state,b.dataset.resource,COSTS[b.dataset.buildKind]||{});
-    inputDrafts.set('bank-give',give);inputDrafts.set('bank-want',want);saveDrafts();
-    panel='trade';tradeView='bank';selectedBuild='';inspectedBuild='';
+    pendingBuildIntent=b.dataset.buildKind||'';
+    setBankDraft(bankDraftFromShortage(state,b.dataset.resource,COSTS[pendingBuildIntent]||{}));
+    panel='trade';tradeView='bank';buildMenuOpen=false;clearBuildPrompt();
     return openStagePanel('decision');
   }
   if(action==='openPortTrade'){
-    const {give,want}=bankDraftFromPort(state,b.dataset.portResource);
-    inputDrafts.set('bank-give',give);inputDrafts.set('bank-want',want);saveDrafts();
-    panel='trade';tradeView='bank';selectedBuild='';inspectedBuild='';
+    pendingBuildIntent='';
+    setBankDraft(bankDraftFromPort(state,b.dataset.portResource));
+    panel='trade';tradeView='bank';selectedBuild='';clearBuildPrompt();
     return openStagePanel('decision');
   }
   if(action==='buyDevelopment')return send({type:'buyDevelopment'});
-  if(action==='closeCost'){inspectedBuild='';selectedBuild='';return render();}
+  if(action==='closeCost')return dismissCost();
   if(action==='rules'){saveDrafts();return $('#rules-dialog').showModal();}if(action==='closeRules'){ $('#rules-dialog').close();return render();}
-  if(action==='reset'){if(!state&&!code){board.reset({defaultOrientation:true});return;}pauseFollowing();return board.reset();}
-  if(action==='zoomIn'||action==='zoomOut')return board.zoomBy(action==='zoomIn'?1.25:.8);
   if(action==='closePractice')return $('#practice-dialog').close();
-  if(action==='trade'){panel='trade';selectedBuild='';inspectedBuild='';if(state.offer){tradePage='offers';tradeView='players';}return openStagePanel('decision');}
+  if(action==='trade'){
+    pendingBuildIntent='';panel='trade';selectedBuild='';clearBuildPrompt();
+    tradeView='players';tradeComposing=false;counterOfferId='';
+    return openStagePanel('decision');
+  }
   if(action==='closePanel')return closeStagePanel();
   if(action==='resume'){const last=storage.get('last');if(last)connect(last.code,last.token,DOMESTIC?(last.nicknameId||selectedNickname.id):last.name);return;}
   if(action==='home')return openSafeReturn('home');
@@ -953,8 +1203,8 @@ document.addEventListener('click',async e=>{
   if(b.id==='flat-toggle'||action==='toggleFlat'){saveBoardView();clearGameFeel();flat=!flat;makeBoard();render();saveBoardView();}
 });
 function forgetIdentity(room){storage.set(`token:${room}`,null);if(storage.get('last')?.code===room)storage.set('last',null);}
-function terminal(message){const current=code;resetRoomCues();forgetIdentity(current);terminalMessage=message.message||(message.type==='removed'?'你已被移出房间，原身份已失效。':'房间已关闭，旧链接不能恢复。');connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';selectedBuild='';inspectedBuild='';invite='';replaceViewURL('/');$('#room-dialog').close();confirmation=null;render();refreshRooms();}
-function exitView(destination){stageMenuOpen=false;saveBoardView();resetRoomCues();connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';selectedBuild='';inspectedBuild='';panel='';invite='';replaceViewURL('/');if(destination==='lobby'){const target=gameLobbyURL(backendId);if(target){location.assign(target);return;}}render();refreshRooms();}
+function terminal(message){const current=code;resetRoomCues();forgetIdentity(current);terminalMessage=message.message||(message.type==='removed'?'你已被移出房间，原身份已失效。':'房间已关闭，旧链接不能恢复。');connection?.close();clearActionFeedback();toastQueue.clear();connection=null;bankSnapshotWaiter?.(null);state=null;code='';status='idle';selectedBuild='';pendingBuildIntent='';clearBuildPrompt();invite='';replaceViewURL('/');$('#room-dialog').close();confirmation=null;render();refreshRooms();}
+function exitView(destination){stageMenuOpen=false;saveBoardView();resetRoomCues();connection?.close();clearActionFeedback();toastQueue.clear();connection=null;bankSnapshotWaiter?.(null);state=null;code='';status='idle';selectedBuild='';pendingBuildIntent='';clearBuildPrompt();panel='';invite='';replaceViewURL('/');if(destination==='lobby'){const target=gameLobbyURL(backendId);if(target){location.assign(target);return;}}render();refreshRooms();}
 function openConfirmation(task,title,description,confirmText='确认'){confirmation=task;confirmationCopy={title,description,confirmText,chooseTransfer:task.type==='chooseTransfer'};render();$('#room-dialog').showModal();}
 function roomDeparture(){
   return {lobby:state.phase==='lobby',host:isHost(),practice:state.room?.practice,paused:state.room?.paused};
@@ -998,37 +1248,28 @@ function syncViewport(){
   document.documentElement.style.setProperty('--visual-height',`${viewport?.height||innerHeight}px`);
   document.documentElement.style.setProperty('--visual-top',`${viewport?.offsetTop||0}px`);
   const hint=$('#quality-hint');
-  if(qualityHint&&qualitySuggestionBottom()-qualitySuggestionTop()<300){
+  if(qualityHint&&!layoutQualityHint()){
     qualityHint=false;
     clearTimeout(qualityHintTimer);
     qualityHintTimer=0;
     hint.hidden=true;
   }
-  if(hint&&!hint.hidden)hint.style.top=`${qualitySuggestionTop()}px`;
   const hintBottom=hint&&!hint.hidden?hint.getBoundingClientRect().bottom+8:0;
   if(state){
-    const table = $('#table'), bounds = $('#board').getBoundingClientRect(), css = getComputedStyle(table);
-    const safe = Object.fromEntries(['top', 'right', 'bottom', 'left'].map(side => [side, parseFloat(css.getPropertyValue(`padding-${side}`)) || 0]));
-    const shortLandscape = shortLandscapeQuery.matches, narrow = narrowHudQuery.matches;
-    table.classList.toggle('stacked-hud', bounds.width - safe.left - safe.right < 548);
-    const bannerBottom = visibleRect($('#turn-banner > div'))?.bottom || bounds.top;
-    table.style.setProperty('--turn-banner-bottom', `${bannerBottom - bounds.top}px`);
-    const orbitBottom = narrow && !shortLandscape ? visibleRect($('#player-orbit'))?.bottom || bounds.top : bounds.top;
-    table.style.setProperty('--summary-top', `${Math.max(bannerBottom, orbitBottom) - bounds.top + 6}px`);
-    const dockTop = visibleRect($('#play-dock'))?.top ?? bounds.bottom;
-    table.style.setProperty('--dock-clearance', `${bounds.bottom - dockTop}px`);
-    const boxes = hudBoxes.flatMap(([selector, zone, shortZone]) => {
-      const rect = visibleRect($(selector));
-      if (!rect) return [];
-      if (shortLandscape && shortZone) zone = shortZone;
-      if (!shortLandscape && !narrow && selector === '#player-orbit') zone = 'right';
-      return [{zone, rect: {left: rect.left - bounds.left, right: rect.right - bounds.left, top: rect.top - bounds.top, bottom: rect.bottom - bounds.top}}];
+    const table=$('#table'),bounds=$('#board').getBoundingClientRect(),css=getComputedStyle(table);
+    const safe=Object.fromEntries(['top','right','bottom','left'].map(side=>[side,parseFloat(css.getPropertyValue(`padding-${side}`))||0]));
+    const headerBottom=Math.max(visibleRect($('#turn-banner'))?.bottom||bounds.top,
+      visibleRect($('.stage-primary'))?.bottom||bounds.top,visibleRect($('.stage-utilities'))?.bottom||bounds.top);
+    table.style.setProperty('--summary-top',`${headerBottom-bounds.top+8}px`);
+    const boxes=hudElements.flatMap(([selector,zone])=>{
+      const rect=visibleRect($(selector));
+      return rect?[{zone,rect:{left:rect.left-bounds.left,right:rect.right-bounds.left,top:rect.top-bounds.top,bottom:rect.bottom-bounds.top}}]:[];
     });
-    board?.setViewportPadding?.(computeHudPadding(bounds.width, bounds.height, boxes, {
-      shortLandscape, safe,
-      floor: {top: shortLandscape ? 10 : 0, right: 12, bottom: 0, left: 12},
-    }), {preserveView: Boolean(actionFeedback)});
-  }else if(!state){
+    board?.setViewportPadding?.(computeHudPadding(bounds.width,bounds.height,boxes,{
+      shortLandscape:shortLandscapeQuery.matches,safe,margin:8,
+      floor:{top:4,right:8,bottom:4,left:8},
+    }),{preserveView:Boolean(actionFeedback)||isPanning});
+  }else{
     const rect=selector=>{const el=$(selector);return el?.getClientRects().length&&getComputedStyle(el).display!=='none'?el.getBoundingClientRect():null;};
     const controls=rect('.board-controls'),header=rect('.topbar');
     const controlsAtTop=controls&&controls.top<innerHeight/2;
@@ -1037,7 +1278,6 @@ function syncViewport(){
     if(hintBottom)padding.top=Math.max(padding.top,hintBottom);
     $('#board').dataset.homePadding=JSON.stringify(padding);board?.setViewportPadding?.(padding);
   }
-  else board?.setViewportPadding?.({top:0,right:0,bottom:0,left:0});
   positionActionFeedback();
   chatPreview?.position();
 }
@@ -1047,8 +1287,7 @@ document.addEventListener('pointerdown',e=>{feedbackCanFollow=false;if(!e.target
 document.addEventListener('change',e=>{
   if(e.target.matches('[data-graphics-quality]'))chooseGraphicsQuality(e.target.value);
   if(e.target.closest('.count-options,.rules-options')){saveDrafts();updateRuleSummaries();}
-  if(e.target.id==='sound-enabled')setSoundEnabled(e.target.checked);
-  if(e.target.id==='auto-follow'){autoFollow=e.target.checked;followPaused=false;storage.set('auto-follow',autoFollow);board?.cancelFocus?.();paintCameraControls();}
+  if(e.target.id==='auto-follow'){autoFollow=e.target.checked;followPaused=false;storage.set('auto-follow',autoFollow);board?.cancelFocus?.();render();}
   if(e.target.id==='reduce-motion'){motionPreference=e.target.checked;storage.set('reduce-motion',motionPreference);document.body.classList.toggle('reduced-action-motion',reducedMotion());if(reducedMotion())clearGameFeel({rerender:true});board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();}
 });
 motionQuery.addEventListener('change',()=>{document.body.classList.toggle('reduced-action-motion',reducedMotion());if(reducedMotion())clearGameFeel({rerender:true});board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();});
@@ -1081,7 +1320,6 @@ for(const event of ['click','keydown','pointerup']){
   document.addEventListener(event,e=>{if(e.isTrusted&&soundEnabled)soundPlayer.unlock();},{capture:true});
 }
 document.addEventListener('change',event=>{if(event.target.matches('[data-persist]'))saveDrafts();});
-const hudObserver=new ResizeObserver(syncViewport);for(const selector of ['#stage-tools','#turn-banner','#player-orbit','#home-dock','#hand','#play-dock','#home-welcome','.topbar','.board-controls'])hudObserver.observe($(selector));
 document.fonts.ready.then(syncViewport);
 window.addEventListener('pagehide',()=>{pageAway=true;saveDrafts();saveBoardView();clearGameFeel();clearActionFeedback();toastQueue.clear();clearTimeout(viewSaveTimer);viewSaveTimer=0;updateAmbient();board?.dispose();});
 window.addEventListener('pageshow',event=>{pageAway=false;if(event.persisted){makeBoard();render();syncViewport();}});
