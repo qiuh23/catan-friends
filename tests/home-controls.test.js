@@ -24,9 +24,9 @@ test('home has only 2D/3D while connection, room, and practice retain their cont
     vm.runInNewContext(compiled,context);
     const render = model => renderToStaticMarkup(React.createElement(context.module.exports,{model}));
     const buttons = html => html.match(/<button\b[^>]*>/g) || [];
-    const base = {state:null,code:'',flat:false,homeMotion:{hidden:false,disabled:false,label:'暂停展示首页岛屿',playing:true,glyph:'pause'}};
-    for (const flat of [false,true]) for (const reducedMotion of [false,true]) {
-      const html = render({...base,flat,homeMotion:{...base.homeMotion,disabled:flat||reducedMotion}});
+    const base = {state:null,code:'',flat:false};
+    for (const flat of [false,true]) {
+      const html = render({...base,flat});
       assert.equal(buttons(html).length,1);
       assert.match(html,/id="flat-toggle"/);
       assert.match(html,new RegExp(`aria-label="切换${flat?'三':'二'}维棋盘"`));
@@ -41,21 +41,20 @@ test('home has only 2D/3D while connection, room, and practice retain their cont
       {name:'practice',state:{phase:'action',room:{practice:true}},code:'ABC234',status:'connected'},
     ];
     for (const state of states) {
-      const html = render({...base,...state,homeMotion:{...base.homeMotion,hidden:true}});
-      assert.equal(buttons(html).length,3,state.name);
-      assert.match(buttons(html)[0],/id="home-motion"[^>]*hidden=""/);
-      assert.match(buttons(html)[1],/data-action="reset"/);
-      assert.match(buttons(html)[2],/id="flat-toggle"/);
+      const html = render({...base,...state});
+      assert.equal(buttons(html).length,2,state.name);
+      assert.match(buttons(html)[0],/data-action="reset"/);
+      assert.match(buttons(html)[1],/id="flat-toggle"/);
     }
     for (const domestic of [false,true]) for (const status of ['connected','reconnecting']) for (const paused of [false,true]) {
       const model = {...base,domestic,status,isHost:true,autoFollow:true,followPaused:false,busy:false,unreadChat:0,soundEnabled:true,publicCode:'C-ABC234',lobbyURL:'https://example.test/',state:{phase:'action',board:{},room:{paused}}};
       const html = renderToStaticMarkup(React.createElement(StageTools,{model}));
       assert.deepEqual(buttons(html).map(button=>button.match(/data-action="([^"]+)"/)[1]),[
-        'copyRoomCode','overview','toggleFollow','toggleFlat','toggleStageMenu',
-        ...(!domestic?['openChat']:[]),'openLog',paused?'resumeGame':'pauseGame','toggleSound','openSettings','rules',
+        'toggleStageMenu','copyRoomCode',
+        ...(!domestic?['openChat']:[]),'openLog',paused?'resumeGame':'pauseGame','toggleSound','toggleFlat','openSettings','rules',
       ]);
       assert.match(html,/class="lobby-return-button" data-lobby-link/);
-      assert.match(html,/role="menuitem" aria-pressed="false" data-action="toggleSound"/);
+      assert.match(html,/role="menuitem" data-action="toggleSound"/);
       assert.equal(buttons(html).find(button=>button.includes('pause-control')).includes('disabled'),status!=='connected');
     }
     assert.equal(buttons(render(base)).length,1,'returning home restores the single-toggle control');

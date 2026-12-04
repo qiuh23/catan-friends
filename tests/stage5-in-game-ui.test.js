@@ -275,7 +275,7 @@ test('structured declineTrade, counterTrade and acceptCounterTrade enforce linka
   }
 });
 
-test('Stage 5 React components keep dock fixed, show dice on roll-7 discard, render bank rates, counters and roll ledger', async () => {
+test('Stage 5 React components adapt the dock to placement, offer tactile discard and retain trade and roll details', async () => {
   const server = await createServer({
     configFile: false,
     server: { middlewareMode: true, ws: false },
@@ -311,65 +311,72 @@ test('Stage 5 React components keep dock fixed, show dice on roll-7 discard, ren
       myTurn: true,
       task: null,
       selectedBuild: 'road',
-      inspectedBuild: 'road',
+      placingMode: 'road',
+      buildMenuOpen: true,
+      shortageBuild: '',
       panel: '',
       cardId: '',
       stagePanel: 'log',
       stageTitle: '岛屿记事',
-      focusedPlayer: '',
       selectedPort: woodPort.id,
       tradeView: 'bank',
-      tradePage: 'offers',
       draft,
       handGains: { id: 1, items: [{ resource: 'wood', count: 1 }, { resource: 'wheat', count: 2 }] },
     };
 
-    // 1. GameControls keeps all 4 build buttons + turn action while showing floating CostPanel
-    const dockHtml = renderToStaticMarkup(React.createElement(GameControls, { model }));
-    assert.match(dockHtml, /class="build-cost is-placing"/);
-    assert.match(dockHtml, /正在放置道路/);
-    assert.match(dockHtml, /data-build="road"/);
-    assert.match(dockHtml, /data-build="settlement"/);
-    assert.match(dockHtml, /data-build="city"/);
-    assert.match(dockHtml, /data-build="development"/);
-    assert.match(dockHtml, /data-action="endTurn"/);
+    const renderDock = () => renderToStaticMarkup(React.createElement(GameControls,{model}));
+    const dockHtml = renderDock();
+    assert.match(dockHtml, /正在建道路 · 取消/);
+    assert.doesNotMatch(dockHtml, /data-build=|data-action="endTurn"/);
 
-    // Shortage inspection shows quick-trade button and badge
     model.selectedBuild = '';
-    model.inspectedBuild = 'road';
+    model.placingMode = '';
+    model.shortageBuild = 'road';
     state.legal.road = [0];
-    const shortDockHtml = renderToStaticMarkup(React.createElement(GameControls, { model }));
-    assert.match(shortDockHtml, /差1砖/);
-    assert.match(shortDockHtml, /data-action="tradeForShortage"/);
+    const shortDockHtml = renderDock();
+    assert.equal([...shortDockHtml.matchAll(/data-build="([^"]+)"/g)].map(m=>m[1]).join(','),'road,settlement,city,development');
+    assert.match(shortDockHtml, /recipe-dot brick is-missing/);
+    assert.match(shortDockHtml, /data-resource="brick" data-build-kind="road"[^>]*data-action="tradeForShortage"/);
 
-    // Mandatory free placement (road-building) distinguishes 收起 vs optional 取消
     state.phase = 'road-building';
-    state.freeRoads = 2;
-    model.selectedBuild = '';
-    model.inspectedBuild = 'road';
-    const mandatoryHtml = renderToStaticMarkup(React.createElement(GameControls, { model }));
-    assert.match(mandatoryHtml, /当前阶段须完成放置/);
-    assert.match(mandatoryHtml, /收起/);
-    assert.doesNotMatch(mandatoryHtml, /点取消或空白退出/);
+    model.placingMode = 'road';
+    assert.equal(renderDock(),'');
     state.phase = 'action';
-    state.freeRoads = 0;
+    model.placingMode = '';
+    model.shortageBuild = '';
 
-    // 2. Hand renders floating +木1 +麦2 gain chips when cost popover is closed
-    model.inspectedBuild = '';
     const handHtml = renderToStaticMarkup(React.createElement(Hand, { model }));
     assert.match(handHtml, /hand-gain-strip/);
     assert.match(handHtml, /\+木<b>1<\/b>/);
     assert.match(handHtml, /\+麦<b>2<\/b>/);
 
-    // 3. Banner keeps dice visible alongside discard task shortcut on roll 7
+    // Required discard takes priority in the hub and uses tap controls.
     state.phase = 'discard';
     state.dice = [3, 4];
     state.discards = { p0: 4 };
     model.task = { key: 'discard:1:4', title: '请弃掉 4 张资源', description: '需要你处理' };
     const bannerHtml = renderToStaticMarkup(React.createElement(Banner, { model }));
-    assert.match(bannerHtml, /class="dice-pair"/);
-    assert.match(bannerHtml, /<b>7<\/b>/);
-    assert.match(bannerHtml, /继续弃牌/);
+    assert.doesNotMatch(bannerHtml, /class="dice-pair"/);
+    assert.match(bannerHtml, /去弃牌/);
+    model.stagePanel = 'decision';
+    const discardHtml = renderToStaticMarkup(React.createElement(StageContent,{model}));
+    assert.equal((discardHtml.match(/class="qty-card /g)||[]).length,5);
+    assert.doesNotMatch(discardHtml,/type="number"/);
+    assert.match(discardHtml,/type="submit" class="primary" disabled=""/);
+
+    state.phase = 'action';
+    model.task = null;
+    me.dev = [{id:'plenty-1',type:'plenty',bought:0}];
+    model.panel = 'development';
+    model.cardId = 'plenty-1';
+    const renderDecision = () => renderToStaticMarkup(React.createElement(StageContent,{model}));
+    assert.doesNotMatch(renderDecision(),/type="number"/);
+    assert.match(renderDecision(),/type="submit" class="primary" disabled=""/);
+    model.draft.set('plenty-wood','2');
+    assert.match(renderDecision(),/id="plenty-wood" data-qty-output="" data-value="2"/);
+    assert.match(renderDecision(),/type="submit" class="primary">打出/);
+    model.panel = '';
+    model.cardId = '';
 
     // 4. Bank view shows holding count + optimal rates (2:1 wood, 3:1 others via generic port)
     state.phase = 'action';
@@ -387,7 +394,6 @@ test('Stage 5 React components keep dock fixed, show dice on roll-7 discard, ren
 
     // 6. Recipient trade offer shows decline + counter + accept buttons
     model.tradeView = 'players';
-    model.tradePage = 'offers';
     state.offer = {
       id: 'o-1',
       from: 'p1',
@@ -402,13 +408,11 @@ test('Stage 5 React components keep dock fixed, show dice on roll-7 discard, ren
     assert.match(recipientHtml, /data-action="acceptTrade"/);
 
     // Stale counterOfferId mismatch falls back to offers view instead of submitting against replaced offer
-    model.tradePage = 'counter';
     model.counterOfferId = 'old-replaced-offer';
     const staleCounterHtml = renderToStaticMarkup(React.createElement(TradePanel, { model }));
     assert.doesNotMatch(staleCounterHtml, /data-action="submitCounter"/);
     assert.match(staleCounterHtml, /data-action="acceptTrade"/);
     model.counterOfferId = '';
-    model.tradePage = 'offers';
 
     // 7. Proposer sees incoming counter-offer with acceptCounterTrade & declineCounter
     state.offer = {

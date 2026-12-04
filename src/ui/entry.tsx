@@ -67,6 +67,7 @@ export function OptionsFields({
               <Icon name={v.glyph} />
               <span>
                 <b>{v.name}</b>
+                <small className="variant-desc">{v.summary}</small>
               </span>
               <Icon name="check" />
             </label>
@@ -449,6 +450,10 @@ export function PlayerList({ model }: { model: RoomModel }) {
                   <Icon name="development" />
                   <b>{p.developmentCount}</b>
                 </span>
+                <span aria-label={`骑士 ${p.knights || 0}`} title="骑士">
+                  <Icon name="knight" />
+                  <b>{p.knights || 0}</b>
+                </span>
                 {s.options?.harbormaster && (
                   <span
                     aria-label={`港口分 ${p.harborPoints || 0}`}
@@ -570,92 +575,6 @@ export function LobbyControls({ model }: { model: RoomModel }) {
   );
 }
 
-const orbitAwards = [
-  {key: "longest", glyph: "road", label: "最长道路"},
-  {key: "army", glyph: "knight", label: "最大军队"},
-  {key: "harbormaster", glyph: "harbor", label: "卡坦港口"},
-] as const;
-
-export function PlayerOrbit({ model }: { model: RoomModel }) {
-  const s = model.state,
-    hostId = s.room?.hostId || s.players[0]?.id;
-  return (
-    <>
-      {s.players.map((p, i) => {
-        const inPlay = s.phase !== "lobby";
-        const active = inPlay && i === s.turn;
-        const awards = inPlay ? orbitAwards.filter(({ key }) => s[key] === p.id) : [];
-        const ready = p.bot || p.ready || p.id === hostId;
-        const tactics = inPlay ? `，资源 ${p.cards} 张，发展卡 ${p.developmentCount} 张` : "";
-        const awardNames = awards.map(({ label }) => `，持有${label}`).join("");
-        const description = `${p.name}${p.nicknameBadge ? `，编号${p.nicknameBadge}` : ""}${model.domestic && p.bot ? "，电脑" : ""}${p.id === s.me ? "，你" : ""}，${s.phase === "lobby" ? (p.id === hostId ? "房主" : p.bot || p.ready ? "已准备" : "未准备") : `${p.points} 分`}${tactics}${awardNames}${active ? "，当前行动者" : ""}${!p.online ? "，离线" : ""}`;
-        return (
-          <div key={p.id} className={`player-badge${inPlay ? " in-play" : ""}`}>
-            <button
-              type="button"
-              data-player={p.id}
-              className={`player-circle ${p.id === s.me ? "self" : ""} ${!p.online ? "offline" : ""}`}
-              style={playerStyle(p.color)}
-              aria-current={active}
-              aria-label={description}
-              title={`${p.name}${active ? " · 行动中" : ""}`}
-              aria-haspopup="dialog"
-            >
-              <span className="circle-face">
-                {model.domestic ? (
-                  p.name
-                ) : p.bot ? (
-                  <Icon name="bot" />
-                ) : (
-                  initial(p.name, false)
-                )}
-              </span>
-              {model.domestic && p.bot && (
-                <span className="circle-bot">电脑</span>
-              )}
-              <span className="circle-score">
-                {s.phase === "lobby" ? (
-                  ready ? (
-                    <Icon name="check" />
-                  ) : (
-                    "…"
-                  )
-                ) : (
-                  p.points
-                )}
-              </span>
-              {active && (
-                <span className="circle-turn" aria-hidden="true">
-                  <Icon name="arrow" />
-                </span>
-              )}
-              {p.id === s.me && <span className="circle-self">你</span>}
-              {!p.online && (
-                <span className="circle-offline" aria-hidden="true">
-                  <Icon name="offline" />
-                </span>
-              )}
-              {inPlay && (
-                <span className="circle-tactics" aria-hidden="true">
-                  <span><Icon name="cards" />{p.cards}</span>
-                  <span><Icon name="development" />{p.developmentCount}</span>
-                </span>
-              )}
-              {awards.length > 0 && (
-                <span className="circle-awards" aria-hidden="true">
-                  {awards.map(({key, glyph, label}) => (
-                    <span key={key} data-award={key} title={label}><Icon name={glyph} /></span>
-                  ))}
-                </span>
-              )}
-            </button>
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
 export function GamePanel({ model }: { model: RoomModel }) {
   return (
     <>
@@ -672,66 +591,19 @@ export function GamePanel({ model }: { model: RoomModel }) {
       <div className="player-stat-legend">
         <Icon name="cards" />
         资源 <Icon name="development" />
-        发展卡
+        发展卡 <Icon name="knight" />
+        骑士
         {model.state.options?.harbormaster && (
           <>
             <Icon name="harbor" />
             港口分
           </>
         )}
+        <Icon name="trophy" />胜利分
       </div>
       <PlayerList model={model} />
       <AwardPanel state={model.state} />
     </>
-  );
-}
-
-export function PlayerDetail({ model }: { model: RoomModel }) {
-  const s = model.state,
-    p = s.players.find((p) => p.id === model.focusedPlayer);
-  if (!p) return <GamePanel model={model} />;
-  return (
-    <section className="player-detail">
-      <div className="detail-avatar" style={playerStyle(p.color)}>
-        {p.bot ? (
-          <Icon name="bot" />
-        ) : model.domestic ? (
-          [...p.name][0]
-        ) : (
-          initial(p.name, false)
-        )}
-      </div>
-      <h3>
-        {p.name} {p.id === s.me && <small>你</small>}
-      </h3>
-      <p>
-        {s.players[s.turn]?.id === p.id && "当前行动者 · "}
-        {p.online ? "在线" : "离线"}
-        {p.bot && " · 电脑"}
-      </p>
-      <div className="public-stats">
-        <span>
-          <Icon name="trophy" />
-          <b>{p.points}</b> 分
-        </span>
-        <span>
-          <Icon name="cards" />
-          <b>{p.cards}</b> 资源牌
-        </span>
-        <span>
-          <Icon name="development" />
-          <b>{p.developmentCount}</b> 发展卡
-        </span>
-        <span>
-          <Icon name="knight" />
-          <b>{p.knights || 0}</b> 骑士
-        </span>
-      </div>
-      <Button action="allPlayers" className="secondary">
-        <Icon name="users" />
-        全部玩家与奖项
-      </Button>
-    </section>
   );
 }
 

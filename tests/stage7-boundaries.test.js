@@ -267,7 +267,7 @@ test('non-blocking startup and one React commit per WebSocket snapshot', async t
   }
   snapshot(1, project(game));
   assert.equal(document.getElementById('board').dataset.view, '3d');
-  assert.equal(document.getElementById('camera-toolbar').dataset.followState, 'manual');
+  assert.equal(document.getElementById('camera-reset'), null, 'restoring a view does not show manual reset');
   const rolled = act(game, 'p0', {type: 'roll'}, () => .3);
   snapshot(2, project(rolled));
   assert.ok(document.querySelector('.dice-rolling'));
@@ -283,8 +283,8 @@ test('non-blocking startup and one React commit per WebSocket snapshot', async t
   document.dispatchEvent(click);
   assert.equal(trigger.getAttribute('aria-expanded'), 'true');
   snapshot(5, {...project(rolled), room: {paused: true, hostId: 'p0'}});
-  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
-  assert.equal(document.getElementById('stage-dialog').open, true);
-  assert.equal(document.getElementById('stage-dialog-title').textContent, '对局已暂停');
+  assert.equal(document.getElementById('stage-dialog').open, false);
+  assert.match(document.querySelector('.turn-hub').textContent, /对局已暂停/);
+  assert.ok(document.querySelector('.turn-hub [data-action="resumeGame"]'));
   module.exports.connection.close();
 });

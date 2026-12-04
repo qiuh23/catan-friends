@@ -9,7 +9,6 @@ import {
   HomeDock,
   EntryDialogs,
   OptionsFields,
-  PlayerOrbit,
   LobbyControls,
 } from "./entry";
 import { StageTools, GameControls, Banner, Hand, StageContent } from "./table";
@@ -66,7 +65,7 @@ function Interface() {
       </header>
       <main
         id="table"
-        className={`table ${s ? "in-room playing" : "home"} ${s?.phase === "lobby" ? "waiting" : ""} ${m.task ? "has-required-task" : ""} ${m.panel ? "has-open-panel" : ""}`}
+        className={`table ${s ? "in-room playing" : "home"} ${s?.phase === "lobby" ? "waiting" : ""} ${m.task ? "has-required-task" : ""} ${m.panel ? "has-open-panel" : ""} ${m.placingMode ? "is-placing" : ""} ${m.isPanning ? "is-panning" : ""}`}
       >
         <aside id="left-panel" />
         <section className="board-area" aria-label="游戏棋盘">
@@ -90,23 +89,10 @@ function Interface() {
             <p id="action-summary-text" role="status" aria-live="polite" aria-atomic="true" />
           </section>
           <div className="board-controls">
-            {(s || m.code) && (
-              <>
-                <Button
-                  id="home-motion"
-                  action="homeMotion"
-                  hidden={m.homeMotion.hidden}
-                  disabled={m.homeMotion.disabled}
-                  aria-label={m.homeMotion.label}
-                  title={m.homeMotion.label}
-                  aria-pressed={m.homeMotion.playing}
-                >
-                  <Icon name={m.homeMotion.glyph} />
-                </Button>
-                <Button action="reset" className="square" aria-label="复位棋盘视角">
-                  <Icon name="reset" />
-                </Button>
-              </>
+            {m.code && (
+              <Button action="reset" className="square" aria-label="复位棋盘视角">
+                <Icon name="reset" />
+              </Button>
             )}
             <button
               className="square"
@@ -120,7 +106,6 @@ function Interface() {
           <div id="tile-hint" className="tile-hint">
             拖动旋转 · 双指或滚轮缩放
           </div>
-          <div id="hand">{s && <Hand model={room} />}</div>
           <div id="island-caption">
             {!s?.board && (
               <>
@@ -146,22 +131,22 @@ function Interface() {
         <nav id="stage-tools" aria-label="对局工具">
           {s && <StageTools model={room} />}
         </nav>
-        <section
-          id="play-dock"
-          className={activeTurn ? `your-turn${m.turnPulse ? " turn-pulse" : ""}` : undefined}
-          aria-label="建设与回合操作"
-        >
-          {s &&
-            (s.phase === "lobby" ? (
-              <LobbyControls model={room} />
-            ) : (
-              s.board && <GameControls model={room} />
-            ))}
-        </section>
+        <div className="stage-bottom">
+          <div id="hand">{s && <Hand model={room} />}</div>
+          <section
+            id="play-dock"
+            className={activeTurn ? `your-turn${m.turnPulse ? " turn-pulse" : ""}` : undefined}
+            aria-label="建设与回合操作"
+          >
+            {s &&
+              (s.phase === "lobby" ? (
+                <LobbyControls model={room} />
+              ) : (
+                s.board && <GameControls model={room} />
+              ))}
+          </section>
+        </div>
         <aside id="right-panel" />
-        <nav id="player-orbit" aria-label="本桌玩家">
-          {s && <PlayerOrbit model={room} />}
-        </nav>
         <section id="home-welcome" aria-label="欢迎来到卡坦岛">
           <h1>开拓这座岛</h1>
         </section>

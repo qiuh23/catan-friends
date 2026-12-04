@@ -3,12 +3,7 @@ import { resourceIllustration } from '../icons.js';
 const MAX_FLIGHT_BADGES = 12;
 const SAMPLES = 12;
 
-function escapeAttr(value) {
-  const text = String(value ?? '');
-  return typeof globalThis.CSS?.escape === 'function'
-    ? globalThis.CSS.escape(text)
-    : text.replace(/["\\]/g, '\\$&');
-}
+const turnHubSelector = '#turn-banner .turn-hub';
 
 // Pure quadratic Bezier keyframe generator using compositor-only transform/opacity.
 export function buildArcKeyframes(start, end, { arcLift, maxTilt = 5 } = {}) {
@@ -145,8 +140,8 @@ export function createHarvestFx({
       const start = { x: projected.x + offsetX, y: projected.y + offsetY };
 
       const handCard = flight.playerId === meId ? query(`#hand .resource-card.${flight.resource}`) : null;
-      const playerBadge = query(`#player-orbit [data-player="${escapeAttr(flight.playerId)}"]`);
-      const targetEl = visibleCenter(handCard, layerRect) ? handCard : playerBadge;
+      const hub = query(turnHubSelector);
+      const targetEl = visibleCenter(handCard, layerRect) ? handCard : hub;
       const end = visibleCenter(targetEl, layerRect);
       if (!end) return;
 
@@ -191,12 +186,9 @@ export function createHarvestFx({
         if (flight.playerId === meId) {
           const freshCard = query(`#hand .resource-card.${flight.resource}`);
           if (freshCard) pulse(freshCard, 'count-pop', 420);
-          const freshMe = query(`#player-orbit [data-player="${escapeAttr(meId)}"]`);
-          if (freshMe) pulse(freshMe, 'harvest-pop', 460);
-        } else {
-          const freshBadge = query(`#player-orbit [data-player="${escapeAttr(flight.playerId)}"]`);
-          if (freshBadge) pulse(freshBadge, 'harvest-pop', 460);
         }
+        const hub = query(turnHubSelector);
+        if (hub) pulse(hub, 'harvest-pop', 460);
       };
     });
   }
@@ -226,8 +218,8 @@ export function createHarvestFx({
 
   function pulseAwardPlayer(playerId) {
     if (!playerId) return;
-    const badge = query(`#player-orbit [data-player="${escapeAttr(playerId)}"]`);
-    if (badge) pulse(badge, 'award-pop', 680);
+    const hub = query(turnHubSelector);
+    if (hub) pulse(hub, 'award-pop', 680);
   }
 
   return {

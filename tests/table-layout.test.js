@@ -15,8 +15,8 @@ test('only the player who must steal gets the task, incoming trades stay optiona
   assert.equal(requiredTask({...table,offer:{id:'t',from:'a'}}),null);
   assert.equal(requiredTask({...table,offer:{id:'t',from:'b'}}),null);
 });
-test('pause supersedes action tasks and finished or absent boards do not announce stale work',()=>{
-  assert.equal(requiredTask({...table,room:{paused:true},phase:'discard',discards:{b:3}}).key,'paused');
+test('paused tables have no required task and finished or absent boards do not announce stale work',()=>{
+  assert.equal(requiredTask({...table,room:{paused:true},phase:'discard',discards:{b:3}}),null);
   assert.equal(requiredTask({...table,phase:'finished',offer:{id:'t',from:'a'}}),null);
   assert.equal(requiredTask({...table,board:null}),null);
 });

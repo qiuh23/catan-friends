@@ -1,3 +1,4 @@
+import {boardInteraction} from './board-interaction.js';
 import {portGeometry} from './ports.js';
 export { Board } from './board3d.js';
 import { LABELS } from '../shared/board.js';
@@ -19,6 +20,7 @@ export class FlatBoard {
   constructor(container,onSelect,onHover){
     this.container=container;this.onSelect=onSelect;this.onHover=onHover;
     this.zoom=1;this.pan={x:0,y:0};this.pointers=new Map();this.events=new AbortController();
+    this.interaction=boardInteraction(this);
     const options={signal:this.events.signal};
     container.addEventListener('pointerdown',e=>{
       if(!e.target.closest('svg'))return;
@@ -26,7 +28,7 @@ export class FlatBoard {
       if(!this.pointers.size){this.suppressClick=false;this.pointerManual=false;}
       this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
       if(this.pointers.size===1){this.gesture={kind:'pan',x:e.clientX,y:e.clientY,pan:{...this.pan}};const candidates=this.siteCandidates(e.clientX,e.clientY,e.pointerType==='touch');this.selectSite(candidates[0]&&(!candidates[1]||candidates[1].distance-candidates[0].distance>=6)?candidates[0].el:null);}
-      else {const [a,b]=[...this.pointers.values()];this.gesture={kind:'pinch',distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:this.zoom};this.suppressClick=true;this.selectSite(null);this.manualInput();}
+      else {const [a,b]=[...this.pointers.values()];this.gesture={kind:'pinch',distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:this.zoom};this.suppressClick=true;this.pointerManual=true;this.selectSite(null);this.interaction.startPointer();this.manualInput();}
     },options);
     window.addEventListener('pointermove',e=>{
       if(!this.pointers.has(e.pointerId))return;
@@ -36,16 +38,19 @@ export class FlatBoard {
         this.zoomAt(next/this.zoom,(a.x+b.x)/2,(a.y+b.y)/2);
       } else if(this.pointers.size===1&&g?.kind==='pan') {
         const dx=e.clientX-g.x,dy=e.clientY-g.y;
-        if(Math.hypot(dx,dy)>3&&!this.pointerManual){this.pointerManual=true;this.selectSite(null);this.manualInput();}
-        if(Math.hypot(dx,dy)>7)this.suppressClick=true;
+        if(Math.hypot(dx,dy)>3&&!this.pointerManual){this.suppressClick=true;this.pointerManual=true;this.selectSite(null);this.interaction.startPointer();this.manualInput();}
         if(this.suppressClick){this.pan={x:g.pan.x+dx/this.scale,y:g.pan.y+dy/this.scale};this.resize();}
       }
     },options);
-    const release=e=>{this.pointers.delete(e.pointerId);if(e.type==='pointercancel'){this.suppressClick=true;this.selectSite(null);}if(!this.pointers.size)this.gesture=null;};
+    const release=e=>{
+      if(!this.pointers.delete(e.pointerId))return;
+      if(e.type==='pointercancel'){this.suppressClick=true;this.selectSite(null);}
+      if(!this.pointers.size){this.gesture=null;this.interaction.endPointer();}
+    };
     window.addEventListener('pointerup',release,options);window.addEventListener('pointercancel',release,options);
-    container.addEventListener('wheel',e=>{e.preventDefault();this.manualInput();this.zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY);},{...options,passive:false});
+    container.addEventListener('wheel',e=>{e.preventDefault();this.interaction.wheel();this.manualInput();this.zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY);},{...options,passive:false});
     container.addEventListener('keydown',e=>{
-      if(['+','=','-','0'].includes(e.key)){e.preventDefault();this.manualInput();if(e.key==='0')this.reset();else this.zoomAt(e.key==='-'?1/1.25:1.25);}
+      if(['+','=','-','0'].includes(e.key)){e.preventDefault();if(e.key==='0'){this.reset();this.onReset?.();}else this.zoomBy(e.key==='-'?.8:1.25);}
     },options);
     this.observer=new ResizeObserver(()=>{this.cancelFocus();this.resize();});this.observer.observe(container);
   }
@@ -387,5 +392,5 @@ export class FlatBoard {
     const minX=Math.min(...extents.map(p=>p.x))-8,minY=Math.min(...extents.map(p=>p.y))-8,maxX=Math.max(...extents.map(p=>p.x))+8,maxY=Math.max(...extents.map(p=>p.y))+8;
     this.contentBounds={x:minX,y:minY,width:maxX-minX,height:maxY-minY};
   }
-  dispose(){this.onProjectionChange=null;this.cancelFocus();this.events.abort();this.observer.disconnect();this.container.innerHTML='';}
+  dispose(){this.onProjectionChange=null;this.cancelFocus();this.events.abort();this.interaction.dispose();this.observer.disconnect();this.container.innerHTML='';}
 }

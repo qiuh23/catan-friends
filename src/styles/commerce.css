@@ -1,4 +1,4 @@
-/* Resource exchange, construction costs and port details */
+/* Resource exchange, build recipes and port details */
 @layer commerce {
   .exchange { display: flex; flex-direction: column; gap: 8px; }
   .exchange-tabs {
@@ -244,7 +244,6 @@
     color: var(--wood);
     border-color: color-mix(in oklab, var(--wood) 44%, transparent);
   }
-  .bank-repeat-hint { font-size: 11px; font-weight: 600; color: var(--wood); }
   .rate-source {
     display: inline-flex;
     gap: 4px;
@@ -261,105 +260,6 @@
     padding: 5px 10px;
     border: 1px solid var(--wheat);
     border-radius: 8px;
-  }
-  #play-dock .build-cost {
-    position: absolute;
-    left: 50%;
-    bottom: calc(100% + 58px);
-    transform: translateX(-50%);
-    display: grid;
-    grid-template-columns: minmax(0,1fr) auto;
-    grid-template-rows: auto auto;
-    column-gap: 10px;
-    row-gap: 2px;
-    align-items: center;
-    width: min(456px,calc(100vw - 24px));
-    min-height: 54px;
-    padding: 6px 10px;
-    border: 1px solid var(--chart-border);
-    border-radius: var(--radius-panel);
-    background-color: var(--ui-surface);
-    background-image: var(--paper-grain);
-    box-shadow: var(--chart-inset), var(--shadow-2);
-    pointer-events: auto;
-    z-index: var(--z-menu);
-  }
-  #play-dock .build-cost.is-placing { border-left: 4px solid var(--wood); }
-  #play-dock .build-cost.is-placing.is-free { border-left-color: var(--feedback-gain); }
-  .cost-summary, .cost-summary > strong {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  .cost-resources {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    flex: 1;
-    justify-content: flex-start;
-    gap: 8px;
-    flex-wrap: nowrap;
-  }
-  .cost-summary { grid-column: 1; grid-row: 1; }
-  .cost-summary > strong {
-    flex: none;
-    font-family: var(--font-display);
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--ink);
-  }
-  .cost-resources > span {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 1px;
-    white-space: nowrap;
-  }
-  #play-dock .cost-resources svg { width: 20px; height: 20px; }
-  #play-dock .cost-resources b { font-size: 12px; }
-  .cost-resources .short { color: var(--brick); }
-  #play-dock .cost-resources small { font-size: 11px; font-weight: 700; }
-  .cost-free { font-size: 12px; font-weight: 700; color: var(--wood); }
-  #play-dock .build-cost p {
-    grid-column: 1;
-    grid-row: 2;
-    margin: 0;
-    font-size: 11px;
-    line-height: 18px;
-    color: var(--ui-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  #play-dock .build-cost.is-placing p { color: var(--wood); font-weight: 600; }
-  #play-dock .cost-actions {
-    grid-column: 2;
-    grid-row: 1/3;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex: none;
-  }
-  #play-dock .cost-dismiss, #play-dock .cost-buy, #play-dock .cost-trade {
-    min-width: 44px;
-    min-height: 44px;
-    margin: 0;
-    padding: 4px 10px;
-    font-size: 12px;
-    white-space: nowrap;
-  }
-  #play-dock .cost-dismiss {
-    background: var(--ui-surface-alt);
-    border: 1px solid var(--ui-line);
-    color: var(--ink);
-    box-shadow: 0 1px 0 var(--ui-paper-edge);
-  }
-  #play-dock .cost-dismiss:hover:not(:disabled) { background: var(--ui-control-hover); }
-  #play-dock .build-cost.is-placing .cost-dismiss {
-    border-color: color-mix(in oklab, var(--accent) 48%, var(--ui-line));
-    color: var(--focus);
-    font-weight: 700;
   }
   .award-progress section { border-top: 1px solid var(--chart-rule); padding: 12px 0; }
   .award-progress h3 {
@@ -431,25 +331,167 @@
   }
   [data-port][data-selected=true] { filter: drop-shadow(0 0 3px var(--feedback-select)); }
   .exchange .resource-pick > .art-fragment, .exchange .exchange-resource > .art-fragment { display: contents; }
-  .cost-resources b { font-size: 14px; }
-  .cost-resources small { font-size: 12px; }
   .exchange .resource-pick { min-height: 54px; }
   .exchange .resource-label { font-size: 12px; }
   .exchange-preview b { font-size: 16px; font-variant-numeric: tabular-nums; }
   .exchange-resource .resource-illustration { flex: none; }
   .port-detail > .art-fragment > svg { width: 44px; height: 44px; }
 
+  .bank-repeat-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    color: var(--ui-muted);
+    font-size: var(--font-size-12);
+  }
+  .bank-repeat-bar button {
+    min-width: var(--touch-size);
+    min-height: var(--touch-size);
+    padding: 0 6px;
+    border: 1px solid var(--chart-border);
+    border-radius: var(--radius-pill);
+    background: var(--paper-grain), var(--ui-paper-raised);
+  }
+  .bank-repeat-bar button[aria-pressed="true"] {
+    border-color: var(--brass-deep);
+    background-color: var(--ui-control-active);
+    color: var(--wood);
+  }
+
+  .build-recipe-bar {
+    display: grid;
+    width: max-content;
+    max-width: 100%;
+    gap: 5px;
+    padding: 4px;
+    border: 1px solid var(--chart-border);
+    border-radius: var(--radius-md);
+    background: var(--paper-grain), var(--ui-surface);
+    box-shadow: var(--shadow-1);
+  }
+  .build-slots {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .build-slot {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-content: center;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: var(--touch-size);
+    padding: 3px 6px;
+    border: 1px solid var(--chart-rule);
+    border-radius: var(--radius-sm);
+    background: var(--ui-paper-raised);
+    font-size: var(--font-size-11);
+    white-space: nowrap;
+  }
+  .build-slot > .icon-fragment > .icon { --icon-size: var(--icon-inline); }
+  .build-slot.status-ready { border-color: var(--ui-brass); }
+  .build-slot.status-ready > .icon-fragment > .icon { color: var(--wood); }
+  .build-slot.status-blocked { color: var(--ui-muted); }
+  .build-slot[aria-pressed="true"] {
+    background: var(--ui-control-active);
+    border-color: var(--brass-deep);
+  }
+  .recipe-dots {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .recipe-dot {
+    width: 8px;
+    height: 8px;
+    border: 1px solid var(--resource);
+    border-radius: var(--radius-circle);
+    background: var(--resource);
+  }
+  .recipe-dot.is-missing {
+    border-color: var(--brick);
+    background: radial-gradient(circle, var(--brick) 0 1px, var(--ui-paper-raised) 1px);
+  }
+  .build-inline-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 3px 4px 0;
+    border-top: 1px solid var(--chart-rule);
+    font-size: var(--font-size-12);
+  }
+  .build-inline-bar.shortage { color: var(--accent-deep); }
+  .build-inline-bar button { min-height: 32px; padding: 0 7px; font-size: inherit; }
+
+  .qty-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
+    gap: 6px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 3px;
+  }
+  .qty-card {
+    border: 1px solid var(--chart-border);
+    border-top: 3px solid var(--resource);
+    border-radius: var(--radius-sm);
+    background: var(--paper-grain), var(--ui-paper);
+  }
+  .qty-card.chosen {
+    border: 2px solid var(--wood);
+    border-top: 3px solid var(--wood);
+    background: var(--paper-grain), var(--ui-paper-raised);
+    box-shadow: 0 2px 0 color-mix(in oklab, var(--wood) 28%, var(--ui-paper-edge));
+  }
+  .qty-card.chosen .qty-card-body:disabled { opacity: 1; cursor: default; }
+  .qty-card.chosen .qty-stepper output { color: var(--wood); }
+  .qty-card .qty-card-body {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    width: 100%;
+    min-height: 44px;
+    justify-items: start;
+    gap: 0 4px;
+    padding: 4px 0;
+    font-size: var(--font-size-12);
+    background: transparent;
+  }
+  .qty-card-body small { grid-column: 2; color: var(--ui-muted); font-size: var(--font-size-11); }
+  .qty-card .resource-illustration { grid-row: 1 / -1; width: 26px; height: 26px; }
+  .qty-stepper {
+    display: grid;
+    grid-template-columns: var(--touch-size) 1fr var(--touch-size);
+    align-items: center;
+    justify-items: center;
+    border-top: 1px solid var(--chart-rule);
+  }
+  .qty-stepper button {
+    width: var(--touch-size);
+    height: var(--touch-size);
+    padding: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: var(--font-size-18);
+  }
+  .qty-card button:hover:not(:disabled) { background: var(--ui-control-hover); }
+  .qty-stepper output {
+    font-family: var(--font-display);
+    font-size: var(--font-size-16);
+    font-weight: var(--font-weight-700);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
   @media (max-width: 640px) {
-    #play-dock .build-cost {
-      bottom: calc(100% + 54px);
-      width: min(374px,calc(100vw - 16px));
-      padding: 6px 8px;
-      column-gap: 6px;
-    }
-    .cost-summary, .cost-summary > strong { gap: 3px; }
-    .cost-summary > strong .icon { display: none; }
-    .cost-resources { gap: 5px; }
-    #play-dock .cost-dismiss, #play-dock .cost-buy, #play-dock .cost-trade { padding: 4px 8px; }
     .exchange-resource > span { display: none; }
     .exchange-card svg { width: 29px; height: 29px; }
     .exchange-resources { gap: 3px; }
@@ -458,28 +500,10 @@
   }
 
   @media (orientation: landscape) and (max-height: 600px) {
-    #play-dock .build-cost {
-      left: auto;
-      right: calc(var(--short-orbit-width) + 8px);
-      bottom: calc(100% + 8px);
-      transform: none;
-      width: min(396px, calc(100vw - 16px));
-      padding: 5px 8px;
-    }
-    .playing.stacked-hud #play-dock .build-cost {
-      left: 50%;
-      right: auto;
-      bottom: calc(100% + 52px);
-      transform: translateX(-50%);
-    }
-    .cost-summary, .cost-summary > strong { gap: 3px; }
-    .cost-summary > strong .icon { display: none; }
-    .cost-resources { gap: 5px; }
 
     @media (min-width: 640px) {
       .exchange { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
       .exchange > .exchange-tabs:first-child { grid-column: 1/-1; }
-      .exchange:has([data-trade-page]) > .exchange-tabs:first-child { grid-column: 1; }
       .exchange > .exchange-body, .exchange > .exchange-footer { grid-column: 1/-1; }
       .exchange-body:not(.current-offer):not(.exchange-empty) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
       .exchange-body > h3:first-child { grid-column: 1; grid-row: 1; }
@@ -529,6 +553,8 @@
         column-gap: var(--space-2);
       }
       .exchange-footer .exchange-preview { grid-row: span 2; }
+      .bank-repeat-bar { grid-column: 1 / -1; }
+      .exchange-footer:has(.bank-repeat-bar) .exchange-preview { grid-row: auto; }
       .exchange-footer .exchange-reason { padding: 4px 6px; font-size: 11px; min-height: 0; }
       .exchange .resource-pick { min-height: 44px; }
       .exchange .resource-pick > .resource-label { display: none; }

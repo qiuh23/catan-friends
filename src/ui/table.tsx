@@ -1,7 +1,7 @@
 import { QualityChoice } from "./quality";
 import { RESOURCES, LABELS, total } from "../../shared/board.js";
 import { COSTS, DEV_NAMES, SHORT_LABELS } from "../../shared/game.js";
-import { buildAvailability, tradeRestriction } from "../commerce.js";
+import { buildAvailability, buildNames, tradeRestriction } from "../commerce.js";
 import { portOwners } from "../ports.js";
 import { rulesLabel, remainingTime } from "../room-ui.js";
 import { Icon, Button, ResourceArt, Die, playerStyle, LobbyReturnChip, RoomCodeChip } from "./primitives";
@@ -12,97 +12,46 @@ import {
   type Resource,
   type RollLedger,
   type RoomModel,
-  type UIModel,
 } from "./types";
-import { PlayerDetail, PlayerList, RoomSettings, ResultPanel } from "./entry";
-import { TradePanel, CostPanel } from "./commerce";
+import { GamePanel, PlayerList, RoomSettings, ResultPanel } from "./entry";
+import { TradePanel } from "./commerce";
 
 const resources = RESOURCES as Resource[];
 const shortLabels = SHORT_LABELS as Record<Resource, string>;
-const buildNames: Record<Build, string> = {
-  road: "道路",
-  settlement: "村庄",
-  city: "城市",
-  development: "发展卡",
-};
-export function CameraControls({ model: m }: { model: UIModel }) {
-  return (
-    <>
-      <Button
-        id="camera-overview"
-        action="overview"
-        className="camera-overview"
-        aria-label="回到全局"
-        title="回到全局"
-      >
-        <Icon name="focus" />
-        <span>全局</span>
-      </Button>
-      <Button
-        id="camera-follow"
-        action="toggleFollow"
-        aria-pressed={m.autoFollow && !m.followPaused}
-        aria-label={
-          !m.autoFollow
-            ? "镜头跟随已关闭，开启自动跟随"
-            : m.followPaused
-              ? "镜头手动控制，恢复自动跟随"
-              : "镜头正在自动跟随，关闭自动跟随"
-        }
-        title="仅控制镜头，不会暂停对局；拖动或缩放后进入手动视角"
-      >
-        <Icon name="follow" className="camera-state-icon" />
-        <span>
-          {!m.autoFollow ? "关闭" : m.followPaused ? "手动" : "跟随"}
-        </span>
-      </Button>
-      <Button
-        id="camera-view-mode"
-        action="toggleFlat"
-        className="camera-view-toggle"
-        aria-pressed={m.flat}
-        aria-label={m.flat ? "切换三维棋盘" : "切换二维棋盘"}
-        title={m.flat ? "切换三维棋盘" : "切换二维棋盘"}
-      >
-        <span>{m.flat ? "3D" : "2D"}</span>
-      </Button>
-    </>
-  );
-}
+const builds = Object.keys(buildNames) as Build[];
+
 export function StageTools({ model: m }: { model: RoomModel }) {
-  const paused = m.state.room?.paused;
-  const canPause = m.isHost && m.state.board && m.state.phase !== "finished";
+  const s = m.state;
+  const paused = s.room?.paused;
+  const canPause = m.isHost && s.board && s.phase !== "lobby" && s.phase !== "finished";
+  const showCode = !s.room?.practice && m.publicCode;
+  const viewLabel = m.flat ? "视角：切至 3D" : "视角：切至 2D";
   return (
     <>
       <div className="stage-primary">
         <LobbyReturnChip lobbyURL={m.lobbyURL} inRoom />
-        {!m.state.room?.practice && m.publicCode && <RoomCodeChip code={m.publicCode} copied={m.codeCopied} />}
-        <div
-          id="camera-toolbar"
-          role="group"
-          aria-label="棋盘视角"
-          data-follow-state={
-            !m.autoFollow ? "off" : m.followPaused ? "manual" : "following"
-          }
-        >
-          <CameraControls model={m} />
-        </div>
+        {s.phase === "lobby" && showCode && <RoomCodeChip code={m.publicCode} copied={m.codeCopied} />}
       </div>
       <div className="stage-utilities">
-        <Button
-          id="stage-menu-toggle"
-          action="toggleStageMenu"
-          aria-haspopup="menu"
-          aria-expanded={m.stageMenuOpen}
-          aria-controls="stage-menu"
-          aria-label="更多对局工具"
-          title="更多对局工具"
-        >
+        {m.cameraMoved && s.board && (
+          <Button id="camera-reset" action="overview" className="stage-icon-btn camera-reset-btn"
+            aria-label="复位棋盘视角" title="复位视角">
+            <Icon name="focus" />
+          </Button>
+        )}
+        <Button id="stage-menu-toggle" action="toggleStageMenu" className="stage-icon-btn"
+          aria-haspopup="menu" aria-expanded={m.stageMenuOpen} aria-controls="stage-menu"
+          aria-label="更多对局工具" title="更多对局工具">
           <Icon name="menu" />
           {!m.domestic && m.unreadChat > 0 && <span className="chat-unread badge">{m.unreadChat}</span>}
           {paused && <span className="paused-dot" role="img" aria-label="对局已暂停" title="对局已暂停" />}
         </Button>
         <div id="stage-menu" className="stage-menu" role="menu" aria-label="更多对局工具" hidden={!m.stageMenuOpen}>
+          {s.phase !== "lobby" && showCode && (
+            <Button action="copyRoomCode" className="menu-room-code" role="menuitem">
+              <span>房间码 {m.publicCode}</span><Icon name={m.codeCopied ? "check" : "copy"} />
+            </Button>
+          )}
           {!m.domestic && (
             <Button action="openChat" role="menuitem" aria-haspopup="dialog">
               <Icon name="chat" /><span>围桌聊聊</span>
@@ -113,22 +62,21 @@ export function StageTools({ model: m }: { model: RoomModel }) {
             <Icon name="log" /><span>岛屿记事</span>
           </Button>
           {canPause && (
-            <Button
-              action={paused ? "resumeGame" : "pauseGame"}
-              role="menuitem"
-              className={`pause-control${paused ? " is-paused" : ""}`}
-              aria-label={paused ? "继续对局" : "暂停对局"}
-              disabled={m.busy || m.status !== "connected"}
-            >
+            <Button action={paused ? "resumeGame" : "pauseGame"} role="menuitem"
+              className={paused ? "pause-control is-paused" : "pause-control"}
+              disabled={m.busy || m.status !== "connected"}>
               <Icon name={paused ? "play" : "pause"} />
               <span>{paused ? "继续对局" : "暂停对局"}</span>
             </Button>
           )}
-          <Button action="toggleSound" role="menuitem" aria-pressed={!m.soundEnabled}>
+          <Button action="toggleSound" role="menuitem">
             <Icon name={m.soundEnabled ? "volume" : "volumeOff"} /><span>{m.soundEnabled ? "音效：开" : "音效：关"}</span>
           </Button>
+          <Button action="toggleFlat" role="menuitem" aria-label={`当前 ${m.flat ? "2D" : "3D"}，${viewLabel}`}>
+            <Icon name="focus" /><span>{viewLabel}</span><small>{m.flat ? "2D" : "3D"}</small>
+          </Button>
           <Button action="openSettings" role="menuitem" aria-haspopup="dialog">
-            <Icon name="settings" /><span>对局设置</span>
+            <Icon name="settings" /><span>画质与设置</span>
           </Button>
           <Button action="rules" role="menuitem" aria-haspopup="dialog">
             <Icon name="book" /><span>玩法规则</span>
@@ -138,79 +86,101 @@ export function StageTools({ model: m }: { model: RoomModel }) {
     </>
   );
 }
+
 export function GameControls({ model: m }: { model: RoomModel }) {
-  const s = m.state,
-    disabled = m.busy || m.status !== "connected" || s.room?.paused;
-  const activeCost = m.inspectedBuild || m.selectedBuild;
-  const offerCount = s.offer ? 1 + (s.offer.counters?.length || 0) : 0;
-  return (
-    <>
-      {activeCost && <CostPanel model={m} kind={activeCost} />}
-      <section className="build-section" aria-label="建造">
-        {(Object.keys(buildNames) as Build[]).map((k) => {
-          const info = buildAvailability(s, k);
-          const cost = Object.entries(COSTS[k])
-            .map(([r, n]) => `${LABELS[r as Resource]} ${n}`)
-            .join("，");
-          const placing = m.selectedBuild === k;
-          const inspecting = m.inspectedBuild === k;
-          const active = placing || inspecting;
-          return (
-            <button
-              key={k}
-              type="button"
-              className={`build-button status-${info.status}${active ? " selected" : ""}${placing ? " placing" : ""}`}
-              data-build={k}
-              data-status={info.status}
-              aria-label={
-                placing
-                  ? `取消放置${buildNames[k]}`
-                  : `建造${buildNames[k]}，${cost}${info.badge ? `，${info.badge}` : ""}`
-              }
-              aria-pressed={active}
-              title={`${buildNames[k]} · ${cost}${info.reason ? `（${info.reason}）` : ""}`}
-              aria-description={
-                info.reason === "资源不足"
-                  ? info.shortageText
-                  : info.reason || (info.free ? "本次免费" : "点击建造并查看费用")
-              }
-            >
-              <Icon name={k} />
-              <span className="build-name">{buildNames[k]}</span>
-              {info.badge && (
-                <small className={`build-badge status-${info.status}`}>
-                  {info.badge}
-                </small>
-              )}
-            </button>
-          );
-        })}
-      </section>
-      <div className="turn-actions">
-        <Button action="trade" className="secondary" aria-label="资源交易">
-          <Icon name="trade" />
-          <span>交易{offerCount ? ` · ${offerCount}` : ""}</span>
+  const s = m.state;
+  const disabled = m.busy || m.status !== "connected";
+  const placingMode = m.placingMode;
+  if (placingMode) {
+    if (s.phase !== "action" || !m.myTurn || !m.selectedBuild) return null;
+    return (
+      <div className="placing-bar">
+        <Button action="closeCost" className="placing-cancel-pill">
+          <Icon name={m.selectedBuild} /><span>正在建{buildNames[m.selectedBuild]} · 取消</span>
         </Button>
-        {s.phase === "roll" && m.myTurn ? (
-          <Button
-            action="roll"
-            className="primary"
-            disabled={disabled}
-            aria-label="掷出骰子"
-          >
-            <Icon name="dice" />
-            <span>掷骰</span>
-          </Button>
-        ) : (
-          <Button
-            action="endTurn"
-            className="primary"
-            disabled={disabled || !m.myTurn || s.phase !== "action"}
-          >
-            <Icon name="arrow" />
-            <span>{s.pairStep === "secondary" ? "结束阶段" : "结束回合"}</span>
+      </div>
+    );
+  }
+  if (s.room?.paused || s.phase === "finished") return null;
+  if (!m.myTurn) {
+    return s.phase === "action" && s.offer && s.offer.from !== s.me ? (
+      <Button action="trade" className="offer-alert-pill"><Icon name="trade" /><span>收到报价</span></Button>
+    ) : null;
+  }
+  const me = ownPlayer(s);
+  if (s.phase === "roll") {
+    const canPlayDev = !s.playedDev && me.dev.some(c => c.type !== "victory" && c.bought < s.turnNo);
+    return (
+      <div className="turn-actions roll-actions">
+        <Button action="roll" className="primary roll-cta" disabled={disabled}>
+          <Icon name="dice" /><span>掷骰子</span>
+        </Button>
+        {canPlayDev && (
+          <Button action="openHand" className="secondary dev-cta" disabled={disabled}>
+            <Icon name="development" /><span>打发展卡</span>
           </Button>
         )}
+      </div>
+    );
+  }
+  if (s.phase !== "action") return null;
+  const slots = builds.map(kind => ({ kind, info: buildAvailability(s, kind) }));
+  const hasAnyAffordable = slots.some(({ info }) => info.can);
+  const offerCount = s.offer ? 1 + (s.offer.counters?.length || 0) : 0;
+  const shortage = slots.find(({ kind, info }) => kind === m.shortageBuild && info.status === "shortage");
+  return (
+    <>
+      {m.buildMenuOpen && (
+        <div className="build-recipe-bar" aria-label="建造配方">
+          <div className="build-slots">
+            {slots.map(({ kind, info }) => {
+              const cost = Object.entries(COSTS[kind]) as [Resource, number][];
+              const description = cost.map(([r, n]) => `${LABELS[r]}${n}`).join("、");
+              const statusText = info.status === "shortage" ? info.shortageText : info.reason;
+              return (
+                <button key={kind} type="button" className={`build-slot status-${info.status}`}
+                  data-build={kind} data-status={info.status} disabled={disabled}
+                  aria-label={`${buildNames[kind]}，${description}${statusText ? `，${statusText}` : ""}`}
+                  aria-pressed={shortage?.kind === kind || (kind === "development" && m.confirmingDev)}
+                  title={statusText || description}>
+                  <Icon name={kind} />
+                  <span className="build-name">{buildNames[kind]}</span>
+                  <span className="recipe-dots" aria-hidden="true">
+                    {cost.flatMap(([r, n]) => Array.from({ length: n }, (_, i) => (
+                      <i key={`${r}-${i}`} className={`recipe-dot ${r}${i >= me.hand[r] ? " is-missing" : ""}`} />
+                    )))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {m.confirmingDev ? (
+            <div className="build-inline-bar">
+              <span>购买发展卡（羊1 麦1 矿1）</span>
+              <Button action="buyDevelopment" className="primary" disabled={disabled}>确认购买</Button>
+              <Button action="cancelBuildPrompt" className="secondary">取消</Button>
+            </div>
+          ) : shortage && (
+            <div className="build-inline-bar shortage">
+              <span>{buildNames[shortage.kind]} · {shortage.info.shortageText}</span>
+              <Button action="tradeForShortage" data-resource={shortage.info.missing[0].resource}
+                data-build-kind={shortage.kind} className="primary" disabled={disabled}>去换取缺口资源</Button>
+              <Button action="cancelBuildPrompt" className="secondary">关闭</Button>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="turn-actions action-dock">
+        <Button action="toggleBuildMenu" className={`secondary build-toggle${hasAnyAffordable ? " has-ready" : ""}`}
+          aria-expanded={m.buildMenuOpen}>
+          <Icon name="settlement" /><span>建造</span><Icon name="chevronDown" className="caret" />
+        </Button>
+        <Button action="trade" className="secondary">
+          <Icon name="trade" /><span>交易{offerCount ? ` · ${offerCount}` : ""}</span>
+        </Button>
+        <Button action="endTurn" className="primary" disabled={disabled}>
+          <Icon name="arrow" /><span>{s.pairStep === "secondary" ? "结束阶段" : "结束回合"}</span>
+        </Button>
       </div>
     </>
   );
@@ -221,7 +191,7 @@ export function lobbyBlockerSummary(state: GameView, isHost: boolean) {
   const offline = humans.filter((p) => !p.online).map((p) => p.name);
   const unready = humans.filter((p) => p.id !== hostId && p.online && !p.ready).map((p) => p.name);
   const parts = [];
-  if (state.players.length < 3) parts.push(`还差 ${3 - state.players.length} 人即可开局（当前 ${state.players.length}/3）`);
+  if (state.players.length < 3) parts.push(`还差 ${3 - state.players.length} 人`);
   if (offline.length) parts.push(`离线：${offline.join("、")}`);
   if (unready.length) parts.push(`未准备：${unready.join("、")}`);
   return parts.join(" · ") || (isHost ? "全部就绪 · 可开始游戏" : "全部就绪 · 等待房主开始");
@@ -232,253 +202,171 @@ export function Banner({ model: m }: { model: RoomModel }) {
   if (s.phase === "lobby") {
     const blocker = lobbyBlockerSummary(s, m.isHost);
     return (
-      <div className="waiting-banner">
-        <strong>
-          {s.room?.visibility === "private" ? "私密房间" : "公开房间"} · {s.players.length} / 6 人
-        </strong>
+      <Button action="openPlayers" className="waiting-banner" aria-haspopup="dialog">
+        <strong>已入座 {s.players.length} 人（满 3 人可开局，最多 6 人）</strong>
         <small title={blocker}>{blocker}</small>
-      </div>
+      </Button>
     );
   }
   if (!s.board) return null;
-  const p = s.players[s.turn],
-    task = m.task;
-  const descriptions: Record<string, string> = {
-    "setup-settlement": "放置村庄",
-    "setup-road": "铺设起始道路",
-    roll: "等待掷骰",
-    action: m.selectedBuild
-      ? `选择${buildNames[m.selectedBuild]}位置`
-      : s.pairStep === "secondary"
-        ? "配对建设阶段"
-        : "交易 · 建造",
-    discard: "等待弃牌",
-    robber: "选择强盗地块",
-    steal: "选择被抢玩家",
-    "road-building": `免费道路 · 还可建 ${s.freeRoads} 条`,
-    finished: "对局结束",
-  };
-  const glyph =
-    m.status !== "connected"
-      ? "offline"
-      : s.room?.paused
-        ? "pause"
-        : {
-            "setup-settlement": "settlement",
-            "setup-road": "road",
-            roll: "dice",
-            action: m.selectedBuild || "trade",
-            discard: "cards",
-            robber: "shield",
-            steal: "cards",
-            "road-building": "road",
-            finished: "trophy",
-          }[s.phase] || "island";
+
+  const p = s.players[s.turn];
+  const me = ownPlayer(s);
+  const paused = s.room?.paused;
+  const disconnected = m.status !== "connected";
+  const finished = s.phase === "finished";
+  const task = m.task;
+  const winner = s.players.find(player => player.id === s.winner);
+  const glyph = disconnected ? "offline" : paused ? "pause" : finished ? "trophy" : "";
+  let label = p.name;
+  if (disconnected) label = m.statusText;
+  else if (paused) label = m.isHost ? "对局已暂停" : "房主已暂停对局";
+  else if (task) label = s.phase === "discard" ? `须弃 ${s.discards[s.me]} 张牌` : "选择抢夺对手";
+  else if (finished) label = `${winner?.name || "对局"} 获胜`;
+  else if (m.myTurn) {
+    switch (s.phase) {
+      case "setup-settlement":
+        label = `点击高亮放第${s.board.vertices.filter(v => v.owner === s.me && v.level === 1).length + 1}座村庄`;
+        break;
+      case "setup-road":
+        label = `点击高亮放第${s.board.edges.filter(e => e.owner === s.me).length + 1}条道路`;
+        break;
+      case "robber": label = "点击高亮移动强盗"; break;
+      case "road-building": label = `免费铺路 · 剩${s.freeRoads}条`; break;
+      default: label = s.pairStep === "secondary" ? "配对建设" : "你的回合";
+    }
+  }
   return (
-    <div
-      className={`turn-banner ${m.myTurn ? "your-turn" : ""} ${task ? "needs-attention" : ""}`}
-      style={playerStyle(p.color)}
-    >
-      <span className="turn-dot" style={{ background: p.color }} />
-      <div className={s.startingPlayer && s.phase.startsWith("setup-") ? "starting-player-copy" : undefined}>
-        <strong>
-          {s.room?.paused
-            ? "对局已暂停"
-            : task
-              ? task.title
-              : s.phase === "finished"
-                ? "对局结束"
-                : m.myTurn
-                  ? "你的回合"
-                  : p.name}
-        </strong>
-        <span
-          className={`turn-description ${m.status !== "connected" ? "connection-warning" : ""}`}
-        >
-          <Icon name={glyph} />
-          {m.status !== "connected"
-            ? m.statusText
-            : s.room?.paused
-              ? "电脑与操作已停止"
-              : task
-                ? "需要处理"
-                : descriptions[s.phase] || ""}
-        </span>
-        {s.startingPlayer && s.phase.startsWith("setup-") && (
-          <span className="turn-description starting-player-note">
-            先手：{s.players[s.startingPlayer.index].name} · {s.startingPlayer.dice.join("+")}={totalDice(s.startingPlayer.dice)}
-            {s.startingPlayer.rounds > 1 ? `（加掷 ${s.startingPlayer.rounds - 1} 轮）` : ""}
-          </span>
-        )}
+    <>
+      <div className={`turn-hub${m.myTurn ? " your-turn" : ""}`} style={playerStyle(p.color)}>
+        <Button action="openPlayers" className="hub-trigger" aria-label="查看全桌玩家与奖项" aria-haspopup="dialog">
+          {glyph ? <Icon name={glyph} /> : <span className="turn-dot" aria-hidden="true" />}
+          <span className="hub-label" title={label}>{label}</span>
+          {s.dice && !finished && !paused && !task && !s.phase.startsWith("setup-") && (
+            <span className={`dice-pair${m.diceMotion ? ` dice-${m.diceMotion.phase}` : ""}`}
+              data-roll-phase={m.diceMotion?.phase} role="img"
+              aria-label={`骰子 ${s.dice.join(" 加 ")}，合计 ${totalDice(s.dice)}`}>
+              {s.dice.map((n, i) => <Die key={i} value={n} />)}
+              <b>{totalDice(s.dice)}</b>
+            </span>
+          )}
+          {!paused && !disconnected && !task && !finished && (
+            <span className="hub-score">{me.points}分<Icon name="chevronDown" /></span>
+          )}
+        </Button>
+        {paused && m.isHost ? (
+          <Button action="resumeGame" className="task-shortcut" disabled={m.busy || disconnected}>继续</Button>
+        ) : !paused && task ? (
+          <Button action="focusTask" className="task-shortcut">{s.phase === "discard" ? "去弃牌" : "去选择"}</Button>
+        ) : finished && <Button action="openResult" className="task-shortcut">结算</Button>}
       </div>
-      <div className="banner-trailing">
-        {s.dice && s.phase !== "finished" && (
-          <div
-            className={`dice-pair${m.diceMotion ? ` dice-${m.diceMotion.phase}` : ""}`}
-            data-roll-phase={m.diceMotion?.phase}
-            role="img"
-            aria-label={`骰子 ${s.dice.join(" 加 ")}，合计 ${totalDice(s.dice)}`}
-          >
-            {s.dice.map((n, i) => (
-              <Die key={i} value={n} />
-            ))}
-            <b>{totalDice(s.dice)}</b>
-          </div>
-        )}
-        {s.room?.paused && m.isHost ? (
-          <Button
-            action="resumeGame"
-            className="task-shortcut"
-            disabled={m.busy || m.status !== "connected"}
-          >
-            继续对局
-          </Button>
-        ) : task ? (
-          <Button action="focusTask" className="task-shortcut">
-            {s.phase === "discard" ? "继续弃牌" : "继续选择"}
-          </Button>
-        ) : s.phase === "finished" ? (
-          <Button action="openResult" className="task-shortcut">
-            结算
-          </Button>
-        ) : null}
-      </div>
-    </div>
+      {m.modelStatus && !m.modelStatus.hidden && (
+        <div className="board-model-status" role="status" aria-live="polite">
+          <span>{m.modelStatus.text}</span>
+          {m.modelStatus.canRetry && <Button action="retryModels">重试</Button>}
+        </div>
+      )}
+    </>
   );
 }
+
 const totalDice = (dice: number[]) => dice.reduce((a, b) => a + b, 0);
+
 export function Hand({ model: m }: { model: RoomModel }) {
   if (!m.state.board) return null;
   const me = ownPlayer(m.state);
   const handTotal = total(me.hand);
-  const build = m.inspectedBuild || m.selectedBuild;
-  const cost = build ? buildAvailability(m.state, build).cost : {};
-  const gainItems = !build && m.handGains?.items?.length ? m.handGains.items : [];
+  const gainItems = m.handGains?.items || [];
   const gainedMap = new Map(gainItems.map((item) => [item.resource, item.count]));
   return (
     <div className="hand-tray" aria-label="你的资源与手牌">
       {gainItems.length > 0 && (
-        <div
-          className="hand-gain-strip"
-          role="status"
-          aria-live="polite"
-          aria-label={`本次收获 ${gainItems.map((item) => `${LABELS[item.resource]}加${item.count}`).join("，")}`}
-          data-roll-id={m.handGains?.id}
-        >
+        <div className="hand-gain-strip" role="status" aria-live="polite"
+          aria-label={`本次收获 ${gainItems.map(item => `${LABELS[item.resource]}加${item.count}`).join("，")}`}
+          data-roll-id={m.handGains?.id}>
           {gainItems.map(({ resource, count }) => (
-            <span key={resource} className={`hand-gain-chip ${resource}`}>
-              +{shortLabels[resource]}
-              <b>{count}</b>
-            </span>
+            <span key={resource} className={`hand-gain-chip ${resource}`}>+{shortLabels[resource]}<b>{count}</b></span>
           ))}
         </div>
       )}
-      <div className="resource-hand">
-        {resources.map((r) => (
-          <div
-            key={r}
-            className={`resource-card ${r}${me.hand[r] < (cost[r] || 1) ? " unavailable" : ""}${gainedMap.has(r) ? " gained" : ""}`}
-            role="img"
-            aria-label={`${LABELS[r]} ${me.hand[r]} 张`}
-            title={`${LABELS[r]}：${me.hand[r]} 张，银行剩余 ${m.state.bank[r]} 张`}
-          >
-            <span className="resource-art">
-              <ResourceArt resource={r} />
-            </span>
-            <strong>{me.hand[r]}</strong>
-          </div>
-        ))}
-        <div
-          className={`hand-total${handTotal > 7 ? " over-limit" : ""}`}
-          role="status"
-          aria-label={`你的资源手牌共 ${handTotal} 张${handTotal > 7 ? "，超过 7 张掷出 7 须弃半" : ""}`}
-          title={handTotal > 7 ? `手牌共 ${handTotal} 张 · 超过 7 张掷出 7 须弃半` : `当前资源手牌共 ${handTotal} 张`}
-        >
-          <Icon name="cards" />
-          <strong>{handTotal}</strong>
+      <div className="micro-hand-bar">
+        <div className="resource-hand">
+          {resources.map(r => (
+            <div key={r}
+              className={`resource-card ${r}${me.hand[r] ? "" : " unavailable"}${gainedMap.has(r) ? " gained" : ""}`}
+              role="img" aria-label={`${LABELS[r]} ${me.hand[r]} 张`}
+              title={`${LABELS[r]}：${me.hand[r]} 张，银行剩余 ${m.state.bank[r]} 张`}>
+              <ResourceArt resource={r} /><strong>{me.hand[r]}</strong>
+            </div>
+          ))}
+          <span className="hand-divider" aria-hidden="true" />
+          <Button action="openHand" className="hand-entry" aria-label={`发展卡与库存，${me.dev.length} 张发展卡`}>
+            <Icon name="development" /><b>{me.dev.length}</b>
+          </Button>
         </div>
-        <Button
-          action="openHand"
-          className="hand-entry"
-          aria-label={`你的手牌，${me.dev.length} 张发展卡`}
-        >
-          <Icon name="development" />
-          <b>{me.dev.length}</b>
-        </Button>
+        {handTotal > 7 && (
+          <Button action="handLimitInfo" className="hand-limit-alert"
+            aria-label={`当前手牌 ${handTotal} 张，超过 7 张掷出 7 须弃半`} title="超过 7 张若掷出 7 须弃半">
+            <Icon name="alert" /><span>{handTotal}张</span>
+          </Button>
+        )}
       </div>
     </div>
   );
 }
-function ResourceField({
-  resource: r,
-  prefix,
-  max,
-}: {
-  resource: Resource;
-  prefix: string;
-  max: number;
+function QuantityFields({ model: m, prefix, limits, required }: {
+  model: RoomModel;
+  prefix: "discard" | "plenty";
+  limits: Record<Resource, number>;
+  required: number;
 }) {
+  const selected = total(Object.fromEntries(resources.map(r => [r, Number(m.draft.get(`${prefix}-${r}`)) || 0])));
+  const complete = selected === required;
+  const disabled = m.busy || m.status !== "connected";
   return (
-    <label className={`resource-input ${r}`} htmlFor={`${prefix}-${r}`}>
-      <span>
-        <Icon name={r} />
-        {LABELS[r]}
-      </span>
-      <input
-        data-persist=""
-        id={`${prefix}-${r}`}
-        type="number"
-        inputMode="numeric"
-        min="0"
-        max={max}
-        defaultValue="0"
-        aria-label={`${prefix === "discard" ? "弃掉" : "获取"}${LABELS[r]}数量`}
-      />
-    </label>
+    <>
+      <div className="qty-grid">
+        {resources.map(r => {
+          const id = `${prefix}-${r}`;
+          const value = Number(m.draft.get(id)) || 0;
+          const max = limits[r];
+          const canAdd = !disabled && value < max && selected < required;
+          const target = { "data-qty-prefix": prefix, "data-resource": r };
+          return (
+            <div key={r} className={`qty-card ${r}${value > 0 ? " chosen" : ""}`}>
+              <Button {...target} className="qty-card-body" data-delta="1" disabled={!canAdd}
+                aria-label={`增加一张${LABELS[r]}，可选 ${max} 张`}>
+                <ResourceArt resource={r} /><span>{LABELS[r]}</span><small>余 {max}</small>
+              </Button>
+              <div className="qty-stepper">
+                <Button {...target} data-delta="-1" disabled={disabled || value === 0}
+                  aria-label={`减少一张${LABELS[r]}`}>−</Button>
+                <output id={id} data-qty-output="" data-value={value} aria-label={`已选${LABELS[r]}`}>{value}</output>
+                <Button {...target} data-delta="1" disabled={!canAdd} aria-label={`增加一张${LABELS[r]}`}>+</Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="decision-submit">
+        <output className={`quantity-summary${complete ? " complete" : ""}`} aria-live="polite">已选 {selected} / {required} 张</output>
+        <button type="submit" className="primary" disabled={disabled || !complete}>
+          {prefix === "discard" ? "确认弃牌" : `打出${DEV_NAMES.plenty}`}
+        </button>
+      </div>
+    </>
   );
 }
+
 export function ActionPanel({ model: m }: { model: RoomModel }) {
-  const s = m.state,
-    me = ownPlayer(s);
-  if (s.room?.paused)
-    return (
-      <section className="choice-panel">
-        <h2>对局已暂停</h2>
-        <p>等待房主继续对局。</p>
-        {m.isHost && (
-          <Button
-            action="resumeGame"
-            className="primary"
-            disabled={m.busy || m.status !== "connected"}
-          >
-            继续对局
-          </Button>
-        )}
-      </section>
-    );
+  const s = m.state;
+  const me = ownPlayer(s);
+  if (s.room?.paused) return null;
   if (s.phase === "discard" && s.discards[s.me])
     return (
       <section className="choice-panel quantity-choice">
-        <h2>弃掉 {s.discards[s.me]} 张资源</h2>
-        <form id="discard-form" data-required-count={s.discards[s.me]}>
-          <div className="quantity-fields">
-            {resources.map((r) => (
-              <ResourceField
-                key={r}
-                resource={r}
-                prefix="discard"
-                max={me.hand[r]}
-              />
-            ))}
-          </div>
-          <div className="decision-submit">
-            <output className="quantity-summary" aria-live="polite">
-              已选 0 / {s.discards[s.me]} 张
-            </output>
-            <button className="primary" disabled={m.busy}>
-              确认弃牌
-            </button>
-          </div>
+        <form id="discard-form">
+          <QuantityFields model={m} prefix="discard" limits={me.hand} required={s.discards[s.me]} />
         </form>
         <Button action="closeStagePanel" className="secondary decision-dismiss">暂收看盘面</Button>
       </section>
@@ -515,21 +403,9 @@ export function ActionPanel({ model: m }: { model: RoomModel }) {
           </Button>
         </div>
         {card.type === "plenty" && <p>从银行选择共两张资源。</p>}
-        <form
-          id="development-form"
-          data-required-count={card.type === "plenty" ? "2" : undefined}
-        >
+        <form id="development-form">
           {card.type === "plenty" ? (
-            <div className="quantity-fields">
-              {resources.map((r) => (
-                <ResourceField
-                  key={r}
-                  resource={r}
-                  prefix="plenty"
-                  max={s.bank[r]}
-                />
-              ))}
-            </div>
+            <QuantityFields model={m} prefix="plenty" limits={s.bank} required={2} />
           ) : card.type === "monopoly" ? (
             <>
               <label htmlFor="monopoly-resource">
@@ -550,16 +426,13 @@ export function ActionPanel({ model: m }: { model: RoomModel }) {
                 : "免费铺设两条道路，仍需连接自己的路网。"}
             </p>
           )}
-          <div className="decision-submit">
-            {card.type === "plenty" && (
-              <output className="quantity-summary" aria-live="polite">
-                已选 0 / 2 张
-              </output>
-            )}
-            <button className="primary" disabled={m.busy}>
-              打出{DEV_NAMES[card.type]}
-            </button>
-          </div>
+          {card.type !== "plenty" && (
+            <div className="decision-submit">
+              <button type="submit" className="primary" disabled={m.busy || m.status !== "connected"}>
+                打出{DEV_NAMES[card.type]}
+              </button>
+            </div>
+          )}
         </form>
       </section>
     );
@@ -580,6 +453,7 @@ function DevelopmentPanel({ model: m }: { model: RoomModel }) {
               data-card={c.id}
               disabled={
                 m.busy ||
+                m.status !== "connected" ||
                 s.room?.paused ||
                 !m.myTurn ||
                 !["roll", "action"].includes(s.phase) ||
@@ -619,50 +493,52 @@ function DevelopmentPanel({ model: m }: { model: RoomModel }) {
           </div>
         )}
       </div>
-      <p className="small muted">资源 {total(me.hand)} 张 · 胜利点卡私下计分</p>
-      <div className="piece-stock" aria-label="剩余棋子">
-        {[
-          [
-            "road",
-            15 - s.board.edges.filter((e) => e.owner === s.me).length,
-            "道路",
-          ],
-          [
-            "settlement",
-            5 -
-              s.board.vertices.filter((v) => v.owner === s.me && v.level === 1)
-                .length,
-            "村庄",
-          ],
-          [
-            "city",
-            4 -
-              s.board.vertices.filter((v) => v.owner === s.me && v.level === 2)
-                .length,
-            "城市",
-          ],
-        ].map(([key, n, name]) => (
-          <span key={key} aria-label={`剩余${name} ${n}`} title={`剩余${name}`}>
-            <Icon name={String(key)} />
-            <b>{n}</b>
-            <small>{name}</small>
-          </span>
-        ))}
-      </div>
-      <div className="bank-stock" aria-label="银行资源">
-        <small>银行</small>
-        {resources.map((r) => (
-          <span
-            key={r}
-            className={r}
-            aria-label={`银行${LABELS[r]} ${s.bank[r]} 张`}
-            title={`银行${LABELS[r]}`}
-          >
-            <Icon name={r} />
-            <b>{s.bank[r]}</b>
-          </span>
-        ))}
-      </div>
+      <details id="hand-stock-details" className="stock-disclosure">
+        <summary>剩余棋子与银行余量（手牌 {total(me.hand)} 张）</summary>
+        <div className="piece-stock" aria-label="剩余棋子">
+          {[
+            [
+              "road",
+              15 - s.board.edges.filter((e) => e.owner === s.me).length,
+              "道路",
+            ],
+            [
+              "settlement",
+              5 -
+                s.board.vertices.filter((v) => v.owner === s.me && v.level === 1)
+                  .length,
+              "村庄",
+            ],
+            [
+              "city",
+              4 -
+                s.board.vertices.filter((v) => v.owner === s.me && v.level === 2)
+                  .length,
+              "城市",
+            ],
+          ].map(([key, n, name]) => (
+            <span key={key} aria-label={`剩余${name} ${n}`} title={`剩余${name}`}>
+              <Icon name={String(key)} />
+              <b>{n}</b>
+              <small>{name}</small>
+            </span>
+          ))}
+        </div>
+        <div className="bank-stock" aria-label="银行资源">
+          <small>银行</small>
+          {resources.map((r) => (
+            <span
+              key={r}
+              className={r}
+              aria-label={`银行${LABELS[r]} ${s.bank[r]} 张`}
+              title={`银行${LABELS[r]}`}
+            >
+              <Icon name={r} />
+              <b>{s.bank[r]}</b>
+            </span>
+          ))}
+        </div>
+      </details>
     </>
   );
 }
@@ -757,17 +633,6 @@ function RoomNavigation({ model: m }: { model: RoomModel }) {
   const s = m.state;
   return (
     <div className="room-navigation">
-      {m.isHost &&
-        s.phase !== "lobby" &&
-        s.phase !== "finished" && (
-          <Button
-            action={s.room?.paused ? "resumeGame" : "pauseGame"}
-            className="secondary"
-            disabled={m.busy || m.status !== "connected"}
-          >
-            {s.room?.paused ? "继续对局" : "暂停对局"}
-          </Button>
-        )}
       {m.isHost &&
         s.phase !== "lobby" &&
         !s.room?.practice &&
@@ -916,28 +781,14 @@ function RollLedgerCard({
     </article>
   );
 }
-function SoundPreference({ enabled }: { enabled: boolean }) {
-  return (
-    <label>
-      <input id="sound-enabled" type="checkbox" defaultChecked={enabled} />
-      <Icon name="volume" />
-      局内提示音
-    </label>
-  );
-}
 export function StageContent({ model: m }: { model: RoomModel }) {
   const s = m.state;
   if (m.stagePanel === "chat" && !m.domestic) return <ChatPanel model={m} />;
   if (m.stagePanel === "players")
     return s.phase === "lobby" ? (
-      <>
-        <p className="rules-summary">
-          {s.players.length} / 6 人 · 电脑与真人均计入开局人数
-        </p>
-        <PlayerList model={m} />
-      </>
+      <PlayerList model={m} />
     ) : (
-      <PlayerDetail model={m} />
+      <GamePanel model={m} />
     );
   if (m.stagePanel === "log")
     return (
@@ -956,10 +807,6 @@ export function StageContent({ model: m }: { model: RoomModel }) {
       <>
         <RoomSettings model={m} />
         <Retention model={m} />
-        <fieldset className="action-preferences">
-          <legend>音效</legend>
-          <SoundPreference enabled={m.soundEnabled} />
-        </fieldset>
         <RoomNavigation model={m} />
       </>
     );
@@ -979,12 +826,11 @@ export function StageContent({ model: m }: { model: RoomModel }) {
         <QualityChoice model={m} id="table-graphics-quality" />
         <fieldset className="action-preferences">
           <legend>行动与镜头</legend>
-          <SoundPreference enabled={m.soundEnabled} />
           <label>
             <input
               id="auto-follow"
               type="checkbox"
-              defaultChecked={m.autoFollow}
+              defaultChecked={m.autoFollow && !m.followPaused}
             />
             <Icon name="follow" />
             自动跟随
@@ -998,43 +844,24 @@ export function StageContent({ model: m }: { model: RoomModel }) {
             <Icon name="pause" />
             减少动态
           </label>
+          <Button action="toggleFlat">
+            <Icon name="focus" />{m.flat ? "当前 2D · 切换至 3D" : "当前 3D · 切换至 2D"}
+          </Button>
           <details className="preference-help">
             <summary>镜头说明</summary>
             <p>
-              拖动或缩放后，点「跟随」恢复。选择落点、输入或打开面板时保持视角。提示随地图位置显示；完整行动可在记录查看。
+              拖动或缩放会暂停跟随。复位可回到全局，重新勾选「自动跟随」可恢复跟随。
             </p>
           </details>
         </fieldset>
         <div className="settings-grid">
-          {[
-            ["zoom", "zoomIn", "放大"],
-            ["minus", "zoomOut", "缩小"],
-            ["reset", "reset", "复位"],
-            ["", "toggleFlat", m.flat ? "3D 三维棋盘" : "2D 二维棋盘"],
-            ["book", "rules", "玩法规则"],
-            ["link", "invite", "邀请朋友"],
-          ].map(([glyph, action, label]) => (
-            <Button
-              key={action}
-              action={action}
-              aria-label={
-                action === "toggleFlat"
-                  ? m.flat
-                    ? "切换三维棋盘"
-                    : "切换二维棋盘"
-                  : undefined
-              }
-            >
-              {glyph && <Icon name={glyph} />} {label}
+          <Button action="invite"><Icon name="link" />邀请朋友</Button>
+          {!m.domestic && (
+            <Button action="report" className="text-button">
+              <Icon name="shield" />隐私 / 举报
             </Button>
-          ))}
+          )}
         </div>
-        {!m.domestic && (
-          <Button action="report" className="text-button">
-            <Icon name="shield" />
-            隐私 / 举报
-          </Button>
-        )}
         <RoomNavigation model={m} />
       </>
     );

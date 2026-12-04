@@ -2,7 +2,7 @@
 // Keep this independent of optional panels and collapsed chat/log/player details.
 export function requiredTask(state) {
   if(!state?.board||state.phase==='finished')return null;
-  if(state.room?.paused)return {key:'paused',title:'对局已暂停',description:'等待房主恢复对局。'};
+  if(state.room?.paused)return null;
   if(state.phase==='discard'&&state.discards?.[state.me])return {
     key:`discard:${state.turnNo}:${state.discards[state.me]}`,
     title:`请弃掉 ${state.discards[state.me]} 张资源`,description:'需要你处理 · 选择资源后确认弃牌。',
