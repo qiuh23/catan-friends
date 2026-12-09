@@ -5,7 +5,7 @@
 | 线路 | 游戏大厅 | 卡坦岛直达 |
 | --- | --- | --- |
 | 国内（阿里云） | [国内游戏大厅](https://magical-athlete-online.cn/) | [进入卡坦岛](https://catan.magical-athlete-online.cn/) |
-| Cloudflare | [Cloudflare 游戏大厅](https://magical-athlete.qiuh23.workers.dev/lobby/) | [进入卡坦岛](https://catan-friends.qiuh23.workers.dev/) |
+| Cloudflare | [Cloudflare 游戏大厅](https://game-lobby.qiuh23.workers.dev/) | [进入卡坦岛](https://catan-friends.qiuh23.workers.dev/) |
 
 国内与海外是独立网站、独立房间与独立身份；邀请码仅在所属站点使用，本站不查询或跳转另一站。收到另一站邀请时提示“此邀请不属于当前站点，请向房主确认原始邀请链接。”同站旧 6 位房间码与原凭据恢复继续兼容。
 

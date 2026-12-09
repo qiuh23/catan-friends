@@ -4,7 +4,7 @@ import { gameLobbyURL, roomAvailability, remainingTime, rulesLabel, safeReturnDe
 
 test('lobby return only uses the verified server destination and no identity',()=>{
   assert.equal(gameLobbyURL('aliyun'),null); // Global test build exposes only its own lobby.
-  assert.equal(gameLobbyURL('cloudflare'),'https://magical-athlete.qiuh23.workers.dev/lobby/');
+  assert.equal(gameLobbyURL('cloudflare'),'https://game-lobby.qiuh23.workers.dev/');
   assert.equal(gameLobbyURL('local'),null);assert.equal(gameLobbyURL('https://evil.example'),null);
   for(const backend of ['cloudflare']){const url=new URL(gameLobbyURL(backend));assert.equal(url.search,'');assert.equal(url.hash,'');}
 });

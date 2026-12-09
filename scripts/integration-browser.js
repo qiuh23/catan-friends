@@ -8,7 +8,7 @@ const url = process.env.TEST_URL || 'http://127.0.0.1:5175';
 const siteEdition = process.env.TEST_EDITION || 'global';
 const backendId = siteEdition === 'cn' ? 'aliyun' : 'cloudflare';
 const wrongPrefix = backendId === 'aliyun' ? 'C' : 'A';
-const lobbyURL = backendId === 'aliyun' ? 'https://magical-athlete-online.cn/' : 'https://magical-athlete.qiuh23.workers.dev/lobby/';
+const lobbyURL = backendId === 'aliyun' ? 'https://magical-athlete-online.cn/' : 'https://game-lobby.qiuh23.workers.dev/';
 const browser = await chromium.launch({headless:true});
 const errors = [];
 await mkdir('test-results', {recursive:true});
