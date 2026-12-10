@@ -196,6 +196,7 @@ export interface UIModel {
   followPaused: boolean;
   reducedMotion: boolean;
   unreadChat: number;
+  chatOpen: boolean;
   chatBusy: boolean;
   task: Task | null;
   entryError: string;

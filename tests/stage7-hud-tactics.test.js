@@ -118,7 +118,8 @@ test('overflow is closed by default and separates host controls, badges and edit
   let html = render(StageTools,model);
   assert.match(html,/aria-haspopup="menu" aria-expanded="false" aria-controls="stage-menu"/);
   assert.match(html,/<div id="stage-menu"[^>]* hidden=""/);
-  assert.match(html,/<span class="chat-unread badge">3<\/span>/);
+  assert.match(html,/aria-label="更多对局工具，3 条未读消息"/);
+  assert.match(html,/<span class="chat-unread" aria-hidden="true">3<\/span>/);
   const utilities = html.slice(html.indexOf('class="stage-utilities"'),html.indexOf('id="stage-menu"'));
   assert.deepEqual([...utilities.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]),['toggleStageMenu']);
   const menu = html.slice(html.indexOf('id="stage-menu"'));
@@ -135,7 +136,7 @@ test('overflow is closed by default and separates host controls, badges and edit
   assert.match(html,/class="paused-dot"/);
   assert.match(html,/<button[^>]*disabled=""[^>]*data-action="resumeGame"/);
   html = render(StageTools,{...model,domestic:true,isHost:false,soundEnabled:false});
-  assert.doesNotMatch(html,/openChat|menu-badge|chat-unread|data-action="resumeGame"/);
+  assert.doesNotMatch(html,/openChat|menu-badge|chat-unread|条未读消息|data-action="resumeGame"/);
   assert.match(html,/音效：关/);
   model.state.room.practice = true;
   assert.doesNotMatch(render(StageTools,model),/copyRoomCode/);

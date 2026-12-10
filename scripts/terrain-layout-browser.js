@@ -118,10 +118,10 @@ try {
   const handChange=structuredClone(client.game);handChange.players[0].hand.ore--;handChange.bank.ore++;client.setGame(handChange);await settled(page);
   assert.deepEqual(await stats(page),after,'ordinary hand update rebuilt or rendered the board');
   client.setGame(fixture(6));await settled(page);
-  await openStagePanel(page,'openChat');await page.locator('#chat-message').fill('自己的消息和忙碌状态也不重建棋盘');
+  await openStagePanel(page,'openChat');await page.locator('#chat-input').fill('自己的消息和忙碌状态也不重建棋盘');
   await page.getByRole('button',{name:'发送消息'}).click();await settled(page);assert.deepEqual(await stats(page),after,'chat send/ack rebuilt or rendered the board');
-  await page.locator('#chat-message').fill('保留的草稿');
-  client.chat('继续保留输入和视角');await settled(page);assert.equal(await page.locator('#chat-message').inputValue(),'保留的草稿');
+  await page.locator('#chat-input').fill('保留的草稿');
+  client.chat('继续保留输入和视角');await settled(page);assert.equal(await page.locator('#chat-input').inputValue(),'保留的草稿');
   await closeStagePanel(page);await page.evaluate(()=>scrollTo(0,0));
 
   // Discard must be visible even when another player owns this turn.

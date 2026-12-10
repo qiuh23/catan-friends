@@ -14,7 +14,7 @@ const render = overrides => renderToStaticMarkup(createElement(StageTools,{model
 
 test('a manual camera shows one reset beside the overflow menu',()=>{
   assert.doesNotMatch(render({cameraMoved:false}),/camera-reset/);
-  assert.match(render({cameraMoved:true}),/id="camera-reset"[^>]*aria-label="复位棋盘视角"[^>]*data-action="overview"/);
+  assert.match(render({cameraMoved:true}),/id="camera-reset"[^>]*aria-label="复位视角"[^>]*data-action="overview"/);
   assert.doesNotMatch(render({cameraMoved:true,state:{phase:'lobby'}}),/camera-reset/);
 });
 

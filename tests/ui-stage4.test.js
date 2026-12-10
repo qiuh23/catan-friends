@@ -43,7 +43,7 @@ test('every UI font declaration uses the nine px steps and standard weights', ()
     root.walkDecls('font-weight', d => assert.ok(/^(?:[4-8]00|var\(--font-weight-[4-8]00\))$/.test(d.value), `${file}: ${d.value}`));
     root.walkDecls('font', d => assert.equal(d.value, 'inherit', 'shorthand cannot hide another font scale'));
   }
-  assert.equal(declarations('.chat-report', [390,844])['font-size'], '12px');
+  assert.equal(declarations('.chat-report', [390,844])['font-size'], 'var(--font-size-12)');
   assert.equal(declarations('.chat-preview span', [390,844])['font-size'], '12px');
   assert.equal(declarations('.hand-limit-alert', [390,844])['font-size'], 'var(--font-size-11)');
 });

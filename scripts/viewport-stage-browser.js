@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createGame, addPlayer, act, botAction, viewFor, RESOURCES } from '../shared/game.js';
-import { openStagePanel, closeStagePanel, toggleBoard, openCreateDialog } from './browser-stage-helpers.js';
+import { openStagePanel, closeStagePanel, chatPanelFits, toggleBoard, openCreateDialog } from './browser-stage-helpers.js';
 
 // Rare decision states are loopback-only protocol fixtures. The ordinary smoke
 // and multiplayer suites exercise the actual local Node room implementation.
@@ -116,22 +116,22 @@ try {
   if(process.env.VIEWPORT_PHASE!=='interactions')console.log('viewport: 24 layouts and 96 overlay open/close cases passed');
 
   const client=await open(6,{width:390,height:844}),{page}=client;
-  await openStagePanel(page,'openChat');await page.locator('#chat-message').fill('保留的聊天草稿');await page.locator('#chat-message').focus();
-  await page.locator('#chat-message').evaluate(el=>{window.originalChatInput=el;el.dispatchEvent(new CompositionEvent('compositionstart',{data:'草稿',bubbles:true}));});
+  await openStagePanel(page,'openChat');await page.locator('#chat-input').fill('保留的聊天草稿');await page.locator('#chat-input').focus();
+  await page.locator('#chat-input').evaluate(el=>{window.originalChatInput=el;el.dispatchEvent(new CompositionEvent('compositionstart',{data:'草稿',bubbles:true}));});
   client.chat('收到朋友的新消息');await settled(page);
-  assert.equal(await page.locator('#chat-message').inputValue(),'保留的聊天草稿');
-  assert.equal(await page.locator('#chat-message').evaluate(el=>el===document.activeElement),true,'incoming state lost chat focus');
-  assert.equal(await page.locator('#chat-message').evaluate(el=>el===window.originalChatInput),true,'incoming state replaced a composing chat input');
-  await page.locator('#chat-message').evaluate(el=>{el.dispatchEvent(new CompositionEvent('compositionend',{data:'草稿',bubbles:true}));delete window.originalChatInput;});
+  assert.equal(await page.locator('#chat-input').inputValue(),'保留的聊天草稿');
+  assert.equal(await page.locator('#chat-input').evaluate(el=>el===document.activeElement),true,'incoming state lost chat focus');
+  assert.equal(await page.locator('#chat-input').evaluate(el=>el===window.originalChatInput),true,'incoming state replaced a composing chat input');
+  await page.locator('#chat-input').evaluate(el=>{el.dispatchEvent(new CompositionEvent('compositionend',{data:'草稿',bubbles:true}));delete window.originalChatInput;});
   assert.equal(await page.locator('.chat-bubble>span').last().textContent(),'收到朋友的新消息');
   await closeStagePanel(page);client.chat('聊天气泡与未读提示');await page.locator('.chat-unread').waitFor();
-  await openStagePanel(page,'openChat');assert.equal(await page.locator('#chat-message').inputValue(),'保留的聊天草稿');assert.equal(await page.locator('.chat-unread').count(),0,'reading chat did not clear unread indicator');
+  await openStagePanel(page,'openChat');assert.equal(await page.locator('#chat-input').inputValue(),'保留的聊天草稿');assert.equal(await page.locator('.chat-unread').count(),0,'reading chat did not clear unread indicator');
   // Browser viewport reduction models the space occupied by a system keyboard;
   // it does not establish behavior of an actual phone or keyboard implementation.
-  await page.setViewportSize({width:390,height:430});await page.locator('#chat-message').focus();await settled(page);await dialogFits(page);
-  const input=await page.locator('#chat-message').boundingBox();assert.ok(input.y>=0&&input.y+input.height<=430,'chat input outside reduced viewport');
+  await page.setViewportSize({width:390,height:430});await page.locator('#chat-input').focus();await settled(page);await chatPanelFits(page);
+  const input=await page.locator('#chat-input').boundingBox();assert.ok(input.y>=0&&input.y+input.height<=430,'chat input outside reduced viewport');
   await page.screenshot({path:'test-results/viewport-chat-keyboard-simulation.png',fullPage:true,scale:'css'});
-  client.chat('缩小视口后继续输入');await settled(page);assert.equal(await page.locator('#chat-message').inputValue(),'保留的聊天草稿');
+  client.chat('缩小视口后继续输入');await settled(page);assert.equal(await page.locator('#chat-input').inputValue(),'保留的聊天草稿');
   await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'发送消息'}).click();await settled(page);assert.equal(client.actions.at(-1).type,'chat');
   await closeStagePanel(page);
 
@@ -216,7 +216,7 @@ try {
     await settled(safePage);await fit(safePage);
     const safeTools=await safePage.locator('#stage-tools').boundingBox(),safeDock=await safePage.locator('#play-dock').boundingBox();
     assert.ok(safeTools.y>=insets.top&&safeTools.x>=insets.left&&safeTools.x+safeTools.width<=viewport.width-insets.right&&safeDock.y+safeDock.height<=viewport.height-insets.bottom,'HUD intersects simulated display bands');
-    await openStagePanel(safePage,'openChat');await dialogFits(safePage);await safePage.screenshot({path:`test-results/viewport-safe-area-${name}-simulation.png`,fullPage:true,scale:'css'});await safe.context.close();
+    await openStagePanel(safePage,'openChat');await chatPanelFits(safePage);await safePage.screenshot({path:`test-results/viewport-safe-area-${name}-simulation.png`,fullPage:true,scale:'css'});await safe.context.close();
   }
   assert.deepEqual(errors,[]);await writeFile(`test-results/viewport-stage-${process.env.VIEWPORT_PHASE==='interactions'?'interaction-':''}results.json`,JSON.stringify({environment:{node:process.version,platform:process.platform,chromium:browser.version(),scope:'Chromium desktop and touch/viewport simulations; no physical device verification'},results},null,2)+'\n');
   console.log('viewport: required discard/trade/steal, modal drafts/focus/composing-node identity, invalid-trade feedback, simulated keyboard, 2 CDP safe-area cases, internal scrolling, pause and 2D/3D gestures passed');

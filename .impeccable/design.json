@@ -165,7 +165,8 @@
       "--duration-2": "180ms",
       "--duration-3": "240ms",
       "--ease": "cubic-bezier(.2,.7,.3,1)",
-      "--touch-size": "44px"
+      "--touch-size": "44px",
+      "--ui-touch-size": "var(--touch-size)"
     },
     "reducedMotion": {
       "query": "(prefers-reduced-motion: reduce)",

@@ -29,10 +29,10 @@ try{
     await page.locator('#home-dock [data-action="openCreate"]').click();
     await page.locator('#create-dialog #create-room').click();await page.locator('.waiting-banner').waitFor();
     assert.equal(await page.locator('[data-action="openChat"]').count(),domestic?0:1);
-    assert.equal(await page.locator('#chat-form,.chat-unread,#chat-messages').count(),0);
+    assert.equal(await page.locator('#room-chat,#chat-form,.chat-unread,#chat-messages,.chat-preview').count(),0);
     if(domestic){assert.equal(await page.locator('[data-action="newNickname"]').isVisible(),false);assert.ok(NICKNAMES.map(n=>n.name).includes(await page.locator('.circle-face').textContent()));}
     else{
-      await openStagePanel(page,'openChat');await page.locator('#chat-message').fill('海外聊天保留');await page.locator('#chat-form button').click();await page.locator('#chat-messages').getByText('海外聊天保留',{exact:true}).waitFor();await page.locator('[data-action="closeStagePanel"]').click();
+      await openStagePanel(page,'openChat');await page.locator('#chat-input').fill('海外聊天保留');await page.locator('#chat-form button').click();await page.locator('#chat-messages').getByText('海外聊天保留',{exact:true}).waitFor();await page.locator('[data-action="closeChat"]').click();
     }
     await page.locator('[data-action="addBot"]').click();await page.waitForFunction(()=>document.querySelectorAll('.player-circle').length===2);
     await page.locator('[data-action="addBot"]').click();await page.waitForFunction(()=>document.querySelectorAll('.player-circle').length===3);
@@ -46,7 +46,7 @@ try{
     await page.waitForFunction(()=>!document.querySelector('dialog[open]')&&!history.state?.catanOverlay);
     const identity=await page.evaluate(()=>JSON.parse(localStorage.getItem('catan:last')));
     await page.reload();await page.locator('.turn-banner').waitFor();assert.equal((await page.evaluate(()=>JSON.parse(localStorage.getItem('catan:last')))).token,identity.token);
-    if(domestic){assert.equal(await page.locator('[data-action="openChat"],#chat-message').count(),0);assert.ok(!await page.locator('body').innerText().then(t=>t.includes('旧自由昵称')));}
+    if(domestic){assert.equal(await page.locator('[data-action="openChat"],#chat-input').count(),0);assert.ok(!await page.locator('body').innerText().then(t=>t.includes('旧自由昵称')));}
     const controls=await page.locator('#stage-tools button:visible,#play-dock button:visible').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};}));
     assert.ok(controls.every(r=>r.x>=-1&&r.y>=-1&&r.x+r.w<=viewport.width+1&&r.y+r.h<=viewport.height+1));
     assert.deepEqual(errors,[]);await context.close();

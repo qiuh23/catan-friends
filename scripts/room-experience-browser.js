@@ -116,10 +116,10 @@ try {
   await owner.wait(s=>s.phase==='roll');
   for(const client of [host,...peers])assert.ok(client.state.players.filter(p=>p.id!==client.state.me).every(p=>p.hand===undefined&&p.dev===undefined));
   assert.equal(await host.page.locator('#stage-dialog[open]').count(),0);
-  await openStagePanel(host.page,'openChat');await host.page.locator('#chat-message').fill('暂存的交易想法');await closeStagePanel(host.page);
-  await openStagePanel(owner.page,'openChat');await owner.page.locator('#chat-message').fill('一起开拓');await owner.page.getByRole('button',{name:'发送消息'}).click();
+  await openStagePanel(host.page,'openChat');await host.page.locator('#chat-input').fill('暂存的交易想法');await closeStagePanel(host.page);
+  await openStagePanel(owner.page,'openChat');await owner.page.locator('#chat-input').fill('一起开拓');await owner.page.getByRole('button',{name:'发送消息'}).click();
   await host.page.locator('.chat-unread').waitFor();
-  await openStagePanel(host.page,'openChat');assert.equal(await host.page.locator('#chat-message').inputValue(),'暂存的交易想法');
+  await openStagePanel(host.page,'openChat');assert.equal(await host.page.locator('#chat-input').inputValue(),'暂存的交易想法');
   await closeStagePanel(host.page);await openStagePanel(owner.page,'openSettings');
   await owner.page.getByRole('button',{name:'转交房主',exact:true}).click();await owner.page.locator('#transfer-choice').selectOption(host.state.me);await confirm(owner,'确认转交');
   await host.wait(s=>s.room.hostId===s.me);assert.equal(await owner.page.getByRole('button',{name:'解散房间',exact:true}).count(),0);
