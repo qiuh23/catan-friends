@@ -119,6 +119,7 @@
     flex: none;
   }
   :root {
+    --visual-height: 100vh;
     --visual-height: 100dvh;
     --visual-top: 0px;
     --ui-border: var(--chart-border);
@@ -126,7 +127,6 @@
     --ui-space: var(--space-1);
     --ui-space-2: var(--space-2);
     --ui-space-3: var(--space-3);
-    --ui-touch-size: var(--touch-size);
     --ui-duration: var(--duration-2);
     font-family: var(--font);
     font-variant-numeric: tabular-nums;

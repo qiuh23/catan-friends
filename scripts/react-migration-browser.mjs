@@ -42,8 +42,8 @@ async function fits(locator,label) {
   assert.ok(box.left>=-1&&box.top>=-1&&box.right<=box.w+1&&box.bottom<=box.h+1,`${label} is clipped`);
   assert.ok(box.hit,`${label} is covered`);
 }
-async function outside(page,{required=false}={}) {
-  const point=await page.locator('#stage-dialog').evaluate(node=>{
+async function outside(page,{required=false,panel='#stage-dialog'}={}) {
+  const point=await page.locator(panel).evaluate(node=>{
     const r=node.getBoundingClientRect();
     return [[2,2],[innerWidth-2,2],[2,innerHeight-2],[innerWidth-2,innerHeight-2]]
       .find(([x,y])=>x<r.left||x>r.right||y<r.top||y>r.bottom);
@@ -51,7 +51,7 @@ async function outside(page,{required=false}={}) {
   assert.ok(point,'No exposed dialog backdrop');
   await page.mouse.click(...point);
   if(required)assert.equal(await page.locator('#stage-dialog').isVisible(),true,'Required decision dismissed by backdrop');
-  else await page.locator('#stage-dialog').waitFor({state:'hidden'});
+  else await page.locator(panel).waitFor({state:'hidden'});
 }
 async function canvasHandle(page) {
   await page.locator('#board canvas[data-camera]').waitFor();
@@ -153,28 +153,28 @@ async function tradeDrafts(client,label) {
 async function chatAcknowledgement(client,canvas,label) {
   const p=client.page;
   if(edition==='cn') {
-    assert.equal(await p.locator('[data-action="openChat"],#chat-message').count(),0);
+    assert.equal(await p.locator('[data-action="openChat"],#chat-input').count(),0);
     return {disabled:true};
   }
   await openStagePanel(p,'openChat');
-  await p.locator('#chat-message').fill('提交的消息');
+  await p.locator('#chat-input').fill('提交的消息');
   client.wire.holdChat=true;
   await p.locator('#chat-form button').click();
   await eventually(()=>client.wire.held.length,n=>n===1,'Chat ACK was not held');
   assert.equal(await p.locator('#chat-form button').isDisabled(),true);
-  await p.locator('#chat-message').fill('确认期间继续编辑的草稿');
-  await p.locator('#chat-message').evaluate(node=>node.setSelectionRange(3,7));
+  await p.locator('#chat-input').fill('确认期间继续编辑的草稿');
+  await p.locator('#chat-input').evaluate(node=>node.setSelectionRange(3,7));
   client.chat('对手快照不会打断你的输入');
   await p.locator('#chat-messages').filter({hasText:'对手快照不会打断你的输入'}).waitFor();
-  assert.equal(await p.locator('#chat-message').inputValue(),'确认期间继续编辑的草稿');
-  assert.deepEqual(await p.locator('#chat-message').evaluate(node=>({focused:document.activeElement===node,start:node.selectionStart,end:node.selectionEnd})),{focused:true,start:3,end:7});
+  assert.equal(await p.locator('#chat-input').inputValue(),'确认期间继续编辑的草稿');
+  assert.deepEqual(await p.locator('#chat-input').evaluate(node=>({focused:document.activeElement===node,start:node.selectionStart,end:node.selectionEnd})),{focused:true,start:3,end:7});
   await sameCanvas(p,canvas,'Chat snapshot');
   client.releaseChat();
   await eventually(()=>p.locator('#chat-form button').isEnabled(),Boolean,'Chat remained busy after ACK');
-  assert.equal(await p.locator('#chat-message').inputValue(),'确认期间继续编辑的草稿','Chat ACK erased a new draft');
+  assert.equal(await p.locator('#chat-input').inputValue(),'确认期间继续编辑的草稿','Chat ACK erased a new draft');
   await screenshot(p,`${label}-chat`);
-  await outside(p);await openStagePanel(p,'openChat');
-  assert.equal(await p.locator('#chat-message').inputValue(),'确认期间继续编辑的草稿');
+  await outside(p,{panel:'#room-chat'});await openStagePanel(p,'openChat');
+  assert.equal(await p.locator('#chat-input').inputValue(),'确认期间继续编辑的草稿');
   await outside(p);await sameCanvas(p,canvas,'Chat close and reopen');
   return {delayedAcknowledgement:true,newDraftRetained:true,focusAndSelectionRetained:true};
 }

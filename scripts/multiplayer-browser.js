@@ -43,7 +43,7 @@ try{
   // The retained controller still owns real room actions and confirmation.
   await clickStageMenuItem(a.page,'pauseGame');await a.page.locator('[data-action=confirmRoomDialog]').click();
   for(const client of clients)await client.wait(s=>s.room.paused);
-  await openStagePanel(a.page,'openChat');await openStagePanel(b.page,'openChat');await a.page.locator('#chat-message').fill('今晚一起开拓！');await a.page.getByRole('button',{name:'发送消息'}).click();await b.page.getByText('今晚一起开拓！',{exact:false}).waitFor();
+  await openStagePanel(a.page,'openChat');await openStagePanel(b.page,'openChat');await a.page.locator('#chat-input').fill('今晚一起开拓！');await a.page.getByRole('button',{name:'发送消息'}).click();await b.page.getByText('今晚一起开拓！',{exact:false}).waitFor();
   await closeStagePanel(a.page);await clickStageMenuItem(a.page,'resumeGame');
   for(const client of clients)await client.wait(s=>!s.room.paused&&s.phase==='roll');
   for(const [from,to]of [[a,b],[b,a]]){

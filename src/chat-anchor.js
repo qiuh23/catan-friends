@@ -1,12 +1,59 @@
+export function resolveChatTrigger(chatButton, menuToggle) {
+  return chatButton?.getClientRects().length ? chatButton : menuToggle;
+}
+
+function chatViewportBounds(viewport, safe) {
+  return {
+    left: viewport.offsetLeft + Math.max(8, safe.left),
+    top: viewport.offsetTop + Math.max(8, safe.top),
+    right: viewport.offsetLeft + viewport.width - Math.max(8, safe.right),
+    bottom: viewport.offsetTop + viewport.height - Math.max(8, safe.bottom),
+  };
+}
+
+function chatSafeArea(element) {
+  const style = getComputedStyle(element);
+  return Object.fromEntries(['left', 'top', 'right', 'bottom'].map(edge =>
+    [edge, parseFloat(style.getPropertyValue(`--chat-safe-${edge}`)) || 0]));
+}
+
+const chatViewport = () => window.visualViewport ?? {
+  offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight, scale: 1,
+};
+
+export function chatPanelPlacement(anchor, panelWidth, viewport, layoutHeight, safe) {
+  const {left, top, right, bottom} = chatViewportBounds(viewport, safe);
+  const compact = viewport.scale === 1 && layoutHeight - viewport.height > 80;
+  const availableHeight = Math.max(0, bottom - top);
+  const width = Math.max(0, right - left);
+  const x = Math.max(left, Math.min(anchor.right, right) - Math.min(panelWidth, width));
+  // Keep enough room for the composer even when a panned viewport clips the trigger.
+  const y = compact ? top : Math.max(top, Math.min(anchor.bottom + 8, bottom - Math.min(160, availableHeight)));
+  return {
+    x, y, width, height: Math.max(0, bottom - y), compact,
+    keyboardOffset: compact ? Math.max(0, layoutHeight - viewport.offsetTop - viewport.height) : 0,
+  };
+}
+
+export function anchorChatPanel(panel, trigger) {
+  if (!panel || !trigger?.getClientRects().length) return;
+  const viewport = chatViewport(), safe = chatSafeArea(panel);
+  const {left, right} = chatViewportBounds(viewport, safe);
+  panel.style.maxWidth = `${Math.max(0, right - left)}px`;
+  const placement = chatPanelPlacement(trigger.getBoundingClientRect(), panel.getBoundingClientRect().width, viewport, innerHeight, safe);
+  panel.dataset.compact = String(placement.compact);
+  panel.style.left = `${placement.x}px`;
+  panel.style.top = placement.compact ? 'auto' : `${placement.y}px`;
+  panel.style.setProperty('--chat-available-height', `${placement.height}px`);
+  panel.style.setProperty('--chat-keyboard-offset', `${placement.keyboardOffset}px`);
+}
+
 // Place a bounded preview beside its actual trigger, avoiding public status
 // and action controls. Compact docks may use a narrower single-line preview.
 export function anchorChatPreview(preview, trigger, blocked=[]) {
   if(!preview?.firstElementChild)return;
   if(!trigger?.isConnected || !trigger.getClientRects().length){preview.style.visibility='hidden';return;}
-  const viewport=visualViewport,style=getComputedStyle(preview);
-  const pad=edge=>Math.max(8,parseFloat(style.getPropertyValue(`--chat-safe-${edge}`))||0);
-  const left=(viewport?.offsetLeft||0)+pad('left'),top=(viewport?.offsetTop||0)+pad('top');
-  const right=(viewport?.offsetLeft||0)+(viewport?.width||innerWidth)-pad('right'),bottom=(viewport?.offsetTop||0)+(viewport?.height||innerHeight)-pad('bottom');
+  const {left,top,right,bottom}=chatViewportBounds(chatViewport(),chatSafeArea(preview));
   const anchor=trigger.getBoundingClientRect(),gap=10;
   for(const desired of [236,196,156,104]) {
     preview.dataset.compact=String(desired<150);

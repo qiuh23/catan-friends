@@ -81,19 +81,6 @@
     padding: 9px 0;
   }
   .activity-log p:last-child { color: var(--ink); }
-  .chat-section { margin-top: 26px; }
-  .chat-section h2 { font-size: 14px; margin-bottom: 12px; }
-  .chat-log { max-height: 160px; overflow-y: auto; margin-bottom: 10px; }
-  .chat-log p {
-    font-size: 11px;
-    line-height: 1.8;
-    margin-bottom: 7px;
-    overflow-wrap: anywhere;
-  }
-  .chat-log strong { font-weight: 600; }
-  #chat-form { display: flex; gap: 6px; }
-  #chat-message { font-size: 11px; background: var(--paper); border: 0; }
-  #chat-form .square { background: var(--surface-alt); width: 36px; }
   .choice-panel { margin-bottom: 25px; }
   .choice-panel h2 { font-size: 18px; }
   .choice-panel p { font-size: 12px; color: var(--muted); margin: 8px 0 16px; }
@@ -180,6 +167,7 @@
     inset: 0;
     display: block;
     width: 100%;
+    height: 100vh;
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
@@ -206,20 +194,6 @@
     background: var(--ui-brass);
     border: 1px solid var(--ui-paper);
   }
-  .badge {
-    position: absolute;
-    top: 0;
-    right: 0;
-    min-width: 17px;
-    height: 17px;
-    display: grid;
-    place-items: center;
-    background: var(--brick);
-    color: var(--paper);
-    border-radius: var(--radius-sm);
-    padding: 0 3px;
-    font-size: 11px;
-  }
   #stage-dialog-content .choice-panel { margin: 0; max-width: none; }
   #stage-dialog-content .choice-panel > .panel-heading { display: none; }
   #stage-dialog-content .choice-panel > h2 { display: none; }
@@ -229,29 +203,9 @@
   #stage-dialog-content .player-info strong { font-size: 14px; }
   #stage-dialog-content .player-info > span { font-size: 12px; white-space: normal; }
   #stage-dialog-content .score small { display: inline; }
-  #stage-dialog-content .chat-section {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  #stage-dialog-content .chat-log {
-    max-height: min(46dvh,380px);
-    overflow-y: auto;
-    margin: 0;
-    padding: 2px;
-  }
-  #stage-dialog-content .chat-log p, #stage-dialog-content .activity-log p { font-size: 13px; }
+  #stage-dialog-content .activity-log p { font-size: 13px; }
   #stage-dialog-content .activity-log { max-height: none; overflow: visible; }
-  #stage-dialog-content #chat-form {
-    position: sticky;
-    bottom: -1px;
-    padding: 4px 0;
-    flex: none;
-  }
   #stage-dialog-content input, #stage-dialog-content select { font-size: 16px; min-height: 44px; }
-  #stage-dialog-content #chat-message { font-size: 16px; }
-  #stage-dialog-content #chat-form button { min-width: 44px; }
   #stage-dialog-content .development-hand { max-height: none; justify-content: flex-start; margin: 0 0 16px; }
   #stage-dialog-content .development-hand button {
     min-height: 44px;
@@ -310,17 +264,6 @@
     color: var(--muted);
     line-height: 1.7;
   }
-  .chat-report {
-    font: inherit;
-    font-size: 12px;
-    padding: .15rem .35rem;
-    min-height: 24px;
-    background: transparent;
-    color: var(--muted);
-    border: 0;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
   .die-face { display: block; width: 100%; height: 100%; }
   #stage-dialog-content .game-goal {
     display: flex;
@@ -370,46 +313,6 @@
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 40%, transparent);
   }
   #stage-dialog-content .player .score b { font-size: 24px; }
-  .chat-section .chat-footer { display: flex; justify-content: flex-end; margin-top: -8px; }
-  .chat-footer .text-button { font-size: 11px; min-height: 32px; padding: 4px; }
-  #stage-dialog-content .chat-log .chat-bubble {
-    display: grid;
-    grid-template-columns: minmax(0,1fr) auto;
-    gap: 3px 10px;
-    margin: 0 0 10px;
-    padding: 9px 11px;
-    border: 1px solid var(--line);
-    border-radius: 11px 11px 11px 3px;
-    background: var(--surface-alt);
-  }
-  .chat-bubble > strong { font-size: 11px; color: var(--ink); }
-  .chat-bubble > span {
-    grid-column: 1/-1;
-    grid-row: 2;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  #stage-dialog-content .chat-bubble .chat-report {
-    grid-column: 2;
-    grid-row: 1;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 24px;
-    padding: 0;
-    text-decoration: none;
-    color: var(--muted);
-  }
-  .chat-report small { font-size: 11px; font-variant-numeric: tabular-nums; }
-  .chat-empty {
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 10px;
-    width: 100%;
-    color: var(--muted);
-    min-height: 125px;
-  }
   .hand-empty {
     display: grid;
     justify-items: center;
@@ -419,7 +322,7 @@
     width: 100%;
     color: var(--muted);
   }
-  #stage-dialog-content .chat-empty p, .hand-empty p { font-size: 12px; margin: 0; }
+  .hand-empty p { font-size: 12px; margin: 0; }
   #stage-dialog-content .development-hand button > small {
     position: absolute;
     top: 4px;
@@ -543,7 +446,7 @@
     font-family: var(--font-display);
     font-variant-numeric: tabular-nums;
   }
-  #stage-dialog-content #chat-form, .decision-submit { background: var(--ui-paper); border-top-color: var(--chart-rule); }
+  .decision-submit { background: var(--ui-paper); border-top-color: var(--chart-rule); }
   .at-table .hand-gain-strip {
     position: absolute;
     left: 50%;
@@ -793,8 +696,6 @@
     .score small { display: none; }
     .activity-log { max-height: 170px; }
     .activity-log p { font-size: 12px; }
-    .chat-log p { font-size: 12px; }
-    .chat-section { margin-top: 0; }
     .choice-panel h3 { margin-top: 18px; }
     .choice-panel:has(form) { scroll-margin-top: 12px; }
     .player-management { flex-direction: row; }
@@ -843,6 +744,23 @@
     background: var(--paper-grain), var(--ui-surface);
     box-shadow: var(--shadow-1);
     pointer-events: auto;
+  }
+  .chat-unread {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    display: grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding-inline: var(--space-1);
+    border-radius: var(--radius-pill);
+    background: var(--brick);
+    color: var(--on-accent);
+    font-size: var(--font-size-11);
+    font-weight: var(--font-weight-700);
+    line-height: 1;
+    pointer-events: none;
   }
   .stage-primary .lobby-family-mark { display: none; }
   .playing :is(.stage-icon-btn, .lobby-return-button, .hub-trigger, .task-shortcut, .hand-entry, .hand-limit-alert, .placing-cancel-pill, .offer-alert-pill, .turn-actions > button)::after {
@@ -1132,7 +1050,6 @@
   @media (orientation: landscape) and (max-height: 600px) {
     .waiting-actions button { min-height: 44px; padding: 7px 12px; }
     #stage-dialog-content .player { padding: 9px 8px; }
-    .chat-empty { min-height: 70px; }
     @media (min-width: 640px) {
       .stage-bottom { flex-flow: row wrap; justify-content: center; align-items: end; gap: 12px; }
       .playing:not(.is-placing) .stage-bottom:has(#hand .hand-tray):has(#play-dock > *) {

@@ -41,16 +41,16 @@ try{
   await toggleBoard(starter.page,'切换二维棋盘');
   for(const [index,player] of senders.entries()){
     await openStagePanel(player.page,'openChat');
-    await player.page.locator('#chat-message').fill(`落子时同时发送 ${index+1}`);
+    await player.page.locator('#chat-input').fill(`落子时同时发送 ${index+1}`);
   }
   await Promise.all([starter.page.locator('#board [data-id]').first().click(),
     ...senders.map(player=>player.page.getByRole('button',{name:'发送消息'}).click())]);
   await a.wait(s=>s.phase==='setup-road'&&s.chat.length===2);await b.wait(s=>s.chat.length===2);assert.equal(app.rooms.get(room).record.chat.length,2);
-  await openStagePanel(a.page,'openChat');await a.page.locator('#chat-message').fill('失败时保留输入');await a.page.evaluate(()=>window.__failNextChat=true);await a.page.getByRole('button',{name:'发送消息'}).click();
-  await a.page.getByText('消息发送失败，请稍后重试。',{exact:true}).waitFor();assert.equal(await a.page.locator('#chat-message').inputValue(),'失败时保留输入');
-  await a.page.locator('#chat-message').fill('等待确认的消息');await a.page.evaluate(()=>window.__delayNextChat=true);await a.page.getByRole('button',{name:'发送消息'}).click();assert.equal(await a.page.locator('#chat-message').inputValue(),'等待确认的消息');await a.page.locator('#chat-message').fill('确认期间新写的草稿');
-  await a.wait(s=>s.chat.some(message=>message.text==='等待确认的消息'));await a.page.waitForFunction(()=>!document.querySelector('#chat-form button').disabled);assert.equal(await a.page.locator('#chat-message').inputValue(),'确认期间新写的草稿');
-  await a.page.locator('#chat-message').fill('成功后清空');await a.page.getByRole('button',{name:'发送消息'}).click();await a.page.waitForFunction(()=>document.querySelector('#chat-message').value==='');
+  await openStagePanel(a.page,'openChat');await a.page.locator('#chat-input').fill('失败时保留输入');await a.page.evaluate(()=>window.__failNextChat=true);await a.page.getByRole('button',{name:'发送消息'}).click();
+  await a.page.getByText('消息发送失败，请稍后重试。',{exact:true}).waitFor();assert.equal(await a.page.locator('#chat-input').inputValue(),'失败时保留输入');
+  await a.page.locator('#chat-input').fill('等待确认的消息');await a.page.evaluate(()=>window.__delayNextChat=true);await a.page.getByRole('button',{name:'发送消息'}).click();assert.equal(await a.page.locator('#chat-input').inputValue(),'等待确认的消息');await a.page.locator('#chat-input').fill('确认期间新写的草稿');
+  await a.wait(s=>s.chat.some(message=>message.text==='等待确认的消息'));await a.page.waitForFunction(()=>!document.querySelector('#chat-form button').disabled);assert.equal(await a.page.locator('#chat-input').inputValue(),'确认期间新写的草稿');
+  await a.page.locator('#chat-input').fill('成功后清空');await a.page.getByRole('button',{name:'发送消息'}).click();await a.page.waitForFunction(()=>document.querySelector('#chat-input').value==='');
   const message=app.rooms.get(room).record.chat.find(message=>message.text==='成功后清空');await a.page.locator(`[data-report-message="${message.id}"]`).click();await a.page.getByText('qiutian0808@163.com · 用邮件举报',{exact:true}).waitFor();assert.match(await a.page.locator('#report-copy').innerText(),new RegExp(message.name));
   await a.page.screenshot({path:'test-results/report-desktop.png'});await a.page.getByRole('button',{name:'关闭举报说明'}).click();
   for(const viewport of [{width:390,height:844},{width:844,height:390}]){
@@ -58,7 +58,7 @@ try{
     const rect=await a.page.locator('#report-dialog').boundingBox();assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.width<=viewport.width+1&&rect.y+rect.height<=viewport.height+1);assert.ok(await a.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await a.page.screenshot({path:`test-results/report-${viewport.width}.png`});await a.page.getByRole('button',{name:'关闭举报说明'}).click();
   }
-  const history=app.rooms.get(room).record.chat.map(message=>message.id);await a.page.reload();await a.wait(s=>s.chat.length===history.length);await a.page.locator('[data-action="openChat"]').waitFor();await openStagePanel(a.page,'openChat');await a.page.locator('#chat-messages [data-message-id]').first().waitFor();
+  const history=app.rooms.get(room).record.chat.map(message=>message.id);await a.page.reload();await a.wait(s=>s.chat.length===history.length);await a.page.locator('[data-action="openChat"]').waitFor({state:'attached'});await openStagePanel(a.page,'openChat');await a.page.locator('#chat-messages [data-message-id]').first().waitFor();
   assert.deepEqual(await a.page.locator('#chat-messages [data-message-id]').evaluateAll(nodes=>nodes.map(node=>node.dataset.messageId)),history);
   await closeStagePanel(a.page);await openStagePanel(a.page,'openSettings');await a.page.getByRole('button',{name:'隐私 / 举报',exact:true}).click();await a.page.getByRole('button',{name:'关闭举报说明'}).click();
   assert.deepEqual(errors,[]);console.log('Chat/report browser passed: three players, simultaneous placement and chat, send failure preservation, edits during acknowledgement, exact history on refresh, menu/message reporting, confirmed mail/90-day policy, desktop/portrait/landscape fit.');

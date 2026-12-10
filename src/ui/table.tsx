@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { QualityChoice } from "./quality";
 import { RESOURCES, LABELS, total } from "../../shared/board.js";
 import { COSTS, DEV_NAMES, SHORT_LABELS } from "../../shared/game.js";
@@ -15,6 +16,7 @@ import {
 } from "./types";
 import { GamePanel, PlayerList, RoomSettings, ResultPanel } from "./entry";
 import { TradePanel } from "./commerce";
+import { DOMESTIC } from "../site-config.js";
 
 const resources = RESOURCES as Resource[];
 const shortLabels = SHORT_LABELS as Record<Resource, string>;
@@ -26,6 +28,8 @@ export function StageTools({ model: m }: { model: RoomModel }) {
   const canPause = m.isHost && s.board && s.phase !== "lobby" && s.phase !== "finished";
   const showCode = !s.room?.practice && m.publicCode;
   const viewLabel = m.flat ? "视角：切至 3D" : "视角：切至 2D";
+  const unread = !DOMESTIC && !m.domestic ? m.unreadChat : 0;
+  const unreadBadge = unread > 99 ? "99+" : unread;
   return (
     <>
       <div className="stage-primary">
@@ -35,15 +39,16 @@ export function StageTools({ model: m }: { model: RoomModel }) {
       <div className="stage-utilities">
         {m.cameraMoved && s.board && (
           <Button id="camera-reset" action="overview" className="stage-icon-btn camera-reset-btn"
-            aria-label="复位棋盘视角" title="复位视角">
+            aria-label="复位视角" title="复位视角">
             <Icon name="focus" />
           </Button>
         )}
         <Button id="stage-menu-toggle" action="toggleStageMenu" className="stage-icon-btn"
           aria-haspopup="menu" aria-expanded={m.stageMenuOpen} aria-controls="stage-menu"
-          aria-label="更多对局工具" title="更多对局工具">
+          aria-label={unread ? `更多对局工具，${unread} 条未读消息` : "更多对局工具"}
+          title="更多对局工具">
           <Icon name="menu" />
-          {!m.domestic && m.unreadChat > 0 && <span className="chat-unread badge">{m.unreadChat}</span>}
+          {unread > 0 && <span className="chat-unread" aria-hidden="true">{unreadBadge}</span>}
           {paused && <span className="paused-dot" role="img" aria-label="对局已暂停" title="对局已暂停" />}
         </Button>
         <div id="stage-menu" className="stage-menu" role="menu" aria-label="更多对局工具" hidden={!m.stageMenuOpen}>
@@ -52,10 +57,10 @@ export function StageTools({ model: m }: { model: RoomModel }) {
               <span>房间码 {m.publicCode}</span><Icon name={m.codeCopied ? "check" : "copy"} />
             </Button>
           )}
-          {!m.domestic && (
-            <Button action="openChat" role="menuitem" aria-haspopup="dialog">
+          {!DOMESTIC && !m.domestic && (
+            <Button action="openChat" role="menuitem" aria-haspopup="dialog" aria-controls={m.chatOpen ? "room-chat" : undefined}>
               <Icon name="chat" /><span>围桌聊聊</span>
-              {m.unreadChat > 0 && <span className="menu-badge">{m.unreadChat}</span>}
+              {unread > 0 && <span className="menu-badge">{unreadBadge}</span>}
             </Button>
           )}
           <Button action="openLog" role="menuitem" aria-haspopup="dialog">
@@ -542,29 +547,37 @@ function DevelopmentPanel({ model: m }: { model: RoomModel }) {
     </>
   );
 }
-export function ChatPanel({ model: m }: { model: RoomModel }) {
+export const ChatPanel = /* @__PURE__ */ memo(function ChatPanel({ messages, canSend }: { messages: GameView["chat"]; canSend: boolean }) {
   return (
-    <section className="chat-section">
+    <section id="room-chat" role="dialog" aria-labelledby="room-chat-title">
+      <div className="chat-heading">
+        <h2 id="room-chat-title">围桌聊聊</h2>
+        <Button action="closeChat" className="square" aria-label="关闭聊天">
+          <Icon name="close" />
+        </Button>
+      </div>
       <div
         id="chat-messages"
         className="chat-log"
         role="log"
+        aria-live="polite"
+        tabIndex={0}
         aria-label="聊天记录"
       >
-        {m.state.chat.length ? (
-          m.state.chat.map((c) => (
+        {messages.length ? (
+          messages.map((c) => (
             <p key={c.id} data-message-id={c.id} className="chat-bubble">
               <strong>{c.name}</strong>
               <span>{c.text}</span>
-              <button
-                type="button"
+              <Button
+                action="openReport"
                 className="chat-report"
                 data-report-message={c.id}
                 aria-label={`举报 ${c.name} 的消息`}
                 title="举报消息"
               >
                 <Icon name="flag" />
-              </button>
+              </Button>
             </p>
           ))
         ) : (
@@ -576,16 +589,18 @@ export function ChatPanel({ model: m }: { model: RoomModel }) {
       </div>
       <form id="chat-form">
         <input
-          id="chat-message"
+          id="chat-input"
           data-persist=""
           maxLength={200}
+          autoComplete="off"
           placeholder="说点什么…"
           aria-label="聊天消息"
         />
         <button
+          type="submit"
           className="square"
           aria-label="发送消息"
-          disabled={m.chatBusy || m.status !== "connected"}
+          disabled={!canSend}
         >
           <Icon name="send" />
         </button>
@@ -598,7 +613,7 @@ export function ChatPanel({ model: m }: { model: RoomModel }) {
       </div>
     </section>
   );
-}
+});
 function Retention({ model: m }: { model: RoomModel }) {
   const room = m.state.room;
   if (!room) return null;
@@ -783,7 +798,6 @@ function RollLedgerCard({
 }
 export function StageContent({ model: m }: { model: RoomModel }) {
   const s = m.state;
-  if (m.stagePanel === "chat" && !m.domestic) return <ChatPanel model={m} />;
   if (m.stagePanel === "players")
     return s.phase === "lobby" ? (
       <PlayerList model={m} />

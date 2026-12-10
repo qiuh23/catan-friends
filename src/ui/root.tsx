@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { COSTS } from "../../shared/game.js";
 import { isPlayableTurn } from "../sound-cues.js";
@@ -11,8 +11,9 @@ import {
   OptionsFields,
   LobbyControls,
 } from "./entry";
-import { StageTools, GameControls, Banner, Hand, StageContent } from "./table";
+import { StageTools, GameControls, Banner, Hand, StageContent, ChatPanel } from "./table";
 import { QualityChoice } from "./quality";
+import { DOMESTIC } from "../site-config.js";
 import type { UIModel, RoomModel, Resource, Build } from "./types";
 
 let snapshot: UIModel;
@@ -90,7 +91,7 @@ function Interface() {
           </section>
           <div className="board-controls">
             {m.code && (
-              <Button action="reset" className="square" aria-label="复位棋盘视角">
+              <Button action="reset" className="square" aria-label="复位视角">
                 <Icon name="reset" />
               </Button>
             )}
@@ -153,6 +154,11 @@ function Interface() {
         <HomeDock model={m} />
         <div id="home-safe-area" aria-hidden="true" />
       </main>
+      {!DOMESTIC && !m.domestic && s && m.chatOpen && createPortal(
+        <ChatPanel messages={s.chat} canSend={!m.chatBusy && m.status === "connected"} />,
+        document.body,
+        `${m.code}:${s.me}`
+      )}
       <section id="quality-hint" className="quality-hint" aria-label="画质建议" hidden={!m.qualityHint}>
         <span role="status">画面卡顿，切换省电？</span>
         <Button action="lowerQuality">降低</Button>

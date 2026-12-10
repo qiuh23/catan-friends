@@ -1,6 +1,6 @@
 // Native dialogs keep focus, Escape and nested-modal semantics. One temporary
-// history entry lets the system Back button dismiss only the topmost window.
-export function installDialogDismissal({beforeOpen=()=>{},beforeClose=()=>{},onStageClose=()=>{},onChange=()=>{},canDismiss=()=>true}={}) {
+// history entry lets the system Back button dismiss the current overlay.
+export function installDialogDismissal({beforeOpen=()=>{},beforeClose=()=>{},onStageClose=()=>{},isPopoverOpen=()=>false,onPopoverClose=()=>{},onChange=()=>{},canDismiss=()=>true}={}) {
   const dialogs=[...document.querySelectorAll('dialog')],order=[];
   let clickedTrigger;
   document.addEventListener('click',event=>{
@@ -11,8 +11,9 @@ export function installDialogDismissal({beforeOpen=()=>{},beforeClose=()=>{},onS
   const top=()=>order.filter(dialog=>dialog.open).at(-1);
   function sync(){
     scheduled=false;onChange();
-    if(top()&&!ownBack&&history.state?.catanOverlay!==marker)history.pushState({...history.state,catanOverlay:marker},'',location.href);
-    else if(!top()&&!ownBack&&history.state?.catanOverlay===marker){ownBack=true;history.back();}
+    const open=top()||isPopoverOpen();
+    if(open&&!ownBack&&history.state?.catanOverlay!==marker)history.pushState({...history.state,catanOverlay:marker},'',location.href);
+    else if(!open&&!ownBack&&history.state?.catanOverlay===marker){ownBack=true;history.back();}
   }
   const schedule=()=>{if(!scheduled){scheduled=true;queueMicrotask(sync);}};
   function dismiss(dialog){beforeClose();if(dialog.id==='stage-dialog')onStageClose();else dialog.close();}
@@ -21,7 +22,7 @@ export function installDialogDismissal({beforeOpen=()=>{},beforeClose=()=>{},onS
     let opener,previousFocus;
     dialog.showModal=(trigger)=>{
       if(dialog.open)return;
-      beforeOpen();
+      beforeOpen(dialog);
       previousFocus=document.activeElement;
       opener=trigger||(clickedTrigger?.closest('#stage-menu[hidden]') ? previousFocus : clickedTrigger)||previousFocus;
       show();
@@ -48,7 +49,13 @@ export function installDialogDismissal({beforeOpen=()=>{},beforeClose=()=>{},onS
   }
   window.addEventListener('popstate',()=>{
     if(ownBack){ownBack=false;history.replaceState(history.state,'',routeURL);schedule();return;}
-    const dialog=top();if(dialog){history.replaceState(history.state,'',routeURL);dismiss(dialog);}schedule();
+    const dialog=top();
+    if(dialog||isPopoverOpen()){
+      history.replaceState(history.state,'',routeURL);
+      if(dialog)dismiss(dialog);
+      else onPopoverClose();
+    }
+    schedule();
   });
-  return {replaceURL(url){routeURL=new URL(url,location.href).href;history.replaceState(history.state,'',routeURL);schedule();}};
+  return {schedule,replaceURL(url){routeURL=new URL(url,location.href).href;history.replaceState(history.state,'',routeURL);schedule();}};
 }

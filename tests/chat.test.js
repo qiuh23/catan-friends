@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Room} from '../shared/room.js';
 import {CHAT_DAYS,DAY} from '../shared/moderation.js';
+import {chatPanelPlacement} from '../src/chat-anchor.js';
 const now=1_000_000;
 function fixture(){const room=new Room(undefined,now),a=room.join('host','甲',now),b=room.join('guest','乙',now);room.presence([a,b],now);return {room,a,b};}
 const message=(room,action,extra={})=>({id:crypto.randomUUID(),revision:room.record.revision,action,...extra});
@@ -33,4 +34,36 @@ test('bounded timestamped reconnect history expires; ordinary messages cannot ev
   room.handle(a,ready,now+220000);assert.equal(room.record.game.players[0].ready,true);assert.equal(room.record.receipts.length,1);
   assert.equal(room.chatHistory(now+220000).length,100);assert.equal(room.chatHistory(now+CHAT_DAYS*DAY+220000).length,0);
   assert.deepEqual(room.snapshot(a,[],now+220000).state.chat,room.chatHistory(now+220000));
+});
+
+const viewport = (width, height, overrides = {}) => ({width,height,offsetLeft:0,offsetTop:0,scale:1,...overrides});
+const safe = {left:0,right:0,top:0,bottom:0};
+
+test('chat sits eight pixels below and right-aligned with the trigger at desktop and short landscape sizes',()=>{
+  for(const [width,height] of [[1440,900],[844,390],[390,844]]){
+    const anchor={right:width-10,bottom:48};
+    const layout=chatPanelPlacement(anchor,350,viewport(width,height),height,safe);
+    assert.equal(layout.y,56);
+    assert.equal(layout.x+350,anchor.right);
+    assert.equal(layout.height,height-8-layout.y);
+    assert.equal(layout.compact,false);
+  }
+});
+
+test('chat clamps to offset visual viewports and safe areas without treating pinch zoom as a keyboard',()=>{
+  const visual=viewport(240,310,{offsetLeft:70,offsetTop:40,scale:1.6});
+  const insets={left:22,right:30,top:13,bottom:20};
+  const layout=chatPanelPlacement({right:365,bottom:12},350,visual,844,insets);
+  assert.deepEqual(layout,{x:92,y:53,width:188,height:277,compact:false,keyboardOffset:0});
+  const low=chatPanelPlacement({right:365,bottom:320},350,visual,844,insets);
+  assert.equal(low.y,170);
+  assert.equal(low.height,160);
+});
+
+test('a visual viewport keyboard shrink above eighty pixels produces a safe bottom dock',()=>{
+  const anchor={right:380,bottom:48};
+  assert.equal(chatPanelPlacement(anchor,350,viewport(390,764),844,safe).compact,false);
+  const layout=chatPanelPlacement(anchor,350,viewport(390,430,{offsetTop:26}),844,{...safe,bottom:20});
+  assert.deepEqual(layout,{x:30,y:34,width:374,height:402,compact:true,keyboardOffset:388});
+  assert.equal(844-layout.keyboardOffset-20,layout.y+layout.height);
 });

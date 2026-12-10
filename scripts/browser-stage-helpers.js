@@ -34,6 +34,10 @@ export async function expandPublicRooms(page) {
 
 // Exercise the same visible controls as players, including the settings drawer.
 export async function closeStagePanel(page) {
+  if (await page.locator('#room-chat').count()) {
+    await page.locator('#room-chat [data-action="closeChat"]').click();
+    await page.locator('#room-chat').waitFor({state:'hidden'});
+  }
   if (await page.locator('#stage-dialog[open]').count()) {
     await page.locator('#stage-dialog .dialog-heading [data-action="closeStagePanel"]').click();
     await page.locator('#stage-dialog[open]').waitFor({state:'hidden'});
@@ -56,7 +60,19 @@ export async function openStagePanel(page, action) {
     if (await page.locator(`#stage-menu [data-action="${action}"]`).count()) await clickStageMenuItem(page, action);
     else await page.locator(`[data-action="${action}"]:visible`).first().click();
   }
-  await page.locator('#stage-dialog[open]').waitFor();
+  await page.locator(action==='openChat'?'#room-chat':'#stage-dialog[open]').waitFor();
+}
+
+export async function chatPanelFits(page) {
+  const panel=page.locator('#room-chat'),box=await panel.boundingBox();
+  const viewport=await page.evaluate(()=>{
+    const v=window.visualViewport;
+    return {left:v.offsetLeft,top:v.offsetTop,right:v.offsetLeft+v.width,bottom:v.offsetTop+v.height};
+  });
+  const close=await panel.locator('[data-action="closeChat"]').boundingBox();
+  assert.ok(box.x>=viewport.left-1&&box.y>=viewport.top-1&&box.x+box.width<=viewport.right+1&&box.y+box.height<=viewport.bottom+1,'chat panel clipped');
+  assert.ok(close.width>=44&&close.height>=44,'chat close target too small');
+  assert.equal(await page.locator('#stage-dialog[open]').count(),0);
 }
 
 export async function toggleBoard(page, label) {

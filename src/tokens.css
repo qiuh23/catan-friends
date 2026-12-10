@@ -110,6 +110,7 @@
   --duration-3: 240ms;
   --ease: cubic-bezier(.2,.7,.3,1);
   --touch-size: 44px;
+  --ui-touch-size: var(--touch-size);
 }
 
 @media (prefers-reduced-motion: reduce) {
