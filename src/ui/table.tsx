@@ -28,6 +28,8 @@ export function StageTools({ model: m }: { model: RoomModel }) {
   const canPause = m.isHost && s.board && s.phase !== "lobby" && s.phase !== "finished";
   const showCode = !s.room?.practice && m.publicCode;
   const viewLabel = m.flat ? "视角：切至 3D" : "视角：切至 2D";
+  const me = s.players?.find((p) => p.id === s.me);
+  const renameRemaining = s.renameRemaining ?? 0;
   const unread = !DOMESTIC && !m.domestic ? m.unreadChat : 0;
   const unreadBadge = unread > 99 ? "99+" : unread;
   return (
@@ -61,6 +63,11 @@ export function StageTools({ model: m }: { model: RoomModel }) {
             <Button action="openChat" role="menuitem" aria-haspopup="dialog" aria-controls={m.chatOpen ? "room-chat" : undefined}>
               <Icon name="chat" /><span>围桌聊聊</span>
               {unread > 0 && <span className="menu-badge">{unreadBadge}</span>}
+            </Button>
+          )}
+          {!DOMESTIC && !m.domestic && s.phase !== "lobby" && me && !me.bot && (
+            <Button action="openRename" role="menuitem" aria-haspopup="dialog" disabled={renameRemaining === 0}>
+              <Icon name="edit" /><span>修改昵称</span><small>{renameRemaining > 0 ? "剩余 1 次" : "已使用"}</small>
             </Button>
           )}
           <Button action="openLog" role="menuitem" aria-haspopup="dialog">
@@ -547,7 +554,13 @@ function DevelopmentPanel({ model: m }: { model: RoomModel }) {
     </>
   );
 }
-export const ChatPanel = /* @__PURE__ */ memo(function ChatPanel({ messages, canSend }: { messages: GameView["chat"]; canSend: boolean }) {
+export const ChatPanel = /* @__PURE__ */ memo(function ChatPanel({ messages, canSend, selfName, canRename, renameRemaining }: {
+  messages: GameView["chat"];
+  canSend: boolean;
+  selfName: string;
+  canRename: boolean;
+  renameRemaining: number;
+}) {
   return (
     <section id="room-chat" role="dialog" aria-labelledby="room-chat-title">
       <div className="chat-heading">
@@ -556,6 +569,14 @@ export const ChatPanel = /* @__PURE__ */ memo(function ChatPanel({ messages, can
           <Icon name="close" />
         </Button>
       </div>
+      {canRename && (
+        <div className="chat-personal">
+          <strong>{selfName}</strong>
+          <Button action="openRename" className="chat-rename-btn" aria-haspopup="dialog" disabled={renameRemaining === 0}>
+            {renameRemaining > 0 ? "修改昵称 · 1 次" : "本局已改名"}
+          </Button>
+        </div>
+      )}
       <div
         id="chat-messages"
         className="chat-log"
@@ -796,8 +817,35 @@ function RollLedgerCard({
     </article>
   );
 }
+function RenamePanel({ currentName, renameRemaining, busy, error }: {
+  currentName: string;
+  renameRemaining: number;
+  busy: boolean;
+  error: string;
+}) {
+  return (
+    <section className="rename-panel">
+      <p>当前昵称：<strong>{currentName}</strong></p>
+      <p id="rename-rule">本局开局后可修改一次昵称（1–16 个字符），修改后全桌同步更新。</p>
+      <form id="rename-form" aria-busy={busy}>
+        <label htmlFor="rename-input">新昵称</label>
+        <input id="rename-input" name="name" type="text" maxLength={16} required
+          autoComplete="nickname" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+          enterKeyHint="done" defaultValue={currentName} readOnly={busy}
+          aria-invalid={error ? true : undefined} aria-describedby={error ? "rename-rule rename-error" : "rename-rule"} />
+        {error && <p id="rename-error" className="form-error" role="alert">{error}</p>}
+        <Button type="submit" className="primary" disabled={busy || renameRemaining === 0}>确认修改昵称</Button>
+      </form>
+    </section>
+  );
+}
 export function StageContent({ model: m }: { model: RoomModel }) {
   const s = m.state;
+  if (!DOMESTIC && !m.domestic && m.stagePanel === "rename" && s.phase !== "lobby") {
+    const me = s.players.find((p) => p.id === s.me);
+    if (me && !me.bot) return <RenamePanel currentName={me.name} renameRemaining={s.renameRemaining ?? 0}
+      busy={m.renameBusy || m.status !== "connected"} error={m.renameError} />;
+  }
   if (m.stagePanel === "players")
     return s.phase === "lobby" ? (
       <PlayerList model={m} />

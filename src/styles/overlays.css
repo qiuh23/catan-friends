@@ -184,6 +184,28 @@
   }
   .chat-heading .square { background: transparent; }
   .chat-heading .square:hover { background: var(--ui-control-hover); }
+  .chat-personal {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-inline-start: var(--space-2);
+    background: var(--ui-surface-alt);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    font-size: var(--font-size-13);
+  }
+  .chat-personal > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-rename-btn {
+    flex: none;
+    min-height: 32px;
+    padding: var(--space-1) var(--space-2);
+    border-color: transparent;
+    background: transparent;
+    font-size: var(--font-size-12);
+  }
   #chat-messages {
     flex: 1 1 auto;
     min-height: 0;
@@ -323,6 +345,12 @@
     scrollbar-width: thin;
     scrollbar-color: var(--ui-line) transparent;
   }
+  .rename-panel { display: grid; gap: var(--space-2); }
+  #rename-rule { color: var(--ui-muted); }
+  #rename-form { margin-top: var(--space-2); }
+  #rename-input { font-size: max(1rem, 1em); min-height: 44px; }
+  #rename-form .form-error { margin-top: var(--space-2); color: var(--accent-deep); }
+  #rename-form .primary { width: 100%; margin-top: var(--space-3); }
   #stage-feedback:empty { display: none; }
   #stage-feedback {
     flex: none;

@@ -36,15 +36,20 @@ function declarations(selector, viewport) {
   return result;
 }
 
-test('every UI font declaration uses the nine px steps and standard weights', () => {
+test('UI uses the nine font steps and standard weights, with a scalable rename input', () => {
   const steps = new Set([11,12,13,14,16,18,20,24,32].flatMap(n => [n+'px',`var(--font-size-${n})`]));
   for (const {file, root} of sheets) {
-    root.walkDecls('font-size', d => assert.ok(steps.has(d.value) || d.value === 'inherit', `${file}: ${d.parent.selector} ${d.value}`));
+    root.walkDecls('font-size', d => {
+      const scalableInput = d.parent.selector === '#rename-input' && d.value === 'max(1rem, 1em)';
+      assert.ok(steps.has(d.value) || d.value === 'inherit' || scalableInput, `${file}: ${d.parent.selector} ${d.value}`);
+    });
     root.walkDecls('font-weight', d => assert.ok(/^(?:[4-8]00|var\(--font-weight-[4-8]00\))$/.test(d.value), `${file}: ${d.value}`));
     root.walkDecls('font', d => assert.equal(d.value, 'inherit', 'shorthand cannot hide another font scale'));
   }
   assert.equal(declarations('.chat-report', [390,844])['font-size'], 'var(--font-size-12)');
   assert.equal(declarations('.chat-preview span', [390,844])['font-size'], '12px');
+  assert.equal(declarations('#rename-input', [390,844])['font-size'], 'max(1rem, 1em)');
+  assert.equal(declarations('#rename-input', [390,844])['min-height'], '44px');
   assert.equal(declarations('.hand-limit-alert', [390,844])['font-size'], 'var(--font-size-11)');
 });
 

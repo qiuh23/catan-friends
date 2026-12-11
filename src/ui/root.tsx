@@ -35,6 +35,7 @@ function Interface() {
   useLayoutEffect(() => { commitCount++; });
   const editionLabel = m.deploymentStatus === "checking" ? "正在连接服务器" : m.backendId === "local" ? "本地" : m.domestic ? "国内站" : "海外站";
   const activeTurn = m.status === "connected" && isPlayableTurn(s);
+  const chatSelf = !DOMESTIC && !m.domestic && m.chatOpen && s?.players.find((p) => p.id === s.me);
   return (
     <>
       <header className="topbar" hidden={Boolean(s)}>
@@ -155,7 +156,9 @@ function Interface() {
         <div id="home-safe-area" aria-hidden="true" />
       </main>
       {!DOMESTIC && !m.domestic && s && m.chatOpen && createPortal(
-        <ChatPanel messages={s.chat} canSend={!m.chatBusy && m.status === "connected"} />,
+        <ChatPanel messages={s.chat} canSend={!m.chatBusy && m.status === "connected"}
+          selfName={chatSelf ? chatSelf.name : ""} canRename={s.phase !== "lobby" && Boolean(chatSelf && !chatSelf.bot)}
+          renameRemaining={s.renameRemaining ?? 0} />,
         document.body,
         `${m.code}:${s.me}`
       )}

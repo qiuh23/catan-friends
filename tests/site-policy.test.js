@@ -60,6 +60,24 @@ test('global custom names, free chat and replay survive restart',()=>{
   assert.equal(restored.handle(id,{id:'hello',action:{type:'chat',text:'自由聊天'}}).ok,true);assert.equal(restored.record.chat.length,1);
 });
 
+test('domestic rename and forged nickname commands fail before receipts in the lobby and after start',()=>{
+  const room=new Room(undefined,Date.now(),'cn'),id=room.join('host',undefined,Date.now(),'catan-01');
+  const send=(action,key=crypto.randomUUID())=>room.handle(id,{type:'action',id:key,revision:room.record.revision,action});
+  send({type:'addBot'},'old-success');send({type:'addBot'});
+  for(const started of [false,true]){
+    if(started)send({type:'start'});
+    const fixedName=room.snapshot(id).state.players.find(p=>p.id===id).name;
+    assert.equal(room.snapshot(id).state.renameRemaining,0);
+    const before=structuredClone(room.record);
+    for(const action of [{type:'rename',name:'自定义'},{type:'setName'},{type:'ready',name:'自定义'}]){
+      assert.throws(()=>send(action,'old-success'),/当前站点仅接受本游戏固定昵称编号/);
+    }
+    assert.throws(()=>room.handle(id,{type:'rename',id:'old-success',name:'自定义'}),/当前站点仅接受本游戏固定昵称编号/);
+    assert.deepEqual(room.record,before);
+    assert.equal(room.snapshot(id).state.players.find(p=>p.id===id).name,fixedName);
+  }
+});
+
 test('real domestic HTTP/WebSocket rejects forged names, edition overrides and old communication retries; restart keeps the identity',async()=>{
   const dataDir=await mkdtemp(path.join(os.tmpdir(),'catan-cn-'));let app=await createServer({port:0,dataDir,siteEdition:'cn'});const sockets=[];
   const token=crypto.randomUUID();

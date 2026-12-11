@@ -8,6 +8,10 @@ export default defineConfig(async ({command})=>{
   plugins:[modelAssetPlugin(models)],
   define: {__SITE_EDITION__:JSON.stringify(edition),__MODEL_ASSET_URLS__:JSON.stringify(Object.fromEntries(models.map(e=>[e.logical,e.url])))},
   server: { host: '0.0.0.0', port: 5175, strictPort: true },
-  build: { chunkSizeWarningLimit: 650, rollupOptions: { output: { manualChunks: { three: ['three'] } } } },
+  build: { chunkSizeWarningLimit: 650, rollupOptions: { output: { manualChunks(id) {
+    if(id.endsWith('/node_modules/three/build/three.core.js'))return 'three-core';
+    if(id.includes('/node_modules/three/'))return 'three';
+    if(/\/node_modules\/(react|react-dom|scheduler)\//.test(id))return 'react';
+  } } } },
   };
 });
