@@ -37,6 +37,10 @@ test('Node real sockets: concurrent chat/game, persisted player limits, RNG fail
     room.record.random=createGame({},Array(11).fill(23)).random;
     room.record.game=room.gameAction(room.record.game,room.record.hostId,{type:'start'});
     while(room.record.game.phase.startsWith('setup')){const g=room.record.game;room.record.game=room.gameAction(g,g.players[g.turn].id,botAction(g,g.players[g.turn].id));}
+    const renamedId=c.state.state.me,renameRevision=room.record.revision;
+    assert.equal((await c.request({type:'rename',name:' 领航员 '},{revision:0})).result.type,'ack');
+    const renamed=await a.wait(message=>message.type==='state'&&message.state.players.some(p=>p.id===renamedId&&p.name==='领航员'));
+    assert.equal(renamed.revision,renameRevision);
     // Test-only hook makes the actual atomic-file checkpoint fail after the draw.
     const realHandle=room.handle.bind(room),file=path.join(dataDir,code+'.json'),before=structuredClone(room.record),random=structuredClone(before.random);
     room.handle=(...args)=>{const ack=realHandle(...args);mkdirSync(file+'.tmp');room.handle=realHandle;return ack;};
@@ -46,6 +50,9 @@ test('Node real sockets: concurrent chat/game, persisted player limits, RNG fail
     const afterRoll=structuredClone(room.record);await a.act(failed.envelope.action,failed.envelope);assert.deepEqual(room.record.random,afterRoll.random);
     for(const client of clients)client.close();await app.close();await start();
     const restored=await join(code,tokens[0]);assert.deepEqual(app.rooms.get(code).record.random,afterRoll.random);assert.deepEqual(restored.state.state.dice,afterRoll.game.dice);
+    assert.equal(restored.state.state.players.find(p=>p.id===renamedId).name,'领航员');
+    const rejoined=await join(code,tokens[2]);assert.equal(rejoined.state.state.renameRemaining,0);
+    assert.equal((await rejoined.request({type:'rename',name:'第二次'})).result.message,'本局已修改过昵称。');
     assert.equal((await restored.request({type:'chat',text:'重启后仍限流'})).result.code,'CHAT_LIMITED');
     assert.ok(!restored.state.state.chat.some(message=>message.id===messageId));assert.ok(!JSON.stringify(restored.messages).includes('"random"'));
     await restored.act(failed.envelope.action,failed.envelope);assert.deepEqual(app.rooms.get(code).record.random,afterRoll.random);

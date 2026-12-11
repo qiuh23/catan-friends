@@ -36,7 +36,7 @@ export function addPlayer(g, id, name, bot = false) {
   requireRule(g.players.length < 6, '房间已有 6 位玩家。');
   requireRule(typeof name === 'string' && name.trim().length > 0 && name.trim().length <= 16, '昵称需要 1–16 个字符。');
   requireRule(!g.players.some(p => p.id === id), '该玩家已在房间。');
-  g.players.push({ id, name: name.trim(), color: COLORS.find(c => !g.players.some(p => p.color === c)), bot, ready: bot, hand: emptyHand(), dev: [], knights: 0, roadLength: 0 });
+  g.players.push({ id, name: name.trim(), color: COLORS.find(c => !g.players.some(p => p.color === c)), bot, ready: bot, renameUsed: false, hand: emptyHand(), dev: [], knights: 0, roadLength: 0 });
 }
 function log(g, text, ledger) {
   const entry = { id: (g.log.at(-1)?.id || 0)+1, text };
@@ -44,6 +44,7 @@ function log(g, text, ledger) {
   g.log.push(entry);
   g.log = g.log.slice(-80);
 }
+export { log as appendGameLog };
 function chooseStartingPlayer(g, random) {
   let candidates = g.players.map((_, index) => index);
   // A broken fixture/source must fail atomically, never hang or silently favor
@@ -464,10 +465,12 @@ export function viewFor(g, id) {
     rest.startingPlayer = {index,dice:[dice[0],dice[1]],rounds};
   }
   const profile=ruleProfile(g);
-  return { ...rest, ...(publicPresentation?{presentation:publicPresentation}:{}), options:g.phase==='lobby'?optionsForPlayers(g.options,g.players.length):normalizeOptions(g.options), profile,minPlayers:g.phase==='lobby'?3:profile.minPlayers,maxPlayers:g.phase==='lobby'?6:profile.maxPlayers,primaryTurn:g.primaryTurn??g.turn,pairStep:g.pairStep||'primary',targetPoints:targetPoints(g), harbormaster:g.harbormaster || null, deckCount:deck.length, me:id, legal:legal(g,id), players:players.map(p => {
+  const mePlayer=players.find(p=>p.id===id);
+  const renameRemaining=mePlayer && !mePlayer.bot && !mePlayer.renameUsed ? 1 : 0;
+  return { ...rest, ...(publicPresentation?{presentation:publicPresentation}:{}), options:g.phase==='lobby'?optionsForPlayers(g.options,g.players.length):normalizeOptions(g.options), profile,minPlayers:g.phase==='lobby'?3:profile.minPlayers,maxPlayers:g.phase==='lobby'?6:profile.maxPlayers,primaryTurn:g.primaryTurn??g.turn,pairStep:g.pairStep||'primary',targetPoints:targetPoints(g), harbormaster:g.harbormaster || null, deckCount:deck.length, me:id, renameRemaining, legal:legal(g,id), players:players.map(p => {
     const {hand,dev} = p, publicPlayer={};
     for(const key of ['id','name','nicknameId','nicknameBadge','color','bot','ready','knights','roadLength','harborPoints'])if(p[key]!==undefined)publicPlayer[key]=p[key];
-    return { ...publicPlayer, cards:total(hand), developmentCount:dev.length, points:points(g,p.id,p.id===id || g.phase==='finished'), ...(p.id===id ? {hand,dev} : {}) };
+    return { ...publicPlayer, cards:total(hand), developmentCount:dev.length, points:points(g,p.id,p.id===id || g.phase==='finished'), ...(p.id===id ? {hand,dev,renameUsed:Boolean(p.renameUsed)} : {}) };
   }) };
 }
 

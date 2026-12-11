@@ -35,6 +35,7 @@ const soundPlayer = createSoundPlayer();
 let audioKeys = {}, audioSnapshot = null, turnPulse = false, turnPulseTimer = 0;
 let codeCopied = false, copiedTimer = 0, manualCopy = null, copyAttempt = 0;
 let seenChatIds=new Set(),chatOpen=false,chatBusy=false,chatAttempt=null,reportInfo=null,reportContext='';
+let renameBusy=false,renameError='';
 let roomList={status:'loading',rooms:[],error:'',nextCursor:null,moreStatus:'idle',moreError:''},listRequest=0,terminalMessage='',receivedAt=Date.now(),confirmation=null;
 let previewSeed=17;const preview={board:createBoard(()=>{previewSeed=(previewSeed*1664525+1013904223)>>>0;return previewSeed/4294967296;}),players:[],robber:null,legal:{}};
 const largePreview={...preview,board:createBoard(undefined,{playerExpansion:'five-six-2025'})};
@@ -122,6 +123,23 @@ async function sendChat(event){
     if(inputDrafts.get('chat-input')===raw)inputDrafts.set('chat-input','');
   }catch(error){if(connection===owner){if(error.definitive&&chatAttempt===attempt)chatAttempt=null;toast(error.message);}}
   finally{if(connection===owner){chatBusy=false;render();}}
+}
+async function submitRename(event){
+  event.preventDefault();
+  if(DOMESTIC||stagePanel!=='rename'||status!=='connected'||renameBusy||state?.renameRemaining!==1)return;
+  const owner=connection,name=event.currentTarget.elements.namedItem('name').value,trimmed=name.trim();
+  renameBusy=true;renameError='';render();
+  try{
+    await owner.action({type:'rename',name});
+    if(connection!==owner)return;
+    owner.name=trimmed;
+    storage.set('name',trimmed);
+    const last=storage.get('last');
+    if(last?.code===owner.code)storage.set('last',{...last,name:trimmed});
+    if(stagePanel==='rename')stagePanel='';
+    toast(`昵称已修改为「${trimmed}」`);
+  }catch(error){if(connection===owner)renameError=error.message;}
+  finally{if(connection===owner){renameBusy=false;render();}}
 }
 function renderReport(){render();}
 async function openReport(message){if(DOMESTIC)return;
@@ -691,6 +709,7 @@ function connect(room,token,name){
   try {room=readRoom(room,backendId);}catch(error){return toast(error.message);}
   showcaseInterrupted=false;savedBoardViews.clear();toastQueue.clear();
   connection?.close();bankSnapshotWaiter?.(null);resetRoomCues();clearActionFeedback();feedbackEpoch='';followPaused=false;cameraMoved=false;pendingBuildIntent='';selectedBuild='';clearBuildPrompt();tradeComposing=false;counterOfferId='';panel='';code=room;state=null;seenChatIds=new Set();chatBusy=false;stagePanel='';stageMenuOpen=false;lastTaskKey='';status='connecting';
+  renameBusy=false;renameError='';
   closeEntryDialogs();
   terminalMessage='';if(!DOMESTIC)storage.set('name',name);replaceViewURL(invitationURL(location.origin,code,backendId));
   connection=new Connection(code,token,name,(next,revision)=>{
@@ -705,7 +724,7 @@ function connect(room,token,name){
       storage.set('nicknameId',selectedNickname.id);
     }
     state=next;
-    storage.set('last',{code,token,...(DOMESTIC?{nicknameId:selectedNickname.id}:{name})});
+    storage.set('last',{code,token,...(DOMESTIC?{nicknameId:selectedNickname.id}:{name:mine()?.name??name})});
     storage.set(`token:${code}`,token);
     if(old?.turnNo!==next.turnNo||old?.turn!==next.turn||old?.phase!==next.phase){
       selectedBuild='';clearBuildPrompt();pendingBuildIntent='';
@@ -931,10 +950,10 @@ function prepareStage(task){
   if(stagePanel){stageMenuOpen=false;chatOpen=false;}
   stagePhase=state.phase;
 }
-function stageTitle(){return !state?'':({players:state.phase==='lobby'?`本桌玩家 · ${state.players.length} 人`:'全桌玩家与奖项',log:'岛屿记事',settings:'对局设置',hand:'发展卡与库存',port:'海岸港口',result:'本局结算',decision:requiredTask(state)?.title||(panel==='development'?DEV_NAMES[mine().dev.find(c=>c.id===cardId)?.type]||'发展卡':panel==='trade'?'交换资源':'交换与行动')})[stagePanel]||'';}
+function stageTitle(){return !state?'':({players:state.phase==='lobby'?`本桌玩家 · ${state.players.length} 人`:'全桌玩家与奖项',log:'岛屿记事',settings:'对局设置',hand:'发展卡与库存',port:'海岸港口',result:'本局结算',...(!DOMESTIC?{rename:'修改昵称'}:{}),decision:requiredTask(state)?.title||(panel==='development'?DEV_NAMES[mine().dev.find(c=>c.id===cardId)?.type]||'发展卡':panel==='trade'?'交换资源':'交换与行动')})[stagePanel]||'';}
 function uiModel(){
   const last=storage.get('last');
-  return {state,domestic:DOMESTIC,backendId,deploymentStatus,code,publicCode:displayCode(code),status,statusText:statusText(),busy,stageMenuOpen,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,placingMode:mode(),buildMenuOpen,confirmingDev,shortageBuild,cameraMoved,isPanning,modelStatus,panel,cardId,stagePanel,stageTitle:stageTitle(),selectedPort,tradeView,tradeComposing,counterOfferId,draft:inputDrafts,handGains,diceMotion,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatOpen,chatBusy,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,practiceOptions,practiceCount};
+  return {state,domestic:DOMESTIC,backendId,deploymentStatus,code,publicCode:displayCode(code),status,statusText:statusText(),busy,stageMenuOpen,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,placingMode:mode(),buildMenuOpen,confirmingDev,shortageBuild,cameraMoved,isPanning,modelStatus,panel,cardId,stagePanel,stageTitle:stageTitle(),selectedPort,tradeView,tradeComposing,counterOfferId,draft:inputDrafts,handGains,diceMotion,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatOpen,chatBusy,renameBusy,renameError,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,practiceOptions,practiceCount};
 }
 function syncStage(previousPanel,previousScroll){
   const dialog=$('#stage-dialog'),scroller=$('#stage-dialog-content');
@@ -942,7 +961,13 @@ function syncStage(previousPanel,previousScroll){
   scroller.dataset.panel=stagePanel;
   scroller.scrollTop=previousPanel===stagePanel?previousScroll:panelScroll.get(stagePanel)||0;
   if(!state||!stagePanel){dialog.close();return;}
-  if(!dialog.open&&!$('#room-dialog[open], #rules-dialog[open], #copy-dialog[open], #report-dialog[open]'))dialog.showModal();
+  if(!dialog.open&&!$('#room-dialog[open], #rules-dialog[open], #copy-dialog[open], #report-dialog[open]')){
+    if(!DOMESTIC&&stagePanel==='rename'){
+      dialog.showModal($('#stage-menu-toggle'));
+      const input=$('#rename-input');
+      input?.focus({preventScroll:true});input?.select();
+    }else dialog.showModal();
+  }
 }
 const chatFollowsTail=log=>!log||log.scrollHeight-log.clientHeight-log.scrollTop<32;
 function render({restoredView}={}){
@@ -1005,6 +1030,13 @@ function bindForms(){
     if(!e.currentTarget.querySelector('[type="submit"]').disabled)send({type:'discard',cards:formBundle('discard')});
   };
   if(!DOMESTIC&&$('#chat-form'))$('#chat-form').onsubmit=sendChat;
+  const renameForm=!DOMESTIC&&$('#rename-form');
+  if(renameForm){
+    renameForm.onsubmit=submitRename;
+    renameForm.onkeydown=event=>{
+      if(event.key==='Enter'&&(event.isComposing||event.keyCode===229))event.preventDefault();
+    };
+  }
   if($('#development-form'))$('#development-form').onsubmit=e=>{
     e.preventDefault();
     if(!e.currentTarget.querySelector('[type="submit"]').disabled){
@@ -1149,6 +1181,10 @@ document.addEventListener('click',async e=>{
   if(action==='focusTask'){openStagePanel('decision');$('#decision-panel')?.focus({preventScroll:true});return;}
   if(action==='openChat')return openChat();
   if(action==='closeChat')return closeChat(true);
+  if(action==='openRename'&&!DOMESTIC&&state?.phase!=='lobby'&&state?.renameRemaining===1){
+    const me=mine();
+    if(me&&!me.bot){renameError='';return openStagePanel('rename');}
+  }
   const stageActions={openPlayers:'players',openLog:'log',openSettings:'settings',openHand:'hand',openResult:'result'};
   if(stageActions[action])return openStagePanel(stageActions[action]);
   if(action==='closeStagePanel')return closeStagePanel();

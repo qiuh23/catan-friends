@@ -22,7 +22,7 @@ async function fixture(saved=new Map(),sockets=[],directoryEntries=new Map(),edi
     const ws={readyState:1,messages:[],deserializeAttachment:()=>structuredClone(attachment),serializeAttachment(v){attachment=structuredClone(v);},send(raw){this.messages.push(JSON.parse(raw));},close(){this.readyState=3;}};sockets.push(ws);return ws;
   }
   async function hello(token=crypto.randomUUID(),name='朋友'){const ws=socket();await object.webSocketMessage(ws,JSON.stringify({type:'hello',token,...(edition==='cn'?{}:{name})}));return ws;}
-  async function command(ws,action,extra={}){const id=crypto.randomUUID();await object.webSocketMessage(ws,JSON.stringify({type:'action',id,revision:object.room.record.revision,action,...extra}));return ws.messages.findLast(m=>m.id===id);}
+  async function command(ws,action,{id=crypto.randomUUID(),...extra}={}){await object.webSocketMessage(ws,JSON.stringify({type:'action',id,revision:object.room.record.revision,action,...extra}));return ws.messages.findLast(m=>m.id===id);}
   return {object,saved,sockets,directoryEntries,hello,command,async create(input={}){const token=crypto.randomUUID();const response=await object.fetch(new Request('https://test/create?code=ABC234',{method:'POST',body:JSON.stringify({token,...(edition==='cn'?{}:{name:'房主'}),...input})}));assert.equal(response.status,201,await response.text());return {token,host:await hello(token,'房主')};}};
 }
 async function clocked(fn){const original=Date.now;let time=1_000_000;Date.now=()=>time;try{await fn({advance:n=>{time+=n;},now:()=>time});}finally{Date.now=original;}}
@@ -59,6 +59,44 @@ test('Worker final valid connection controls offline time, serialized stale acti
   clock.advance(49*60*60*1000);replacement.serializeAttachment({...replacement.deserializeAttachment(),lastSeen:Date.now()});await f.object.alarm();assert.equal(f.object.room.record.closed,undefined);assert.equal(f.object.room.deadline(),null);
   const revision=f.object.room.record.revision;const result=await Promise.all([f.command(replacement,{type:'addBot'},{revision}),f.command(replacement,{type:'addBot'},{revision})]);assert.equal(result.filter(x=>x.type==='ack').length,1);assert.equal(result.filter(x=>x.type==='error').length,1);
 }));
+
+test('Worker broadcasts and durably saves a paused Global rename, including its retry receipt',async()=>{
+  const f=await fixture(),{host}=await f.create(),token=crypto.randomUUID(),guest=await f.hello(token,'原名');
+  const guestId=guest.deserializeAttachment().id;
+  await f.command(host,{type:'addBot'});await f.command(guest,{type:'ready',ready:true});
+  assert.equal((await f.command(host,{type:'start'})).type,'ack');
+  assert.equal((await f.command(host,{type:'pause'})).type,'ack');
+  const revision=f.object.room.record.revision;
+  const action={type:'rename',name:' 新名字 '},envelope={id:'rename-once',revision:0};
+  assert.deepEqual(await f.command(guest,action,envelope),{type:'ack',id:envelope.id,ok:true});
+  const peer=host.messages.at(-1),self=guest.messages.at(-1);
+  assert.equal(peer.type,'state');assert.equal(peer.revision,revision);
+  assert.equal(peer.state.players.find(p=>p.id===guestId).name,'新名字');
+  assert.equal(peer.state.log.at(-1).text,'原名 已将昵称改为「新名字」');
+  assert.equal(self.state.renameRemaining,0);
+  assert.equal(f.saved.get('room').game.players.find(p=>p.id===guestId).renameUsed,true);
+  const recovered=await fixture(f.saved),again=await recovered.hello(token,'过时的登录昵称');
+  assert.equal(again.deserializeAttachment().id,guestId);
+  assert.equal(again.messages.at(-1).state.players.find(p=>p.id===guestId).name,'新名字');
+  assert.equal(again.messages.at(-1).state.renameRemaining,0);
+  assert.equal((await recovered.command(again,action,envelope)).type,'ack');
+  assert.equal((await recovered.command(again,{type:'rename',name:'第二次'})).message,'本局已修改过昵称。');
+  assert.equal(again.messages.at(-1).state.log.filter(entry=>entry.text.includes('已将昵称')).length,1);
+});
+
+test('domestic Durable Object rejects rename envelopes before and after start',async()=>{
+  const f=await fixture(new Map(),[],new Map(),'cn'),{host}=await f.create({nicknameId:'catan-01'});
+  await f.command(host,{type:'addBot'});await f.command(host,{type:'addBot'});
+  for(const started of [false,true]){
+    if(started)assert.equal((await f.command(host,{type:'start'})).type,'ack');
+    const revision=f.object.room.record.revision;
+    assert.equal((await f.command(host,{type:'rename',name:'自定义'})).message,'当前站点仅接受本游戏固定昵称编号。');
+    assert.equal((await f.command(host,undefined,{type:'rename',name:'自定义'})).type,'error');
+    const state=host.messages.at(-1);
+    assert.equal(state.revision,revision);assert.equal(state.state.renameRemaining,0);
+    assert.equal(state.state.players[0].name,'白塔');assert.deepEqual(state.state.chat,[]);
+  }
+});
 
 
 test('domestic Durable Object rejects communication before receipts and restores fixed identities without publishing legacy text',async()=>{

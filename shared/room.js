@@ -1,6 +1,6 @@
 import {updateSceneClock, projectSceneClock} from './scene-clock.js';
 import { siteEdition, assignNickname, NICKNAMES, rejectCommunication, validateNicknameInput } from './site-policy.js';
-import { createGame, addPlayer, act, viewFor, botAction, afford, total, ruleProfile, optionsForPlayers } from './game.js';
+import { createGame, addPlayer, act, viewFor, botAction, afford, total, ruleProfile, optionsForPlayers, appendGameLog } from './game.js';
 import { createRandomStream, validRandomStream } from './random.js';
 import { UserError } from './errors.js';
 import { CHAT_DAYS, CHAT_LIMIT, DAY } from './moderation.js';
@@ -124,13 +124,29 @@ export class Room {
   }
   handleCommand(id,message,now) {
     this.assertOpen(now);rejectCommunication(this.siteEdition,message);
-    if(this.siteEdition==='cn' && (/rename|nickname|setName/i.test(message?.action?.type||'') || Object.hasOwn(message?.action||{},'name')))throw new UserError('当前站点仅接受本游戏固定昵称编号。');
+    if(this.siteEdition==='cn' && (message?.type==='rename' || /rename|nickname|setName/i.test(message?.action?.type||'') || Object.hasOwn(message?.action||{},'name')))throw new UserError('当前站点仅接受本游戏固定昵称编号。');
     const r=this.record;
     if(!message || typeof message.id!=='string' || !/^[\w-]{1,80}$/.test(message.id))throw new UserError('操作编号无效。');
     if(!r.game.players.some(p=>p.id===id) || this.moderation?.restricted.includes(id))throw Object.assign(new UserError('原身份已失效，你不在这个房间中或已受站长限制。'),{code:'IDENTITY_REVOKED'});
     if([...r.receipts,...r.chatReceipts].some(v=>v.actor===id && v.id===message.id))return {type:'ack',id:message.id,ok:true};
     const a=message.action,g=r.game;
     if(!a || typeof a.type!=='string')throw new UserError('操作无效。');
+    if(a.type==='rename'){
+      if(this.moderation?.names?.[id])throw new UserError('你的昵称已由站长重置，当前不可修改。');
+      if(g.phase==='lobby')throw new UserError('请在对局开始后修改昵称。');
+      const p=g.players.find(x=>x.id===id);
+      if(!p || p.bot)throw new UserError('只有真人玩家可以修改昵称。');
+      if(p.renameUsed)throw new UserError('本局已修改过昵称。');
+      const trimmed=typeof a.name==='string' ? a.name.trim() : '';
+      if(!trimmed || trimmed.length>16 || /[\p{Cc}\p{Cf}]/u.test(a.name))throw new UserError('昵称需要 1–16 个字符，且不能包含控制字符。');
+      if(trimmed===p.name)throw new UserError('新昵称与当前昵称相同。');
+      const prevName=p.name;
+      p.name=trimmed;p.renameUsed=true;
+      appendGameLog(g,`${prevName} 已将昵称改为「${trimmed}」`);
+      r.chatReceipts.push({actor:id,id:message.id});r.chatReceipts=r.chatReceipts.slice(-512);
+      r.updatedAt=now;
+      return {type:'ack',id:message.id,ok:true};
+    }
     if(a.type==='chat') {
       if(typeof a.text!=='string' || !a.text.trim() || a.text.length>200 || /[\p{Cc}\p{Cf}]/u.test(a.text))throw new UserError('消息需要 1–200 个字符，且不能包含控制字符。');
       const old=r.chatRates[id]||{tokens:5,at:now},tokens=Math.min(5,old.tokens+Math.max(0,now-old.at)/2000);
@@ -207,6 +223,7 @@ export class Room {
     if(this.record.closed)return {type:'closed',message:this.record.closeReason};
     if(!this.record.game.players.some(p=>p.id===id) || this.moderation?.restricted.includes(id))return {type:'removed',message:'原身份已失效，你已离开座位、被移出或受站长限制。'};
     this.enforceSitePolicy();const view=viewFor(this.record.game,id);
-    return {type:'state',revision:this.record.revision,state:{...view,room:this.metadata(now),players:view.players.map(p=>({...p,online:p.bot || online.includes(p.id)})),chat:this.chatHistory(now),chatSequence:this.record.chatSequence}};
+    const renameRemaining=this.siteEdition==='cn' || this.moderation?.names?.[id] ? 0 : view.renameRemaining;
+    return {type:'state',revision:this.record.revision,state:{...view,renameRemaining,room:this.metadata(now),players:view.players.map(p=>({...p,online:p.bot || online.includes(p.id)})),chat:this.chatHistory(now),chatSequence:this.record.chatSequence}};
   }
 }

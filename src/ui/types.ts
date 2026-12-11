@@ -31,6 +31,7 @@ export interface PlayerView {
   bot: boolean;
   online: boolean;
   ready?: boolean;
+  renameUsed?: boolean;
   nicknameBadge?: number;
   cards: number;
   developmentCount: number;
@@ -99,6 +100,7 @@ export interface TradeOffer {
 export interface GameView {
   phase: Phase;
   me: string;
+  renameRemaining: 0 | 1;
   players: PlayerView[];
   options: Options;
   board: BoardView | null;
@@ -198,6 +200,8 @@ export interface UIModel {
   unreadChat: number;
   chatOpen: boolean;
   chatBusy: boolean;
+  renameBusy: boolean;
+  renameError: string;
   task: Task | null;
   entryError: string;
   terminalMessage: string;
