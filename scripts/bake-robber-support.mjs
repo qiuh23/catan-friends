@@ -6,7 +6,7 @@ import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {robberSupportPair} from '../src/visuals/robber.js';
 import {enhanceTerrainReadability} from '../src/visuals/terrain-readability.js';
 
-const root=new URL('../public/assets/v9/catan/variants/',import.meta.url),data={};
+const root=new URL('../public/assets/v10/catan/variants/',import.meta.url),data={};
 const loader=configureGLTFLoader(new GLTFLoader());
 const highDir=new URL('models/',root),lodDir=new URL('lod/',root);
 for(const file of (await readdir(highDir)).filter(file=>file.endsWith('.glb')).sort()){

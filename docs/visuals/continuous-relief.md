@@ -1,5 +1,7 @@
 # Approved continuous terrain relief
 
+> Historical V9 relief. The current asset inventory and verification commands are in the [V10 Phase 4 report](v10/phase4-report.md).
+
 The 17 terrain GLBs and their manifest in `public/assets/v9/catan/variants/`
 replace the original V9 tile terrain with the user-approved continuous relief.
 The existing variant filenames/selection, hex radius (.985), centre surface

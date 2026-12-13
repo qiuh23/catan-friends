@@ -4,12 +4,14 @@ import {writeFile} from 'node:fs/promises';
 import {createBoard} from '../shared/board.js';
 import * as THREE from 'three';
 import {extractCoastLoops,buildCoastSdfTexture} from '../src/visuals/coastline.js';
+import {oceanScale} from '../src/visuals/living-island.js';
 
 const plans={};
 for(const expanded of [false,true]){
   const board=createBoard(()=>.43,expanded?{playerExpansion:'five-six-2025'}:{});
   const [loop]=extractCoastLoops(board);
-  const radius=expanded?Math.max(...board.tiles.map(t=>Math.hypot(t.x,t.z)+1.5)):5.8;
+  const scale=expanded?Math.max(...board.tiles.map(t=>Math.hypot(t.x,t.z)+1.5))/5.8:1;
+  const radius=5.8*oceanScale(board,scale);
   const spans=[];
   for(let j=0;j<64;j++){
     let last=-1;

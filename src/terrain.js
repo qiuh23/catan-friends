@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {portGeometry} from './ports.js';
-import {createPavingGeometry} from './visuals/road-geometry.js';
+import {createPavingGeometry,createSleeperGeometry} from './visuals/road-geometry.js';
 import {PortLandmarks} from './visuals/port-landmarks.js';
 
 import {buildCoastlineGeometry} from './visuals/coastline.js';
@@ -20,6 +20,7 @@ export class BoardAssets {
       wool:new THREE.IcosahedronGeometry(1,0),
       box:new THREE.BoxGeometry(1,1,1),
       paving:createPavingGeometry(),
+      sleeper:createSleeperGeometry(),
       cylinder:new THREE.CylinderGeometry(1,1,1,8),
       ring:new THREE.RingGeometry(.83,1.08,16),
       sea:new THREE.CylinderGeometry(1,1,1,48),
@@ -168,7 +169,17 @@ export function buildTerrain(board,assets,group,{loadedTiles=new Set(),loadedPor
       batch.add('rock',0x92947e,x+nx*offset-nz*drift,.105,z+nz*offset+nx*drift,size,.058,size*1.2,rotation+drift);
     }
   }
-  if(!loadedPorts)for(const port of board.ports) {
+  batch.finish(group);
+  if(!loadedPorts){
+    buildPierFallback(board,assets,group);
+    // BoardModels can supply landmarks even if the pier request failed.
+    if(!group.children.some(mesh=>mesh.name.startsWith('PortLandmark:')))assets.portLandmarks.add(board,group);
+  }
+}
+
+export function buildPierFallback(board,assets,group){
+  const batch=new Batches(assets);
+  for(const port of board.ports) {
     for(const arm of portGeometry(board,port).arms){
       const a=arm.from,b=arm.to,length=Math.hypot(b.x-a.x,b.z-a.z),rotation=-Math.atan2(b.z-a.z,b.x-a.x);
       batch.add('box',0x957449,(a.x+b.x)/2,.155,(a.z+b.z)/2,length,.06,.16,rotation);
@@ -177,5 +188,4 @@ export function buildTerrain(board,assets,group,{loadedTiles=new Set(),loadedPor
     }
   }
   batch.finish(group);
-  if(!loadedPorts)assets.portLandmarks.add(board,group);
 }

@@ -12,8 +12,8 @@ import bpy
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-TERRAIN = ROOT / 'public/assets/v9/catan/variants'
-ARCH = ROOT / 'public/assets/v9/catan_architecture'
+TERRAIN = ROOT / 'public/assets/v10/catan/variants'
+ARCH = ROOT / 'public/assets/v10/catan_architecture'
 ARCH_MANIFEST = ROOT / 'docs/visuals/architecture-source-manifest.json'
 BASELINE = 'c1a8b46d1d5c16a41e5b1be3a8d655509a3d6575'
 EXT = 'EXT_meshopt_compression'

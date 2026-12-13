@@ -47,16 +47,18 @@ export function buildingDropTransform(progress,{isCity=false},outMatrix) {
 }
 
 export function robberHopPose(fromTile,fromPose,toTile,toPose,progress) {
-  const u=clamp(progress),travel=u<.5?4*u**3:1-4*(1-u)**3;
+  const t=clamp(progress),u=clamp((t-.09)/.80),travel=u<.5?4*u**3:1-4*(1-u)**3;
   const fromX=fromTile.x+fromPose.x,fromZ=fromTile.z+fromPose.z;
   const toX=toTile.x+toPose.x,toZ=toTile.z+toPose.z,dx=toX-fromX,dz=toZ-fromZ;
   const distance=Math.hypot(dx,dz),arcHeight=Math.min(1.45,.65+distance*.14);
   const angle=toPose.rotationY-fromPose.rotationY,shortest=Math.atan2(Math.sin(angle),Math.cos(angle));
-  const lean=u===1?0:Math.sin(Math.PI*u)*.15,landing=clamp((u-.82)/.18);
-  const squash=Math.sin(landing*2*Math.PI)*(1-landing)*.085;
+  const lean=u===1?0:Math.sin(Math.PI*u)*.15,landing=clamp((t-.89)/.11);
+  const dip=t<.09?Math.sin(Math.PI*t/.09):0;
+  const squash=dip*.065+Math.sin(landing*2*Math.PI)*(1-landing)*.14;
+  const sway=lean*.42*Math.sin(2*Math.PI*u);
   return {
-    x:lerp(fromX,toX,travel),y:lerp(fromPose.y,toPose.y,u)+arcHeight*4*u*(1-u),z:lerp(fromZ,toZ,travel),
-    rotationY:u===1?toPose.rotationY:fromPose.rotationY+shortest*travel,
+    x:lerp(fromX,toX,travel),y:lerp(fromPose.y,toPose.y,u)+arcHeight*4*u*(1-u)-.006*dip,z:lerp(fromZ,toZ,travel),
+    rotationY:u===1?toPose.rotationY:fromPose.rotationY+shortest*travel+sway,
     tiltX:lean*dz/(distance||1),tiltZ:-lean*dx/(distance||1),
     scaleX:1+squash*.5,scaleY:1-squash,scaleZ:1+squash*.5,
     haloScale:1-.28*4*u*(1-u),

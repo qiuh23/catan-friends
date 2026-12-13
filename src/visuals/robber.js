@@ -2,7 +2,7 @@ import * as THREE from 'three';
 export const ROBBER_SCALE=1.28;
 export const ROBBER_HIGHLIGHT=Object.freeze({dayRim:1.6,nightRim:2.2,rimPower:4,outlineColor:0xffd56a});
 export const ROBBER_RADIUS=.47;
-export const ROBBER_URL='/assets/v9/catan_robber/hooded.glb';
+export const ROBBER_URL='/assets/v10/catan_robber/hooded.glb';
 const turn=(x,z,angle)=>({x:x*Math.cos(angle)+z*Math.sin(angle),z:z*Math.cos(angle)-x*Math.sin(angle)});
 
 function prepareSupport(source,terrainRotation=0){

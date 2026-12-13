@@ -11,6 +11,7 @@ import {BoardModels, ARCHITECTURE_URL, PIER_URL, buildingAsset} from './visuals/
 import {TERRAIN_SURFACE,terrainFitPoints} from './visuals/terrain-readability.js';
 import {NUMBER_TOKEN_RADIUS,addNumberTokens,orientNumberTokens} from './visuals/number-tokens.js';
 import {ProgressiveTerrain} from './visuals/progressive-terrain.js';
+import {LivingIsland,oceanScale} from './visuals/living-island.js';
 import {createBoardEnvironment} from './visuals/board-environment.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -88,6 +89,7 @@ export class Board {
     this.pieces.add(this.roadPieces,this.buildingPieces,this.robberPieces);
     this.scene.add(this.land,this.pieces,this.markers,this.selectionLayer,this.feedbackLayer);
     this.terrainPresentation=new ProgressiveTerrain(this.models,this.assets,this.land);
+    this.livingIsland=new LivingIsland(this.scene,this.models);
     this.createSiteAssets();
     // Painted pieces use depth so their pale plinth cannot draw over a roof or
     // tower. They keep one shared material and do not add mobile shadow passes.
@@ -158,7 +160,7 @@ export class Board {
     if(!this.ambientEnabled){this.stopAmbient();return;}
     this.scheduleAmbient();
   }
-  stopScene(){clearTimeout(this.sceneTimer);this.sceneTimer=0;this.homeSceneLast=0;}
+  stopScene(){clearTimeout(this.sceneTimer);this.sceneTimer=0;this.homeSceneLast=0;this.livingIsland?.freeze();}
   syncEnvironmentQuality(){
     this.environment.setQuality({lowPower:this.lowPower,reducedMotion:this.reducedMotion,paused:this.environmentPaused});
   }
@@ -177,18 +179,27 @@ export class Board {
     root.style.setProperty('--scene-warmth',String(quantized));
     root.dataset.sceneAtmosphere=quantized>=.72?'night':quantized>=.25?'dusk':'day';
   }
-  syncScene(){
+  syncScene({render=true}={}){
     clearTimeout(this.sceneTimer);this.sceneTimer=0;
-    if(this.disposed||!this.latestState||this.sceneOverride||document.hidden||!this.visible){this.homeSceneLast=0;return;}
+    if(this.disposed||!this.latestState||document.hidden||!this.visible){this.stopScene();return;}
     const now=performance.now(),home=Boolean(this.homeShowcase);
-    const running=home?this.ambientEnabled:Boolean(this.sceneClock.sample?.running)&&!this.environmentPaused;
+    const hideSmoke=this.lowPower||this.reducedMotion;
+    const active=!hideSmoke&&!this.environmentPaused&&(!home||this.ambientEnabled);
+    const living=this.livingIsland?.tick(now,{active,hideSmoke});
+    const running=active&&!this.sceneOverride&&(home||this.sceneClock.sample?.running);
     if(home){if(running&&this.homeSceneLast)this.homeSceneElapsed+=Math.max(0,now-this.homeSceneLast);this.homeSceneLast=running?now:0;}
-    const appearance=this.environment.setCycle(home?this.homeSceneElapsed:this.sceneClock.elapsed(now),home?HOME_DAY_MS:undefined);
-    this.syncWarmLights(appearance);
-    this.invalidate();
-    // One bounded timer, no hidden/offscreen work. Reduced motion stays still
-    // between public room updates. Mobile/low-power keep the existing caps.
-    if(running&&!this.reducedMotion)this.sceneTimer=setTimeout(()=>this.syncScene(),1000/(this.mobile||this.lowPower?20:30));
+    if(!this.sceneOverride){
+      const appearance=this.environment.setCycle(home?this.homeSceneElapsed:this.sceneClock.elapsed(now),home?HOME_DAY_MS:undefined);
+      this.syncWarmLights(appearance);
+    }
+    const interval=1000/(this.mobile||home?24:30);
+    if(render)this.invalidate(living?interval:0);
+    if(running||living)this.sceneTimer=setTimeout(()=>this.syncScene(),interval);
+  }
+  syncLivingIsland(){
+    if(!this.livingIsland)return;
+    const vertices=this.homeShowcase?this.demoVertices:this.board.vertices;
+    this.livingIsland.sync(this.terrainPresentation.displayedGroups(),vertices||[]);
   }
   stopAmbient(interrupted=false) {
     clearTimeout(this.ambientTimer);this.ambientTimer=0;
@@ -222,7 +233,7 @@ export class Board {
   clearDemo() {
     this.demoParts?.dispose();
     if(this.demoLayer)this.scene.remove(this.demoLayer);
-    this.demoLayer=null;this.demoParts=null;
+    this.demoLayer=null;this.demoParts=null;this.demoVertices=null;
     if(this.renderer)this.renderer.domElement.dataset.demo='none';
   }
   buildDemo(state) {
@@ -233,6 +244,13 @@ export class Board {
   }
   animateDemo(time) {
     if(!this.demoParts)return;const pose=showcasePose(time,this.latestState.homeDemo);this.demoParts.animate(pose);
+    if(this.livingIsland){
+      const levels=pose.buildings.map(p=>p.city>=.99?2:p.village>=.99?1:0);
+      if(!this.demoVertices||levels.some((level,i)=>level!==this.demoVertices[i].level)){
+        this.demoVertices=levels.map((level,i)=>({...this.board.vertices[this.latestState.homeDemo.buildings[i].vertex],level}));
+        this.syncLivingIsland();
+      }
+    }
     this.roadLights.setReveal(new Map(this.latestState.homeDemo.roads.map((road,i)=>[road.edge,pose.roads[i]])));
     this.renderer.domElement.dataset.demo=JSON.stringify({time,pose});this.environment.lighting.markDirty();
   }
@@ -241,7 +259,7 @@ export class Board {
     if(this.disposed||this.frame||document.hidden||!this.visible)return;
     this.frame=requestAnimationFrame(now=>{
       this.frame=0;const scheduledAnimationMs=this.animationFrameMs||0;this.animationFrameMs=0;
-      this.flushModels();
+      this.flushModels({immediate:false,now});
       const hadReveal=this.terrainPresentation.fades.length>0;
       const terrainAnimating=this.terrainPresentation.tick(now,{reducedMotion:this.reducedMotion||this.environmentPaused});
       if(hadReveal)this.environment.lighting.markDirty();
@@ -278,7 +296,7 @@ export class Board {
         settled:Boolean(this.renderer.domElement.dataset.modelLoad)&&!this.modelsDirty&&!hadReveal&&!terrainAnimating,
       });
       if(slow)this.onQualitySuggestion?.();
-      if(terrainAnimating||environmentActive||fxActive||this.focusAnimation||(this.feedback&&!this.reducedMotion&&!this.lowPower&&feedbackAge<1250))this.invalidate();
+      if(this.terrainPresentation.hasPendingSwaps?.()||terrainAnimating||environmentActive||fxActive||this.focusAnimation||(this.feedback&&!this.reducedMotion&&!this.lowPower&&feedbackAge<1250))this.invalidate();
     });
   }
   canAnimateGameFeel(){
@@ -291,7 +309,7 @@ export class Board {
   playDiceRoll(values,{rollId=0}={}){
     if(!this.canAnimateGameFeel()||!this.diceTray)return false;
     const started=this.diceTray.roll(values,{board:this.board,camera:this.camera,target:this.controls.target,
-      boardScale:this.boardScale,rollId});
+      boardScale:this.playScale??this.boardScale,rollId});
     if(started)this.invalidate();
     return started;
   }
@@ -563,6 +581,7 @@ export class Board {
       this.syncEnvironmentQuality();
       this.syncWarmLights(this.environment.getState());
       this.appliedLowPower=this.lowPower;
+      if(this.latestState)this.syncScene();
     }
     this.renderer.domElement.dataset.quality=this.quality;
     if(changed){
@@ -580,6 +599,7 @@ export class Board {
     this.sceneOverride=true;this.stopScene();
     this.environment.setEnvironment(next,this.reducedMotion||this.environmentPaused||document.hidden);
     this.syncWarmLights(this.environment.getState());this.environmentLast=0;this.invalidate();
+    this.syncScene();
   }
   update(deltaSeconds) {
     const active=this.environment.update(deltaSeconds,this.reducedMotion||this.environmentPaused||document.hidden);
@@ -629,7 +649,7 @@ export class Board {
   }
   reset({defaultOrientation=false}={}) {
     this.placementOverview=null;this.cancelFocus();this.followBaseline=null;this.viewMode='overview';this.focusEvent='';
-    const scale=this.boardScale||1;
+    const scale=this.playScale||this.boardScale||1;
     const portrait=(this.container?.clientWidth||this.width)<(this.container?.clientHeight||this.height);
     // A short portrait's HUD can leave a landscape-shaped map frame. A slightly
     // lower initial pitch uses that width while fit() still includes every port.
@@ -803,7 +823,9 @@ export class Board {
   }
   setFeedback(event,{reducedMotion=this.reducedMotion??false}={}) {
     if(reducedMotion&&!this.reducedMotion)this.clearTransientAnimations();
+    const motionChanged=this.reducedMotion!==reducedMotion;
     this.feedback=event;this.reducedMotion=reducedMotion;this.controls.enableDamping=!reducedMotion;
+    if(motionChanged&&this.livingIsland){this.syncEnvironmentQuality();this.syncScene();}
     const key=JSON.stringify([event?.id,event?.kind,event?.targets||[]]);if(key===this.feedbackKey)return;this.feedbackKey=key;
     clearLayer(this.feedbackLayer);this.feedbackStart=performance.now();
     for(const target of event?.targets||[]) {
@@ -838,7 +860,7 @@ export class Board {
   focusFeedback(event,{reducedMotion=false,manual=false}={}) {
     if(this.disposed||this.pointers.size||reducedMotion&&!manual)return false;
     this.followBaseline??=this.camera.position.distanceTo(this.controls.target);
-    const plan=planActionCamera(this.board,event,{position:this.camera.position,target:this.controls.target,fov:this.camera.fov,frame:this.viewportFrame,scale:this.boardScale||1,minDistance:Math.max(this.controls.minDistance,this.followBaseline*.86),maxDistance:this.controls.maxDistance});
+    const plan=planActionCamera(this.board,event,{position:this.camera.position,target:this.controls.target,fov:this.camera.fov,frame:this.viewportFrame,scale:this.playScale||this.boardScale||1,minDistance:Math.max(this.controls.minDistance,this.followBaseline*.86),maxDistance:this.controls.maxDistance});
     if(!plan)return false;
     this.cancelFocus();this.controls.update();this.updateProjection({preserveCorrection:false});this.viewMode='focused';this.beforePlacementPitch=null;this.placementOverview=null;this.focusEvent=String(event.id||'');
     const position=new THREE.Vector3(plan.position.x,plan.position.y,plan.position.z),target=new THREE.Vector3(plan.target.x,plan.target.y,plan.target.z);
@@ -847,7 +869,7 @@ export class Board {
     this.invalidate();return true;
   }
   fit(preserveZoom=false) {
-    const scale=this.boardScale||1,f=this.viewportFrame||boardFrame(this.width,this.height);
+    const scale=this.playScale||this.boardScale||1,f=this.viewportFrame||boardFrame(this.width,this.height);
     const relativeZoom=preserveZoom&&this.fitDistance?this.camera.position.length()/this.fitDistance:1;
     for(let i=0;i<14;i++) {
       this.camera.lookAt(this.controls.target);this.camera.updateMatrixWorld();
@@ -1039,10 +1061,11 @@ export class Board {
       this.renderer.domElement.dataset.modelLoad=JSON.stringify(result);this.modelsDirty=true;this.invalidate();
     });
   }
-  flushModels() {
+  flushModels({immediate=true,now=performance.now()}={}) {
     if(!this.modelsDirty||!this.latestState)return;
     this.modelsDirty=false;
-    const terrainChanged=this.terrainPresentation.update({reducedMotion:this.reducedMotion||this.environmentPaused});
+    const terrainChanged=this.terrainPresentation.update({immediate,now,reducedMotion:this.reducedMotion||this.environmentPaused});
+    this.modelsDirty=this.terrainPresentation.hasPendingSwaps();
     if(terrainChanged)this.siteHintsDirty=true;
     this.updateModelStatus();
     if(this.buildingModelsDirty){
@@ -1051,6 +1074,9 @@ export class Board {
       if(this.homeShowcase)this.buildDemo(this.latestState);
     }
     if(this.robberModelDirty||terrainChanged){this.robberModelDirty=false;this.updateRobber(this.latestState);}
+    this.syncLivingIsland();
+    // The current frame will render the new instances. Only arm the clock.
+    if(this.livingIsland&&!this.sceneTimer)this.syncScene({render:false});
     this.environment.lighting.markDirty();
   }
   updateRoads(state){
@@ -1136,9 +1162,11 @@ export class Board {
       if(mapChanged){this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.ambientOffset=null;this.followBaseline=null;this.viewMode='overview';}
       this.landKey=key;this.roadsKey=this.buildingsKey=this.robberKey=this.markerKey=null;this.terrainPresentation.dispose();this.models.releaseLayer(this.land);clearLayer(this.land);this.metrics.landBuilds++;changed=true;
       this.syncTerrainTier({request:false});
-      this.boardScale=b.tiles.length>19?Math.max(...b.tiles.map(t=>Math.hypot(t.x,t.z)+1.5))/5.8:1;
+      this.playScale=b.tiles.length>19?Math.max(...b.tiles.map(t=>Math.hypot(t.x,t.z)+1.5))/5.8:1;
+      this.boardScale=oceanScale(b,this.playScale);
       this.seaBase.scale.set(5.8*this.boardScale,.14,5.8*this.boardScale);
       this.environment.setBoard(b,this.boardScale);this.nightLights.setBoard(b);
+      this.livingIsland?.setBoard(b,this.boardScale);
       // Permanent coast, labels and interaction anchors are built once. Pending
       // terrain shows only a flat resource base, not a second complete art style.
       buildTerrain(b,this.assets,this.land,{loadedTiles:new Set(b.tiles.map(t=>t.id)),loadedPorts:true});
@@ -1177,6 +1205,7 @@ export class Board {
     }
     if(this.updateRoads(state))changed=true;
     if(this.updateBuildings(state))changed=true;
+    if(changed)this.syncLivingIsland();
     if(this.updateRobber(state))changed=true;
     const markerKey=JSON.stringify([mode,state.legal?.[mode]||[],[...(this.connectedRoads?.joined||[])]]);
     if(markerKey!==this.markerKey) {
@@ -1207,7 +1236,7 @@ export class Board {
     if(this.disposed)return;this.disposed=true;this.clearTransientAnimations();this.diceTray.dispose();this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
     const root=typeof document!=='undefined'?document.documentElement:null;
     if(root?.style){root.style.removeProperty('--scene-warmth');delete root.dataset.sceneAtmosphere;}
-    this.loadGeneration=(this.loadGeneration||0)+1;this.terrainPresentation.dispose();this.models.dispose();this.interaction.dispose();
+    this.loadGeneration=(this.loadGeneration||0)+1;this.livingIsland.dispose();this.terrainPresentation.dispose();this.models.dispose();this.interaction.dispose();
     for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer,this.blockedFxLayer,this.harvestFxLayer])clearLayer(group);
     this.numberFaces=[];
     this.roadLights.dispose();this.nightLights.dispose();this.environment.dispose();this.scene.clear();this.assets.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();

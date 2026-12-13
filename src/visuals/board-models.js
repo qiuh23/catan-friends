@@ -7,7 +7,7 @@ import {ROBBER_URL, ROBBER_SCALE, ROBBER_HIGHLIGHT, robberSupport, createRobberO
 import {enhanceTerrainReadability,alignTerrainPalette} from './terrain-readability.js';
 import {enhanceTerrainSurface} from './terrain-materials.js';
 import {portGeometry} from '../ports.js';
-import {PortLandmarks} from './port-landmarks.js';
+import {PortLandmarks,PORT_LANDMARK_Y} from './port-landmarks.js';
 
 const duskGlass=new THREE.Color('#ff9436'),nightGlass=new THREE.Color('#ffad4d');
 function warmGlass(material,w){
@@ -15,10 +15,14 @@ function warmGlass(material,w){
   material.emissiveIntensity=w*3.6;
 }
 
-export const TERRAIN_URL='/assets/v9/catan/variants/models/';
-export const TERRAIN_LOD_URL='/assets/v9/catan/variants/lod/';
-export const ARCHITECTURE_URL='/assets/v9/catan_architecture/models/';
+export const TERRAIN_URL='/assets/v10/catan/variants/models/';
+export const TERRAIN_LOD_URL='/assets/v10/catan/variants/lod/';
+export const ARCHITECTURE_URL='/assets/v10/catan_architecture/models/';
 export const PIER_URL=ARCHITECTURE_URL+'pier_detailed.glb';
+export const PORTS_URL='/assets/v10/catan_ports/models/';
+export const PORT_LANDMARK_URL=resource=>PORTS_URL+'port_'+resource+'.glb';
+export const MERCHANT_SHIP_URL=PORTS_URL+'merchant_ship.glb';
+export const WINDMILL_BLADES_URL=PORTS_URL+'windmill_blades.glb';
 export function buildingAsset(vertex) {
   const variant=hashAppearance(vertex.id)%2;
   return vertex.level===2?['city_citadel','city_clockhall'][variant]:['village_timber','village_dormer'][variant];
@@ -49,7 +53,7 @@ export class BoardModels {
           enhanceTerrainReadability(gltf.scene,resource,url.startsWith(TERRAIN_LOD_URL)?'lod':'high');
           for(const material of enhanceTerrainSurface(gltf.scene,resource))this.terrainMaterials.add(material);
         }
-        if(url.startsWith(ARCHITECTURE_URL)&&!url.endsWith('pier_detailed.glb'))gltf.scene.traverse(object=>{
+        if((url.startsWith(ARCHITECTURE_URL)&&url!==PIER_URL)||url===PORT_LANDMARK_URL('any')||url===MERCHANT_SHIP_URL)gltf.scene.traverse(object=>{
           const original=object.material;
           if(!object.isMesh||original?.name!=='WindowGlow')return;
           if(!this.windowMaterials.has(original)){
@@ -110,12 +114,14 @@ export class BoardModels {
     // variants must not compete with the island's first network/decode slots.
     const groups=this.choices(board).sort((a,b)=>b.instances.length-a.instances.length);
     const urls=groups.map(g=>g.url);
-    if(board.ports.length)urls.push(PIER_URL);
+    if(board.ports.length)urls.push(PIER_URL,...board.ports.map(p=>PORT_LANDMARK_URL(p.resource)));
     if(homeDemo)vertices=homeDemo.buildings.flatMap(({vertex,upgradeAt})=>{
       const v=board.vertices[vertex];return upgradeAt===undefined?[{...v,level:1}]:[{...v,level:1},{...v,level:2}];
     });
     for(const vertex of vertices)urls.push(`${ARCHITECTURE_URL}${buildingAsset(vertex)}.glb`);
     if(robber)urls.push(ROBBER_URL);
+    if(groups.some(g=>g.resource==='wheat'))urls.push(WINDMILL_BLADES_URL);
+    if(board.tiles?.length)urls.push(MERCHANT_SHIP_URL);
     return [...new Set(urls)];
   }
   async prepare(board,{onAsset=()=>{},...options}={}) {
@@ -132,11 +138,15 @@ export class BoardModels {
     for(const handle of this.layers.get(layer)||[])handle.dispose();
     this.layers.delete(layer);
   }
-  add(layer,url,instances,{tileIds,ownerColors,pieces}={}) {
+  add(layer,url,instances,{tileIds,ownerColors,pieces,landmark}={}) {
     const source=this.ready.get(url);if(!source||!instances.length)return false;
     const handle=createInstancedParts(THREE,source,instances.map(instanceMatrix),{tileIds,ownerColors});
     for(const mesh of handle.meshes){
       mesh.userData.blender=true;
+      if(landmark){
+        mesh.name='PortLandmark:'+landmark;
+        mesh.userData.ignoreOcclusion=true;mesh.raycast=()=>{};
+      }
       if(pieces)mesh.userData.pieces=[...pieces];
       layer.add(mesh);
     }
@@ -148,14 +158,30 @@ export class BoardModels {
     for(const group of this.choices(board))if(this.add(layer,group.url,group.instances,{tileIds:group.instances.map(i=>i.tileId)}))for(const item of group.instances)loaded.add(item.tileId);
     return loaded;
   }
-  ports(board,layer,landmarks) {
+  piers(board,layer) {
     const instances=board.ports.flatMap(port=>portGeometry(board,port).arms.map(({from:a,to:b})=>({x:(a.x+b.x)/2,y:-.006,z:(a.z+b.z)/2,rotationY:-Math.atan2(b.z-a.z,b.x-a.x),scaleX:Math.hypot(b.x-a.x,b.z-a.z)/.42})));
-    if(!this.add(layer,PIER_URL,instances))return false;
-    const meshes=(landmarks??(this.portLandmarks??=new PortLandmarks())).add(board,layer);
+    return this.add(layer,PIER_URL,instances);
+  }
+  landmark(board,layer,resource,landmarks){
+    const ports=board.ports.filter(p=>p.resource===resource),url=PORT_LANDMARK_URL(resource);
+    if(this.ready.has(url)){
+      const instances=ports.map(port=>{
+        const {landmark,angle}=portGeometry(board,port);
+        return {...landmark,y:PORT_LANDMARK_Y,rotationY:angle};
+      });
+      this.add(layer,url,instances,{landmark:resource});
+      return;
+    }
+    const meshes=(landmarks??(this.portLandmarks??=new PortLandmarks())).add({...board,ports},layer);
+    if(!this.layers.has(layer))this.layers.set(layer,[]);
     this.layers.get(layer).push({dispose(){
       for(const mesh of meshes){mesh.removeFromParent();mesh.dispose();}
     }});
-    return true;
+  }
+  ports(board,layer,landmarks) {
+    const loaded=this.piers(board,layer);
+    for(const resource of new Set(board.ports.map(p=>p.resource)))this.landmark(board,layer,resource,landmarks);
+    return loaded;
   }
   buildings(vertices,color,layer,{tagPieces=false}={}) {
     const groups=new Map(),loaded=new Set();

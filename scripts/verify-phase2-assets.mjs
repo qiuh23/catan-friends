@@ -1,21 +1,26 @@
-// node scripts/verify-phase2-assets.mjs (offline; reads the approved Git baseline)
+// node scripts/verify-phase2-assets.mjs (offline V10 asset audit)
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {readFile,readdir} from 'node:fs/promises';
 import {Box3, Raycaster, Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {createBoard} from '../shared/board.js';
-import {ROBBER_SCALE,robberSupport} from '../src/visuals/robber.js';
+import {ROBBER_SCALE,robberSupport,robberSupportPair} from '../src/visuals/robber.js';
 import {ROBBER_SUPPORT} from '../src/visuals/robber-support-data.js';
 import {enhanceTerrainReadability} from '../src/visuals/terrain-readability.js';
 
+import {PORT_LANDMARK_BOUNDS} from '../src/visuals/port-landmarks.js';
+
 const root = new URL('../', import.meta.url);
-const terrain = 'public/assets/v9/catan/variants/';
-const architecture = 'public/assets/v9/catan_architecture/';
-const baseline = 'c1a8b46d1d5c16a41e5b1be3a8d655509a3d6575';
+const terrain = 'public/assets/v10/catan/variants/';
+const architecture = 'public/assets/v10/catan_architecture/';
+const ports = 'public/assets/v10/catan_ports/';
+const robber = 'public/assets/v10/catan_robber/';
+// The V10 sculptor uses this approved relief to define the protected loops.
+const reliefRevision='e7b83c8683875036491006ef223f70b3771dc84f';
 const extension = 'EXT_meshopt_compression';
 const loader = configureGLTFLoader(new GLTFLoader());
 const normals = Array.from({length: 6}, (_, i) => [Math.cos(i*Math.PI/3), Math.sin(i*Math.PI/3)]);
@@ -34,25 +39,41 @@ const extent = (meshes, scene) => {
   return box;
 };
 
+async function inventory(path, files) {
+  assert.deepEqual((await readdir(new URL(path,root))).sort(),files.slice().sort(),path);
+}
+
 async function load(path, record) {
-  const bytes = record ? await readFile(new URL(path,root)) :
-    execFileSync('git',['show',baseline+':'+path],{cwd:fileURLToPath(root),maxBuffer:4_000_000});
-  const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
-  const meshes = [];
-  gltf.scene.traverse(node => { if (node.isMesh) meshes.push(node); });
-  const box = extent(meshes,gltf.scene);
-  if (record) {
-    const doc = gltf.parser.json;
-    assert.ok(doc.extensionsRequired.includes(extension),path);
-    for (const view of doc.bufferViews) assert.ok(view.extensions?.[extension],path);
-    assert.equal(record.compression,extension);
-    assert.equal(record.bytes,bytes.length);
-    assert.equal(record.sha256,createHash('sha256').update(bytes).digest('hex'));
-    assert.equal(record.primitives,doc.meshes.flatMap(mesh=>mesh.primitives).length);
-    assert.equal(record.triangles,meshes.reduce((n,m)=>n+triCount(m),0));
-    assert.equal(meshes.length,record.primitives);
+  const bytes=await readFile(new URL(path,root));
+  assert.equal(record.compression,extension,path);
+  assert.equal(record.bytes,bytes.length,path);
+  assert.equal(record.sha256,createHash('sha256').update(bytes).digest('hex'),path);
+  // Check resource references before GLTFLoader can attempt to resolve them.
+  assert.equal(bytes.toString('ascii',0,4),'glTF',path);
+  assert.equal(bytes.readUInt32LE(4),2,path);
+  assert.equal(bytes.readUInt32LE(8),bytes.length,path);
+  assert.equal(bytes.toString('ascii',16,20),'JSON',path);
+  const doc=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+  assert.ok(doc.extensionsRequired.includes(extension),path);
+  assert.ok(doc.bufferViews.length>0,path);
+  for (const view of doc.bufferViews) assert.ok(view.extensions?.[extension],path);
+  assert.ok(doc.buffers.length>0,path);
+  for (const dependency of [...doc.buffers,...doc.images??[]]) assert.ok(!Object.hasOwn(dependency,'uri'),path);
+  assert.equal(record.primitives,doc.meshes.flatMap(mesh=>mesh.primitives).length,path);
+  for (const {primitives} of doc.meshes) for (const primitive of primitives) {
+    assert.equal(primitive.mode??4,4,path);
   }
-  return {scene:gltf.scene,meshes,box,bytes:bytes.length};
+  const {scene}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
+  const meshes=[];
+  scene.traverse(node=>{if(node.isMesh)meshes.push(node);});
+  const box=extent(meshes,scene);
+  assert.equal(meshes.length,record.primitives,path);
+  assert.equal(meshes.reduce((n,m)=>n+triCount(m),0),record.triangles,path);
+  box.min.toArray().forEach((n,i)=>approx(n,record.bounds_min_xyz[i]));
+  box.max.toArray().forEach((n,i)=>approx(n,record.bounds_max_xyz[i]));
+  box.getSize(new Vector3()).toArray().forEach((n,i)=>approx(n,record.dimensions_xyz[i]));
+  if(record.nodes)assert.deepEqual(meshes.map(m=>m.name).sort(),record.nodes.slice().sort(),path);
+  return {scene,meshes,box,bytes:bytes.length};
 }
 
 function posAt(mesh,i) {
@@ -72,12 +93,15 @@ function projectedClearance(mesh) {
       for (let k=0;k<3;k++) {
         const [ax,az]=points[k], [bx,bz]=points[(k+1)%3];
         const dx=bx-ax, dz=bz-az, cross=(ax-x)*(bz-z)-(az-z)*(bx-x);
-        positive &&= cross>0;
-        negative &&= cross<0;
+        positive &&= cross>=0;
+        negative &&= cross<=0;
         const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)||0));
         min=Math.min(min,Math.hypot(ax+t*dx-x,az+t*dz-z));
       }
-      if (positive || negative) min=0;
+      if ((positive || negative) && min>0) {
+        const [[ax,az],[bx,bz],[cx,cz]]=points;
+        if ((bx-ax)*(cz-az)-(bz-az)*(cx-ax)!==0) min=0;
+      }
       if (j===0) center=Math.min(center,min);
       else if (j<=6) corner=Math.min(corner,min);
       else physicalCorner=Math.min(physicalCorner,min);
@@ -109,18 +133,54 @@ function identicalMesh(a,b,skirtOnly=false) {
   assert.ok(left.every((key,i)=>key===right[i]),'Changed triangle/corner attributes in '+a.name);
 }
 
-function lockedGround(source,lod) {
-  const actual=new Set();
-  const {position}=lod.geometry.attributes;
-  for (let i=0;i<position.count;i++) actual.add(posAt(lod,i).join(','));
-  let shoulders=0;
-  for (let i=0;i<source.geometry.attributes.position.count;i++) {
-    const point=posAt(source,i), [x,y,z]=point;
-    const projection=Math.max(...normals.map(([a,b])=>a*x+b*z));
-    if (y<.2665 || projection>.80 || Math.hypot(x,z)<=.36) assert.ok(actual.has(point.join(',')),source.name+' displaced lock');
-    if (projection>.80 && y>=.2665) { approx(y,.2675); shoulders++; }
+async function referenceGround(id) {
+  const path=`public/assets/v9/catan/variants/models/${id}.glb`;
+  const bytes=execFileSync('git',['show',`${reliefRevision}:${path}`],{cwd:fileURLToPath(root),maxBuffer:4_000_000});
+  const {scene}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
+  const ground=scene.getObjectByName(id+'_ground');
+  assert.ok(ground?.isMesh,id);
+  return ground;
+}
+
+function lockedGround(source,high,lod) {
+  const pad=.2675;
+  const projection=([x,,z])=>Math.max(...normals.map(([nx,nz])=>nx*x+nz*z));
+  const top=[];
+  const {index}=source.geometry;
+  for (let i=0;i<index.count;i+=3) {
+    const triangle=[0,1,2].map(j=>posAt(source,index.getX(i+j)));
+    if (triangle.every(([,y])=>y>=pad-1e-5))top.push(triangle);
   }
-  assert.ok(shoulders>0);
+  const rim=Math.max(...top.map(triangle=>Math.max(...triangle.map(projection))));
+  const peak=Math.max(...top.map(triangle=>Math.max(...triangle.map(([,y])=>y))));
+  const locked=new Set();
+  for (const triangle of top) {
+    const touchesRelief=triangle.some(([,y])=>y>=pad+1e-7);
+    for (const p of triangle) {
+      const [x,y,z]=p,edge=projection(p);
+      const flatLock=y<pad+1e-7&&(Math.hypot(x,z)<.4||edge>.74)&&(touchesRelief||edge>rim-1e-5);
+      if (flatLock||y===peak) {
+        locked.add(p.join(','));
+      }
+    }
+  }
+  assert.ok(locked.size>0,source.name);
+  for(const mesh of [high,lod]){
+    const actual=new Map();
+    const {position}=mesh.geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      const point=posAt(mesh,i),[x,y,z]=point,key=[x,z].join(',');
+      if(!actual.has(key))actual.set(key,new Set());
+      actual.get(key).add(y);
+      if(y>=pad-1e-5&&(projection(point)>.80||Math.hypot(x,z)<=.36))approx(y,pad);
+    }
+    for(const point of locked){
+      const [x,y,z]=point.split(',').map(Number),levels=actual.get([x,z].join(','));
+      // The export snaps flat points to the pad, within float32 tolerance.
+      assert.ok(levels&&[...levels].some(level=>Math.abs(level-y)<1e-6),mesh.name+' displaced protected vertex '+point);
+    }
+    identicalMesh(source,mesh,true);
+  }
 }
 
 // Memoize repeat vertical samples in local space across the six rotations.
@@ -179,135 +239,221 @@ function fixedSupport(asset,pose,angle) {
   return {y,spread:y-Math.min(...feet),obstruction:Math.max(0,Math.max(...cover)-y-.035)};
 }
 
-let maxSpread=0, maxRawObstruction=0, maxRingDelta=0, maxFootDelta=0, rotationChecks=0;
-let runtimePoseChecks=0,maxRuntimeObstruction=0;
-const terrainRows=[], boardRows=[];
-for (const a of (await manifest(terrain+'manifest.json')).assets) {
-  const original=await load(terrain+a.file);
-  const high=await load(terrain+a.file,a), lod=await load(terrain+a.lod.file,a.lod);
+let maxSpread=0,maxRawObstruction=0,maxRingDelta=0,maxFootDelta=0,rotationChecks=0;
+let runtimePoseChecks=0,pairedPoseChecks=0,maxRuntimeObstruction=0,maxRuntimeSpread=0;
+const terrainRows=[],boardRows=[];
+const terrainManifest=await manifest(terrain+'manifest.json');
+assert.equal(terrainManifest.version,'v10');
+assert.equal(terrainManifest.assets.length,17);
+assert.deepEqual(Object.keys(ROBBER_SUPPORT).sort(),terrainManifest.assets.map(a=>a.id).sort());
+await inventory(terrain+'models',terrainManifest.assets.map(a=>a.id+'.glb'));
+await inventory(terrain+'lod',terrainManifest.assets.map(a=>a.id+'.glb'));
+for (const a of terrainManifest.assets) {
+  assert.equal(a.file,`models/${a.id}.glb`);
+  assert.equal(a.lod.file,`lod/${a.id}.glb`);
+  const high=await load(terrain+a.file,a),lod=await load(terrain+a.lod.file,a.lod);
   const lookup=(asset,role)=>asset.meshes.find(m=>m.name===a.id+'_'+role);
-  const sourceGround=lookup(original,'ground'), sourceDeco=lookup(original,'decoration');
-  const sourceClearance=projectedClearance(sourceDeco);
-  const floor=Math.min(.25,sourceClearance.corner);
-  const row={id:a.id.slice('catan_terrain_'.length),oldTris:triCount(sourceGround)+triCount(sourceDeco),
-             oldBytes:original.bytes,highTris:a.triangles,highBytes:high.bytes,lodTris:a.lod.triangles,lodBytes:lod.bytes};
+  const row={id:a.id.slice('catan_terrain_'.length),highTris:a.triangles,highBytes:high.bytes,
+    lodTris:a.lod.triangles,lodBytes:lod.bytes};
   const resetRays=[];
   for (const [asset,record] of [[high,a],[lod,a.lod]]) {
     assert.equal(asset.meshes.length,2);
-    const ground=lookup(asset,'ground'), deco=lookup(asset,'decoration');
-    assert.ok(ground && deco);
+    const ground=lookup(asset,'ground'),deco=lookup(asset,'decoration');
+    assert.ok(ground&&deco);
     assert.equal(ground.material,deco.material);
-    for (const m of asset.meshes) {
-      approx(m.material.roughness,.72);
-      assert.ok(m.material.vertexColors && m.geometry.attributes.color);
+    for (const mesh of asset.meshes) {
+      approx(mesh.material.roughness,.72);
+      assert.ok(mesh.material.vertexColors&&mesh.geometry.attributes.color);
     }
-    for (const [i,v] of asset.box.min.toArray().entries()) {
-      approx(v,[-.853035,0,-.985][i],1e-4);
-      approx(v,record.bounds_min_xyz[i]);
-    }
-    approx(asset.box.max.x,.853035,1e-4); approx(asset.box.max.z,.985,1e-4);
-    asset.box.max.toArray().forEach((v,i)=>approx(v,record.bounds_max_xyz[i]));
+    const apothem=.985*Math.sqrt(3)/2;
+    asset.box.min.toArray().forEach((v,i)=>approx(v,[-apothem,0,-.985][i]));
+    approx(asset.box.max.x,apothem);approx(asset.box.max.z,.985);
     const {center,edge,corner,physicalCorner}=projectedClearance(deco);
-    assert.ok(edge-(1-.985)*Math.sqrt(3)/2>=.10 && physicalCorner>=Math.min(.25,sourceClearance.physicalCorner)-1e-7);
-    assert.ok(center>=.35 && edge>=.10 && corner>=floor-1e-7,a.id+' clearance');
+    const physicalEdge=edge-(1-.985)*Math.sqrt(3)/2,cornerClearance=Math.min(corner,physicalCorner);
+    assert.ok(center>=.35&&physicalEdge>=.10&&cornerClearance>=.25,a.id+' clearance');
     approx(center,record.validation.minimum_center_clearance);
-    approx(edge,record.validation.minimum_edge_margin);
-    approx(corner,record.validation.minimum_corner_clearance);
-    lockedGround(sourceGround,ground);
-    if (asset===high) {
-      identicalMesh(sourceGround,ground);
-      identicalMesh(sourceDeco,deco);
-    } else {
-      if (['ore','clay','desert'].includes(a.resource)) identicalMesh(sourceDeco,deco);
-      identicalMesh(sourceGround,ground,true);
-      maxRingDelta=Math.max(maxRingDelta,sampleRing(sourceGround,ground));
-      row.ground=triCount(ground); row.decor=triCount(deco);
-    }
+    approx(physicalEdge,record.validation.minimum_edge_margin);
+    approx(cornerClearance,record.validation.minimum_corner_clearance);
+    assert.equal(triCount(ground),record.validation.ground_triangles);
+    assert.equal(triCount(deco),record.validation.decorative_triangles_tested);
+    assert.equal(record.validation.pass,true);
+    assert.deepEqual(record.validation.violations,[]);
+    assert.ok(record.validation.max_annulus_delta<=.015);
     resetRays.push(cacheRays(asset.meshes));
     for (let i=0;i<6;i++) {
-      const pose=robberSupport(asset.scene,i*Math.PI/3), radius=Math.hypot(pose.x,pose.z);
-      assert.ok(radius>=.40 && radius<=.54 && pose.y>.25 && pose.y<.60);
-      assert.ok(pose.spread<.075 && pose.obstruction<.025,a.id+' robber '+JSON.stringify(pose));
-      maxSpread=Math.max(maxSpread,pose.spread); maxRawObstruction=Math.max(maxRawObstruction,pose.obstruction);
+      const pose=robberSupport(asset.scene,i*Math.PI/3),radius=Math.hypot(pose.x,pose.z);
+      assert.ok(radius>=.40&&radius<=.54&&pose.y>.25&&pose.y<.60);
+      assert.ok(pose.spread<.075&&pose.obstruction<.025,a.id+' raw robber '+JSON.stringify(pose));
+      maxSpread=Math.max(maxSpread,pose.spread);
+      maxRawObstruction=Math.max(maxRawObstruction,pose.obstruction);
       rotationChecks++;
     }
   }
-  for (const [i,pose] of ROBBER_SUPPORT[a.id].poses.entries()) {
-    const [h,l]=[high,lod].map(asset=>fixedSupport(asset,pose,i*Math.PI/3));
-    for (const contact of [h,l]) {
-      assert.ok(contact.spread<.075 && contact.obstruction<.025,a.id+' baked footprint '+JSON.stringify(contact));
-      maxSpread=Math.max(maxSpread,contact.spread);
-      maxRawObstruction=Math.max(maxRawObstruction,contact.obstruction);
-    }
-    maxFootDelta=Math.max(maxFootDelta,Math.abs(h.y-l.y));
+  const highGround=lookup(high,'ground'),lodGround=lookup(lod,'ground');
+  const reference=await referenceGround(a.id);
+  lockedGround(reference,highGround,lodGround);
+  maxRingDelta=Math.max(maxRingDelta,sampleRing(highGround,lodGround));
+  const baked=ROBBER_SUPPORT[a.id];
+  for (const [i,pose] of baked.poses.entries())for (const asset of [high,lod]) {
+    const contact=fixedSupport(asset,pose,i*Math.PI/3);
+    assert.ok(contact.spread<.075&&contact.obstruction<.025,a.id+' raw baked footprint '+JSON.stringify(contact));
+    maxSpread=Math.max(maxSpread,contact.spread);
+    maxRawObstruction=Math.max(maxRawObstruction,contact.obstruction);
   }
   resetRays.forEach(reset=>reset());
-  for (const [asset,tier,record] of [[high,'high',ROBBER_SUPPORT[a.id]],[lod,'lod',ROBBER_SUPPORT[a.id].lod]]) {
-    enhanceTerrainReadability(asset.scene,a.resource,tier);
-    for (const [i,pose] of record.poses.entries()) {
-      const contact=fixedSupport(asset,pose,i*Math.PI/3);
+  assert.equal(baked.sha256,a.sha256);
+  assert.equal(baked.lod.sha256,a.lod.sha256);
+  assert.equal(baked.poses.length,6);
+  assert.equal(baked.lod.poses.length,6);
+  enhanceTerrainReadability(high.scene,a.resource,'high');
+  enhanceTerrainReadability(lod.scene,a.resource,'lod');
+  const restoreRuntimeRays=cacheRays([...high.meshes,...lod.meshes]);
+  for (let i=0;i<6;i++) {
+    const angle=i*Math.PI/3;
+    const pair=robberSupportPair(high.scene,lod.scene,angle);
+    assert.deepEqual(pair.high,baked.poses[i]);
+    assert.deepEqual(pair.lod,baked.lod.poses[i]);
+    for(const key of ['x','z','rotationY'])assert.equal(pair.high[key],pair.lod[key],a.id);
+    maxFootDelta=Math.max(maxFootDelta,Math.abs(pair.high.y-pair.lod.y));
+    pairedPoseChecks++;
+    for (const [asset,pose] of [[high,pair.high],[lod,pair.lod]]) {
+      const contact=fixedSupport(asset,pose,angle),radius=Math.hypot(pose.x,pose.z);
+      assert.ok(radius>=.43-1e-6&&radius<=.51+1e-6&&pose.y>=.25&&pose.y<=.60,a.id);
       approx(pose.y,contact.y+.008);
-      assert.ok(contact.obstruction<1e-6,`${tier} ${a.id} rotation ${i} obstruction ${contact.obstruction}`);
+      approx(pose.spread,contact.spread);
+      assert.equal(pose.obstruction,0,a.id);
+      assert.equal(contact.obstruction,0,a.id);
+      assert.ok(contact.spread<.075,a.id);
+      maxRuntimeSpread=Math.max(maxRuntimeSpread,contact.spread);
       maxRuntimeObstruction=Math.max(maxRuntimeObstruction,contact.obstruction);
       runtimePoseChecks++;
     }
   }
+  restoreRuntimeRays();
   terrainRows.push(row);
 }
-console.table([...terrainRows,{id:'TOTAL',...Object.fromEntries(Object.keys(terrainRows[0]).filter(k=>k!=='id').map(k=>[k,sum(terrainRows,k)]))}]);
-assert.ok(sum(terrainRows,'lodBytes')<=2_500_000 && sum(terrainRows,'highBytes')<=5_000_000);
+const terrainTotal={id:'TOTAL',...Object.fromEntries(Object.keys(terrainRows[0]).filter(k=>k!=='id').map(k=>[k,sum(terrainRows,k)]))};
+assert.ok(terrainTotal.highBytes<=3_950_000&&terrainTotal.lodBytes<=1_500_000);
+assert.ok(maxRingDelta<=.015&&maxFootDelta<=.015);
+assert.equal(pairedPoseChecks,102);
+assert.equal(runtimePoseChecks,204);
+console.table([...terrainRows,terrainTotal]);
 for (const expansion of [false,true]) {
-  const {tiles}=createBoard(()=>.41, expansion?{playerExpansion:'five-six-2025'}:{});
+  const {tiles}=createBoard(()=>.41,expansion?{playerExpansion:'five-six-2025'}:{});
   const row={tiles:tiles.length};
-  for (const key of ['oldTris','highTris','lodTris']) row[key]=tiles.reduce((n,t)=>{
-    const r={wood:'forest',brick:'clay'}[t.resource] || t.resource;
+  for (const key of ['highTris','lodTris'])row[key]=tiles.reduce((n,t)=>{
+    const r={wood:'forest',brick:'clay'}[t.resource]||t.resource;
     return n+Math.max(...terrainRows.filter(a=>a.id.startsWith(r+'_')).map(a=>a[key]));
   },0);
-  row.saved=(100*(1-row.lodTris/row.oldTris)).toFixed(2)+'%';
-  assert.ok(row.lodTris<=(expansion?150000:100000));
-  assert.ok(row.lodTris<=.36*row.oldTris);
+  assert.ok(row.highTris<=(expansion?220_000:140_000));
+  assert.ok(row.lodTris<=95_000);
   boardRows.push(row);
 }
 console.table(boardRows);
-console.log({rotationChecks,maxSpread,maxRawObstruction,fixedPoseChecks:terrainRows.length*12,maxFootDelta,
-  pairedRingSamples:terrainRows.length*360,maxRingDelta,runtimePoseChecks,maxRuntimeObstruction});
+console.log({rotationChecks,maxSpread,maxRawObstruction,pairedPoseChecks,maxFootDelta,
+  pairedRingSamples:terrainRows.length*360,maxRingDelta,runtimePoseChecks,maxRuntimeSpread,maxRuntimeObstruction});
 
-const buildingRows=[];
-for (const a of (await manifest('docs/visuals/architecture-source-manifest.json')).assets) {
-  if (!a.compression) continue;
-  const old=await load(architecture+a.file), asset=await load(architecture+a.file,a);
-  const size=asset.box.getSize(new Vector3()), before=old.box.getSize(new Vector3());
-  size.toArray().forEach((v,i)=>approx(v,a.dimensions_xyz[i]));
-  approx(asset.box.min.y,0,1e-5);
-  approx(asset.box.min.x+asset.box.max.x,0); approx(asset.box.min.z+asset.box.max.z,0);
-  let matches=0;
-  if (a.id==='pier_detailed') identicalMesh(old.meshes[0],asset.meshes[0]);
+const footprints={village_timber:[.33,.30],village_dormer:[.34,.31],
+  city_citadel:[.46,.44],city_clockhall:[.46,.44],pier_detailed:[.42,.17]};
+const buildingRows=[],architectureManifest=await manifest(architecture+'manifest.json');
+assert.equal(architectureManifest.version,'v10');
+assert.deepEqual(architectureManifest.assets.map(a=>a.id).sort(),Object.keys(footprints).sort());
+await inventory(architecture+'models',Object.keys(footprints).map(id=>id+'.glb'));
+for (const a of architectureManifest.assets) {
+  assert.equal(a.file,`models/${a.id}.glb`);
+  const {box,meshes,bytes}=await load(architecture+a.file,a),size=box.getSize(new Vector3());
+  const [width,depth]=footprints[a.id];
+  approx(size.x,width);approx(size.z,depth);
+  approx(box.min.y,0);approx(box.min.x+box.max.x,0);approx(box.min.z+box.max.z,0);
+  const staticMesh=meshes.find(m=>m.name===a.id+'_static');
+  assert.equal(staticMesh?.material.name,'Catan_Palette');
+  assert.ok(staticMesh.geometry.attributes.color&&staticMesh.material.vertexColors);
+  approx(staticMesh.material.roughness,.72);approx(staticMesh.material.metalness,0);
+  if (a.id==='pier_detailed') assert.equal(meshes.length,1);
   else {
-    const stone=asset.meshes.find(m=>m.name===a.id+'_static'),roof=asset.meshes.find(m=>m.name===a.id+'_owner');
-    assert.equal(asset.meshes.length,2);
-    assert.equal(roof.material.name,'OwnerTint'); assert.equal(stone.material.name,'Catan_Palette');
-    assert.ok(!roof.material.vertexColors && !roof.geometry.attributes.color && stone.material.vertexColors);
-    approx(roof.material.roughness,.62); approx(roof.material.metalness,.02);
-    approx(stone.material.roughness,.72); approx(stone.material.metalness,0);
-    const c=stone.geometry.attributes.color;
-    for (let i=0;i<c.count;i++) {
-      if (Math.abs(c.getX(i)-.019)<.004 && Math.abs(c.getY(i)-.058)<.004 && Math.abs(c.getZ(i)-.068)<.004) {
-        approx(c.getX(i),.019); approx(c.getY(i),.058); approx(c.getZ(i),.068);
-        matches++;
-      }
+    assert.equal(meshes.length,3);
+    const owner=meshes.find(m=>m.name===a.id+'_owner'),windows=meshes.find(m=>m.name===a.id+'_windows');
+    assert.equal(owner?.material.name,'OwnerTint');
+    assert.equal(windows?.material.name,'WindowGlow');
+    approx(owner.material.roughness,.56);approx(owner.material.metalness,.04);
+    for (const mesh of [owner,windows]) {
+      assert.equal(mesh.material.vertexColors,false);
+      assert.equal(mesh.geometry.attributes.color,undefined);
     }
-    assert.ok(matches>0,a.id);
-    const [w,d,low,high,minTri,maxTri]={
-      village_timber:[.33,.30,.37,.39,400,900],village_dormer:[.34,.31,.37,.39,500,1000],
-      city_citadel:[.46,.44,.78,.80,900,1600],city_clockhall:[.46,.44,.80,.82,1000,1700]
-    }[a.id];
-    approx(size.x,w); approx(size.z,d);
-    assert.ok(size.y>=low && size.y<=high && a.triangles>=minTri && a.triangles<=maxTri);
   }
-  const footprint=v=>[v.x,v.z].map(x=>x.toFixed(3)).join(' × ');
-  buildingRows.push({id:a.id,oldFoot:footprint(before),foot:footprint(size),oldHeight:before.y.toFixed(4),
-    height:size.y.toFixed(4),oldTris:old.meshes.reduce((n,m)=>n+triCount(m),0),tris:a.triangles,
-    oldBytes:old.bytes,bytes:asset.bytes,windowVertices:matches});
+  buildingRows.push({id:a.id,footprint:`${width} × ${depth}`,height:Number(size.y.toFixed(6)),
+    primitives:meshes.length,triangles:a.triangles,bytes});
 }
-assert.equal(terrainRows.length,17); assert.equal(buildingRows.length,5);
+const heights=prefix=>buildingRows.filter(row=>row.id.startsWith(prefix)).map(row=>row.height);
+assert.ok(Math.min(...heights('city'))>=1.9*Math.max(...heights('village')));
+const architectureBytes=sum(buildingRows,'bytes');
+assert.ok(architectureBytes<=310_000);
 console.table(buildingRows);
+
+const portIds=['port_any','port_wood','port_brick','port_sheep','port_wheat','port_ore','merchant_ship','windmill_blades'];
+const portRows=[],portManifest=await manifest(ports+'manifest.json');
+assert.equal(portManifest.version,'v10');
+assert.deepEqual(portManifest.assets.map(a=>a.id).sort(),portIds.slice().sort());
+await inventory(ports+'models',portIds.map(id=>id+'.glb'));
+for (const a of portManifest.assets) {
+  assert.equal(a.file,`models/${a.id}.glb`);
+  const {box,meshes,bytes}=await load(ports+a.file,a);
+  const windows=['port_any','merchant_ship'].includes(a.id)?1:0;
+  assert.equal(meshes.length,1+windows);
+  assert.equal(meshes.filter(m=>m.material.name==='WindowGlow').length,windows);
+  const staticMesh=meshes.find(m=>m.name===a.id+'_static');
+  assert.ok(staticMesh?.geometry.attributes.color&&staticMesh.material.vertexColors);
+  assert.equal(staticMesh.material.emissive.getHex(),0);
+  if(windows)assert.equal(meshes.find(m=>m.name===a.id+'_windows')?.material.name,'WindowGlow');
+  if (a.id.startsWith('port_')) {
+    const {x,z,height}=PORT_LANDMARK_BOUNDS;
+    assert.ok(box.min.x> -x&&box.max.x<x&&box.min.z> -z&&box.max.z<z&&box.min.y>=0&&box.max.y<height,a.id);
+    approx(box.min.y,0);
+  }
+  portRows.push({id:a.id,primitives:meshes.length,triangles:a.triangles,bytes,windows});
+}
+const portBytes=sum(portRows,'bytes');
+assert.ok(portBytes<=480_000);
+console.table(portRows);
+
+const pawn=await manifest(robber+'manifest.json');
+assert.equal(pawn.version,'v10');
+assert.equal(pawn.file,'hooded.glb');
+await inventory(robber,['hooded.glb','manifest.json']);
+const {box,meshes,bytes}=await load(robber+pawn.file,pawn);
+const scaledHeight=box.getSize(new Vector3()).y*ROBBER_SCALE;
+assert.equal(meshes.length,1);
+assert.equal(pawn.triangles,2179);
+assert.ok(bytes<=85_000);
+assert.equal(ROBBER_SCALE,1.28);
+approx(box.min.y,0);
+approx(scaledHeight,.664,.001);
+assert.ok(scaledHeight>Math.max(...heights('village'))&&scaledHeight<Math.min(...heights('city')));
+
+let centerClearance=Infinity,roadClearance=Infinity,clearancePoses=0;
+for (const {poses} of Object.values(ROBBER_SUPPORT))for (const pose of poses) {
+  const c=Math.cos(pose.rotationY),s=Math.sin(pose.rotationY);
+  for(const mesh of meshes){
+    const position=mesh.geometry.attributes.position,point=new Vector3();
+    for(let i=0;i<position.count;i++){
+      point.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld);
+      const x=pose.x+ROBBER_SCALE*(c*point.x+s*point.z),z=pose.z+ROBBER_SCALE*(c*point.z-s*point.x);
+      centerClearance=Math.min(centerClearance,Math.hypot(x,z));
+      for(const [nx,nz] of normals)roadClearance=Math.min(roadClearance,Math.sqrt(3)/2-nx*x-nz*z);
+    }
+  }
+  clearancePoses++;
+}
+assert.equal(clearancePoses,102);
+assert.ok(centerClearance>.34&&roadClearance>.14);
+console.table([{id:pawn.id,triangles:pawn.triangles,bytes,scaledHeight,clearancePoses,centerClearance,roadClearance}]);
+const summary=[
+  {group:'Terrain High',models:17,triangles:terrainTotal.highTris,bytes:terrainTotal.highBytes,budget:3_950_000},
+  {group:'Terrain LOD',models:17,triangles:terrainTotal.lodTris,bytes:terrainTotal.lodBytes,budget:1_500_000},
+  {group:'Architecture',models:buildingRows.length,triangles:sum(buildingRows,'triangles'),bytes:architectureBytes,budget:310_000},
+  {group:'Ports / ship / blades',models:portRows.length,triangles:sum(portRows,'triangles'),bytes:portBytes,budget:480_000},
+  {group:'Robber',models:1,triangles:pawn.triangles,bytes,budget:85_000},
+];
+const total={group:'TOTAL',models:sum(summary,'models'),triangles:sum(summary,'triangles'),bytes:sum(summary,'bytes'),budget:sum(summary,'budget')};
+assert.equal(total.models,48);
+console.table([...summary,total]);

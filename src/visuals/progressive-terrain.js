@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {buildTerrain,buildTileTerrain} from '../terrain.js';
-import {PIER_URL} from './board-models.js';
+import {buildPierFallback,buildTileTerrain} from '../terrain.js';
+import {PIER_URL,PORT_LANDMARK_URL} from './board-models.js';
 
 // Keep every mesh directly under land for the existing nonrecursive occlusion
 // and instance picking. A completed download replaces only its own placeholder,
@@ -19,32 +19,45 @@ export class ProgressiveTerrain {
       this.parts.set(group.url,{group,tiles,status:'pending',placeholder:null,display:null});
     }
     if(board.ports.length)this.parts.set(PIER_URL,{status:'pending',placeholder:null,display:null});
+    for(const {resource}of board.ports)this.parts.set(PORT_LANDMARK_URL(resource),{resource,status:'pending',placeholder:null,display:null});
     this.update({immediate:true});
   }
   retarget(){
     if(!this.board)return;
     const previous=new Map(this.groups.map(group=>[group.asset,this.parts.get(group.url)]));
-    const pier=this.parts.get(PIER_URL);
+    const ports=[...this.parts].filter(([,part])=>!part.group);
     this.groups=this.models.choices(this.board);
     this.parts=new Map(this.groups.map(group=>{
       const part=previous.get(group.asset);part.group=group;
       return [group.url,part];
     }));
-    if(pier)this.parts.set(PIER_URL,pier);
+    for(const [url,part]of ports)this.parts.set(url,part);
   }
   displayedGroups(){
     return [...this.parts.values()].flatMap(part=>part.displayGroup?[part.displayGroup]:[]);
   }
-  update({immediate=false,reducedMotion=false,now=performance.now()}={}){
-    let changed=false;
+  hasPendingSwaps(){return Boolean(this.pendingSwaps);}
+  update({immediate=false,reducedMotion=false,now=performance.now(),maxSwaps=2}={}){
+    let changed=false,swaps=0;
+    this.pendingSwaps=false;
     for(const [url,part]of this.parts){
       const status=this.models.ready.has(url)?'ready':this.models.failed.has(url)?'failed':'pending';
       part.status=status;
-      if(status==='pending'){
-        if(!part.display&&!part.placeholder&&part.tiles){const holder=new THREE.Group();buildTileTerrain(part.tiles,this.assets,holder,{placeholder:true});part.placeholder=this.attach(holder);changed=true;}
+      if(status==='pending'||(!part.group&&status==='failed')){
+        if(!part.display&&!part.placeholder){
+          const holder=new THREE.Group();
+          if(part.tiles)buildTileTerrain(part.tiles,this.assets,holder,{placeholder:true});
+          else if(url===PIER_URL)buildPierFallback(this.board,this.assets,holder);
+          else this.models.landmark(this.board,holder,part.resource,this.assets.portLandmarks);
+          part.placeholder=this.attach(holder);changed=true;
+        }
         continue;
       }
       if(part.display&&(status==='failed'||part.displayUrl===url))continue;
+      if(!immediate&&swaps>=maxSwaps){
+        part.status='pending';this.pendingSwaps=true;continue;
+      }
+      swaps++;
       // Keep the previous tier until its replacement is ready. Only a cold
       // reveal fades in, so a tier swap never exposes the colored placeholder.
       this.finishPart(part);
@@ -52,9 +65,9 @@ export class ProgressiveTerrain {
       const holder=new THREE.Group();
       if(status==='ready'){
         if(part.group)this.models.add(holder,url,part.group.instances,{tileIds:part.group.instances.map(i=>i.tileId)});
-        else this.models.ports(this.board,holder,this.assets.portLandmarks);
-      }else if(part.tiles)buildTileTerrain(part.tiles,this.assets,holder);
-      else buildTerrain(this.board,this.assets,holder,{loadedTiles:new Set(this.board.tiles.map(t=>t.id)),coast:false});
+        else if(url===PIER_URL)this.models.piers(this.board,holder);
+        else this.models.landmark(this.board,holder,part.resource,this.assets.portLandmarks);
+      }else buildTileTerrain(part.tiles,this.assets,holder);
       part.display=this.attach(holder);
       part.displayUrl=status==='ready'?url:null;
       part.displayGroup=part.displayUrl?part.group:null;
@@ -63,9 +76,11 @@ export class ProgressiveTerrain {
       if(previous||immediate||reducedMotion){if(part.placeholder)this.release(part.placeholder);part.placeholder=null;}
       else {
         const materials=[];
-        for(const mesh of part.display.nodes){
-          const original=mesh.material,fade=original.clone();fade.transparent=true;fade.opacity=0;fade.depthWrite=false;
-          mesh.material=fade;materials.push({mesh,original,fade});
+        const outgoing=part.group?[]:part.placeholder?.nodes??[];
+        for(const mesh of [...part.display.nodes,...outgoing]){
+          const original=mesh.material,fade=original.clone(),leaving=outgoing.includes(mesh);
+          fade.transparent=true;fade.opacity=leaving?1:0;fade.depthWrite=false;
+          mesh.material=fade;materials.push({mesh,original,fade,leaving});
         }
         this.fades.push({part,materials,start:now});
       }
@@ -81,7 +96,11 @@ export class ProgressiveTerrain {
   tick(now,{reducedMotion=false}={}){
     for(const fade of [...this.fades]){
       const t=reducedMotion?1:Math.min(1,Math.max(0,(now-fade.start)/240));
-      for(const {fade:material}of fade.materials)material.opacity=t*t*(3-2*t);
+      const opacity=t*t*(3-2*t);
+      for(const {fade:material,original,leaving}of fade.materials){
+        material.opacity=leaving?1-opacity:opacity;
+        if(original.name==='WindowGlow')material.emissiveIntensity=original.emissiveIntensity;
+      }
       if(t===1)this.finish(fade);
     }
     return this.fades.length>0;
@@ -91,11 +110,11 @@ export class ProgressiveTerrain {
       if(part.status==='ready')tiles+=part.tiles?.length||0;
       else if(part.status==='failed')failed++;else pending++;
     }
-    return {version:9,tier:this.models.terrainTier,tiles,total:this.board?.tiles.length||0,ports:this.parts.get(PIER_URL)?.status==='ready',pending,failed};
+    return {version:10,tier:this.models.terrainTier,tiles,total:this.board?.tiles.length||0,ports:this.parts.get(PIER_URL)?.status==='ready',pending,failed};
   }
   dispose(){
     for(const fade of [...this.fades])this.finish(fade);
     for(const part of this.parts.values()){if(part.placeholder)this.release(part.placeholder);if(part.display)this.release(part.display);}
-    this.parts.clear();this.board=null;this.groups=[];
+    this.parts.clear();this.board=null;this.groups=[];this.pendingSwaps=false;
   }
 }

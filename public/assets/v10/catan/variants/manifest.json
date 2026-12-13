@@ -1,0 +1,1615 @@
+{
+  "schema": 2,
+  "version": "v10",
+  "format": "glTF 2.0 binary",
+  "units": "board world units",
+  "up_axis": "Y",
+  "full_tile_radius": 0.985,
+  "center_surface_y": 0.2675,
+  "center_clear_radius": 0.355,
+  "edge_decoration_margin": 0.105,
+  "corner_clearance": 0.255,
+  "static_material": "Catan_V10_Static",
+  "source_generator": "scripts/build-terrain-v10.py",
+  "anchor_space": "Local Y-up before readableHeight. Yaw in radians about +Y from +Z. Shared by both tiers.",
+  "assets": [
+    {
+      "id": "catan_terrain_forest_01",
+      "resource": "forest",
+      "variant": 1,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 246376,
+      "sha256": "f75b53a1d99e2ab3d7e0981de206aa036255bd6b2db74bb27654ffe74e947a8e",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 6244,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.7909806370735168,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.7909806370735168,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 3572,
+        "minimum_center_clearance": 0.3751275680154162,
+        "minimum_edge_margin": 0.14512198161286483,
+        "minimum_corner_clearance": 0.27158747649614484,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          0.0,
+          2.356194490192345
+        ],
+        "max_annulus_delta": 0.0017163003262515714,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.9166159899711608,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_forest_01.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 78476,
+        "sha256": "61e394e2bed81a2cfe00902b92d8289f7161b7fe05fdc3eb14ccb65091a36074",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2560,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.7909806370735168,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.7909806370735168,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 958,
+          "minimum_center_clearance": 0.38174459753754997,
+          "minimum_edge_margin": 0.1555590481119048,
+          "minimum_corner_clearance": 0.2998549261697841,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            0.0,
+            2.356194490192345
+          ],
+          "max_annulus_delta": 0.005274532522343098,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.9166159899711608,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_forest_01.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_forest_02",
+      "resource": "forest",
+      "variant": 2,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 242724,
+      "sha256": "737effa90400b07de69121b5b29eb8352d7f2c1ec38d6725d61645a4ce4a7ea2",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 6196,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.7792215943336487,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.7792215943336487,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 3524,
+        "minimum_center_clearance": 0.37512757597831414,
+        "minimum_edge_margin": 0.17630140290272855,
+        "minimum_corner_clearance": 0.27485588442350023,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          0.5235987755982988,
+          3.926990816987241
+        ],
+        "max_annulus_delta": 0.001829256502239722,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.9020347769737243,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_forest_02.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 77672,
+        "sha256": "53a0977b6249f3a8aaa9c0f614f022c0a8ad42745311e5c4a36280fda91cc665",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2560,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.7792215943336487,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.7792215943336487,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 958,
+          "minimum_center_clearance": 0.381744602904982,
+          "minimum_edge_margin": 0.17569517087144026,
+          "minimum_corner_clearance": 0.28157713811128293,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            0.5235987755982988,
+            3.926990816987241
+          ],
+          "max_annulus_delta": 0.004186302574405911,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.9020347769737243,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_forest_02.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_forest_03",
+      "resource": "forest",
+      "variant": 3,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 237316,
+      "sha256": "78b615bf685b71cf137fc22607f877f4f769870d87959d557bada1a79acb58de",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 6232,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.8049036860466003,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.8049036860466003,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 3560,
+        "minimum_center_clearance": 0.37512755234978545,
+        "minimum_edge_margin": 0.14016146493763182,
+        "minimum_corner_clearance": 0.29749369918437796,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          1.0471975511965976,
+          3.141592653589793
+        ],
+        "max_annulus_delta": 0.0016371309757232666,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.9338805706977844,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_forest_03.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 76592,
+        "sha256": "450c63522819fd50c6421ff23095d2d82cc8292f24f07921e47b5df71e6d181f",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2560,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.8049036860466003,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.8049036860466003,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 958,
+          "minimum_center_clearance": 0.38174459600384547,
+          "minimum_edge_margin": 0.14593860482730314,
+          "minimum_corner_clearance": 0.29749369918437796,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            1.0471975511965976,
+            3.141592653589793
+          ],
+          "max_annulus_delta": 0.004826490368161879,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.9338805706977844,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_forest_03.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_wheat_01",
+      "resource": "wheat",
+      "variant": 1,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 296976,
+      "sha256": "3acb60f7ed96187eb80351733c7c3b6e968fead2af3bae3d4975ba3d28587adc",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 7047,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.6702154278755188,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.6702154278755188,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 3202,
+        "decorative_triangles_tested": 3845,
+        "minimum_center_clearance": 0.3739010744136054,
+        "minimum_edge_margin": 0.16499053429764876,
+        "minimum_corner_clearance": 0.26700908194291334,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          0.5235987755982988,
+          1.5707963267948966
+        ],
+        "max_annulus_delta": 0.0050776438286050316,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.9319804559946059,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_wheat_01.glb",
+      "anchors": {
+        "windmills": [
+          {
+            "x": -0.6780799300549258,
+            "y": 0.5568820762634277,
+            "z": -0.18169096966197013,
+            "yaw": 4.45058959258554
+          }
+        ]
+      },
+      "lod": {
+        "bytes": 95140,
+        "sha256": "56c9df09de096cd359bff541a0c5ea18df44946fb86439de50d013ad7f6a8fb5",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3071,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.6702154278755188,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.6702154278755188,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1982,
+          "decorative_triangles_tested": 1089,
+          "minimum_center_clearance": 0.3574436931352872,
+          "minimum_edge_margin": 0.16818863870567702,
+          "minimum_corner_clearance": 0.2730087781646111,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            0.5235987755982988,
+            1.5707963267948966
+          ],
+          "max_annulus_delta": 0.009789714935292255,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.9319804559946059,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_wheat_01.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_wheat_02",
+      "resource": "wheat",
+      "variant": 2,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 297996,
+      "sha256": "9a5053958250b39308b30496e6f784ac77bf63c52f700436a018acef241bb5eb",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 7071,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.6298417448997498,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.6298417448997498,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 3202,
+        "decorative_triangles_tested": 3869,
+        "minimum_center_clearance": 0.37390107268503425,
+        "minimum_edge_margin": 0.16499057393672767,
+        "minimum_corner_clearance": 0.26700908194291334,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          0.5235987755982988,
+          1.5707963267948966
+        ],
+        "max_annulus_delta": 0.0050776438286050316,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.865363879084587,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_wheat_02.glb",
+      "anchors": {
+        "windmills": [
+          {
+            "x": -0.1816909696619693,
+            "y": 0.5165083932876587,
+            "z": -0.6780799300549261,
+            "yaw": 3.4033920413889422
+          }
+        ]
+      },
+      "lod": {
+        "bytes": 95032,
+        "sha256": "b15e9ed05c8fa69030df62866007bd6b6611cbc0f7c3124a504a500a1271d629",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3071,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.6298417448997498,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.6298417448997498,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1982,
+          "decorative_triangles_tested": 1089,
+          "minimum_center_clearance": 0.35741218044552,
+          "minimum_edge_margin": 0.16141693782014022,
+          "minimum_corner_clearance": 0.2730087781646111,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            0.5235987755982988,
+            1.5707963267948966
+          ],
+          "max_annulus_delta": 0.009789714935292255,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.865363879084587,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_wheat_02.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_wheat_03",
+      "resource": "wheat",
+      "variant": 3,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 294564,
+      "sha256": "9da752bd28c2d4ed1e62ad2baf6cebdf65a5472d4b6cab83cd7e5de23127144a",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 7107,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.6438334584236145,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.6438334584236145,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 3202,
+        "decorative_triangles_tested": 3905,
+        "minimum_center_clearance": 0.37397967298882967,
+        "minimum_edge_margin": 0.16499056754662222,
+        "minimum_corner_clearance": 0.2990647660242566,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          0.5235987755982988,
+          1.5707963267948966
+        ],
+        "max_annulus_delta": 0.0050776438286050316,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.8884502063989639,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_wheat_03.glb",
+      "anchors": {
+        "windmills": [
+          {
+            "x": 0.49638896039295644,
+            "y": 0.5305001068115235,
+            "z": -0.4963889603929564,
+            "yaw": 2.356194490192345
+          }
+        ]
+      },
+      "lod": {
+        "bytes": 93972,
+        "sha256": "438d3de84823369691165beaa836e7004ff0f1aa4c87412f0c7e827166618c35",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3071,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.6438334584236145,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.6438334584236145,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1982,
+          "decorative_triangles_tested": 1089,
+          "minimum_center_clearance": 0.35795634042601543,
+          "minimum_edge_margin": 0.16418245098101059,
+          "minimum_corner_clearance": 0.294083725057198,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            0.5235987755982988,
+            1.5707963267948966
+          ],
+          "max_annulus_delta": 0.009789714935292255,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.8884502063989639,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_wheat_03.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_sheep_01",
+      "resource": "sheep",
+      "variant": 1,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 245988,
+      "sha256": "26bf4f839311d57711341d156aac8f5b6180e31f2e7a2cacd12e3f6ca89dfd81",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 6733,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.5459327697753906,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.5459327697753906,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 4061,
+        "minimum_center_clearance": 0.38029263707075783,
+        "minimum_edge_margin": 0.15578119944733748,
+        "minimum_corner_clearance": 0.2939754846989109,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          2.617993877991494,
+          5.759586531581287
+        ],
+        "max_annulus_delta": 0.001819216264363925,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.6990707931518555,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_sheep_01.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 80924,
+        "sha256": "314ff70865b6b3c692829d2f7cdda54523c09cd74357f2efd401a1331b548600",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2572,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5459327697753906,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.5459327697753906,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 970,
+          "minimum_center_clearance": 0.3931462080429761,
+          "minimum_edge_margin": 0.15618066977662215,
+          "minimum_corner_clearance": 0.29452611965644193,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            2.617993877991494,
+            5.759586531581287
+          ],
+          "max_annulus_delta": 0.006076994262082858,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.6990707931518555,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_sheep_01.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_sheep_02",
+      "resource": "sheep",
+      "variant": 2,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 262452,
+      "sha256": "89574b83cf3e83e44ee7f0568a3e01fc6b4414a2c83e16cc438532247c8e36a9",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 7079,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.49198439717292786,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.49198439717292786,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 4407,
+        "minimum_center_clearance": 0.38029263567868626,
+        "minimum_edge_margin": 0.16697081588745266,
+        "minimum_corner_clearance": 0.2988982583631315,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          0.2617993877991494,
+          3.926990816987241
+        ],
+        "max_annulus_delta": 0.0016847455974767444,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.6154508156180382,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_sheep_02.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 85992,
+        "sha256": "da9d86d3f23b219b3e286ab80a567ec9318ddf8e683cd02aaa13e4d780e4e84c",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2656,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.49198439717292786,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.49198439717292786,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 1054,
+          "minimum_center_clearance": 0.3931462060410922,
+          "minimum_edge_margin": 0.1753833789746202,
+          "minimum_corner_clearance": 0.29938223752279286,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            0.2617993877991494,
+            3.926990816987241
+          ],
+          "max_annulus_delta": 0.004326073897952248,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.6154508156180382,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_sheep_02.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_sheep_03",
+      "resource": "sheep",
+      "variant": 3,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 247276,
+      "sha256": "7f9391f444e23deb96d974e19c8ac2ea41f0e2009ffe3743f3321903ea08c1e0",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 6733,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.554396390914917,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.554396390914917,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 4061,
+        "minimum_center_clearance": 0.3802926251838573,
+        "minimum_edge_margin": 0.15215773956243006,
+        "minimum_corner_clearance": 0.2974398323988183,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          1.308996938995747,
+          3.665191429188092
+        ],
+        "max_annulus_delta": 0.001551806926727295,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.7121894059181213,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_sheep_03.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 81864,
+        "sha256": "e26a5ea92ac0773b22b3b423334649c45856e8afd2d595ef05ce59b7c81169ac",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2572,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.554396390914917,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.554396390914917,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 970,
+          "minimum_center_clearance": 0.39314619951700785,
+          "minimum_edge_margin": 0.15270344108145228,
+          "minimum_corner_clearance": 0.2978452914110839,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            1.308996938995747,
+            3.665191429188092
+          ],
+          "max_annulus_delta": 0.004851898436150293,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.7121894059181213,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_sheep_03.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_ore_01",
+      "resource": "ore",
+      "variant": 1,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 192600,
+      "sha256": "8799e9152779d66ff78f52825ec1556a4e82928dedd24b8e00f8d73fde06c29c",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 5494,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.8273220062255859,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.8273220062255859,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 2822,
+        "minimum_center_clearance": 0.38431186914401866,
+        "minimum_edge_margin": 0.13557445000809798,
+        "minimum_corner_clearance": 0.2660000093047189,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          6.021385919380436,
+          0.5235987755982988
+        ],
+        "max_annulus_delta": 5.379319190979004e-06,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.9952686080932616,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_ore_01.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 80268,
+        "sha256": "81495fd2231eddc2d442d53d39a22f7af6c3566e32b1ee6158c092ef4be10695",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2564,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.8273220062255859,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.8273220062255859,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 962,
+          "minimum_center_clearance": 0.38431186914401866,
+          "minimum_edge_margin": 0.13557445000809798,
+          "minimum_corner_clearance": 0.2660000093047189,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            6.021385919380436,
+            0.5235987755982988
+          ],
+          "max_annulus_delta": 0.00129859146669954,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.9952686080932616,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_ore_01.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_ore_02",
+      "resource": "ore",
+      "variant": 2,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 192904,
+      "sha256": "96fe1c1a1149ac2f3f7aa09b32866ad593aea876cea29d121ab1cc34d95c2089",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 5494,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.8528663516044617,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.8528663516044617,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 2822,
+        "minimum_center_clearance": 0.3843118836552983,
+        "minimum_edge_margin": 0.1345893640438951,
+        "minimum_corner_clearance": 0.2660000093047189,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          0.0,
+          0.7853981633974483
+        ],
+        "max_annulus_delta": 1.020728042118964e-05,
+        "annulus_reference": "V9",
+        "peak_after_readability": 1.0284762570858001,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_ore_02.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 80264,
+        "sha256": "a69e4f46fad8c53bc4db26597e245d172b81a94a9ca8190f682d51bd9e5b4b67",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2564,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.8528663516044617,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.8528663516044617,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 962,
+          "minimum_center_clearance": 0.3843118836552983,
+          "minimum_edge_margin": 0.1345893640438951,
+          "minimum_corner_clearance": 0.2660000093047189,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            0.0,
+            0.7853981633974483
+          ],
+          "max_annulus_delta": 0.0016724467277526855,
+          "annulus_reference": "High",
+          "peak_after_readability": 1.0284762570858001,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_ore_02.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_ore_03",
+      "resource": "ore",
+      "variant": 3,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 194652,
+      "sha256": "7eb6949ba2a4dadf2d85a16f19b2c2b267060f756afbf0bc351eb0aa99484788",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 5494,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.8757670521736145,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.8757670521736145,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 2672,
+        "decorative_triangles_tested": 2822,
+        "minimum_center_clearance": 0.38431189302253194,
+        "minimum_edge_margin": 0.13428138684434066,
+        "minimum_corner_clearance": 0.26804480109711126,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          1.0471975511965976,
+          1.832595714594046
+        ],
+        "max_annulus_delta": 1.044571019632089e-05,
+        "annulus_reference": "V9",
+        "peak_after_readability": 1.0582471678256988,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_ore_03.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 81332,
+        "sha256": "16c7fa48c543eeccba8e3b69274b90aecdac3dd027bf9b1f98ecc3a68d421712",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2564,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.8757670521736145,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.8757670521736145,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1602,
+          "decorative_triangles_tested": 962,
+          "minimum_center_clearance": 0.38431189302253194,
+          "minimum_edge_margin": 0.13428138684434066,
+          "minimum_corner_clearance": 0.26804480109711126,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            1.0471975511965976,
+            1.832595714594046
+          ],
+          "max_annulus_delta": 0.0007270040262198565,
+          "annulus_reference": "High",
+          "peak_after_readability": 1.0582471678256988,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_ore_03.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_clay_01",
+      "resource": "clay",
+      "variant": 1,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 160596,
+      "sha256": "4a8e6b6565e7e62047aa471e9f017d3d3a3f3cf337f1de6b0df677f480a7f4b8",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 5019,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.5959901213645935,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.5959901213645935,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 3202,
+        "decorative_triangles_tested": 1817,
+        "minimum_center_clearance": 0.3747005873570611,
+        "minimum_edge_margin": 0.14568184279871588,
+        "minimum_corner_clearance": 0.2880509537620938,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          0.2617993877991494,
+          1.832595714594046
+        ],
+        "max_annulus_delta": 0.004871830271130837,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.7536653796195985,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_clay_01.glb",
+      "anchors": {
+        "smoke": [
+          {
+            "x": 0.3853731957466684,
+            "y": 0.5222296534357844,
+            "z": 0.38537319574666845
+          }
+        ]
+      },
+      "lod": {
+        "bytes": 92304,
+        "sha256": "00266f022739cb40d5cfe78a710c594b2326c7e9150439999d78e330fdddf54b",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2937,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5959901213645935,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.5959901213645935,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1982,
+          "decorative_triangles_tested": 955,
+          "minimum_center_clearance": 0.3743198455914016,
+          "minimum_edge_margin": 0.14680635032838807,
+          "minimum_corner_clearance": 0.2880509537620938,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            0.2617993877991494,
+            1.832595714594046
+          ],
+          "max_annulus_delta": 0.010653385110994678,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.7536653796195985,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_clay_01.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_clay_02",
+      "resource": "clay",
+      "variant": 2,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 160920,
+      "sha256": "2220484b17447434a5d21beb80757e3f00179856847e29ab32687be972764f94",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 5019,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.5950376391410828,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.5950376391410828,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 3202,
+        "decorative_triangles_tested": 1817,
+        "minimum_center_clearance": 0.3747005806118129,
+        "minimum_edge_margin": 0.1582947273175157,
+        "minimum_corner_clearance": 0.2690424877468166,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          4.71238898038469,
+          6.021385919380436
+        ],
+        "max_annulus_delta": 0.005182921886444092,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.7522557059288024,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_clay_02.glb",
+      "anchors": {
+        "smoke": [
+          {
+            "x": -0.47198384506251934,
+            "y": 0.522229772645074,
+            "z": 0.27249999999999963
+          }
+        ]
+      },
+      "lod": {
+        "bytes": 93016,
+        "sha256": "5aa7445ac723c72ede757b2ef1193695ac438cf4db724a1da0ba6e38f1ac66fc",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2937,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5950376391410828,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.5950376391410828,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1982,
+          "decorative_triangles_tested": 955,
+          "minimum_center_clearance": 0.3743198618365548,
+          "minimum_edge_margin": 0.1582947273175157,
+          "minimum_corner_clearance": 0.2828234294071774,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            4.71238898038469,
+            6.021385919380436
+          ],
+          "max_annulus_delta": 0.011933286667388812,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.7522557059288024,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_clay_02.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_clay_03",
+      "resource": "clay",
+      "variant": 3,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 162720,
+      "sha256": "153575e0680f0dd03a40fcaa2ec06f1b59536e33de687761f0e402c4827a9481",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 5019,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.5870693325996399,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.5870693325996399,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 3202,
+        "decorative_triangles_tested": 1817,
+        "minimum_center_clearance": 0.37470059262495903,
+        "minimum_edge_margin": 0.14567638167952013,
+        "minimum_corner_clearance": 0.28345528637334005,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          1.5707963267948966,
+          3.141592653589793
+        ],
+        "max_annulus_delta": 0.0037473589181900024,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.740462612247467,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_clay_03.glb",
+      "anchors": {
+        "smoke": [
+          {
+            "x": 0.38537319574666845,
+            "y": 0.5222296534357844,
+            "z": -0.3853731957466684
+          }
+        ]
+      },
+      "lod": {
+        "bytes": 93276,
+        "sha256": "295a28523ebe21967339fee6904119b1858060903cff35af0f66fccf0a4a2695",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 2937,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.5870693325996399,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.5870693325996399,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1982,
+          "decorative_triangles_tested": 955,
+          "minimum_center_clearance": 0.3743198453890637,
+          "minimum_edge_margin": 0.14680635032838807,
+          "minimum_corner_clearance": 0.28345528637334005,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            1.5707963267948966,
+            3.141592653589793
+          ],
+          "max_annulus_delta": 0.01097695529460907,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.740462612247467,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_clay_03.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_desert_01",
+      "resource": "desert",
+      "variant": 1,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 203692,
+      "sha256": "5829cc2d301edca4b84fe7ec5feca37b00005ccd7d411767b621122bc31c73b4",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 5954,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.625088632106781,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.625088632106781,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 3202,
+        "decorative_triangles_tested": 2752,
+        "minimum_center_clearance": 0.3632435470111877,
+        "minimum_edge_margin": 0.18312777450506812,
+        "minimum_corner_clearance": 0.3122653988971008,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          1.832595714594046,
+          2.617993877991494
+        ],
+        "max_annulus_delta": 0.005191070590164826,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.7144857901334762,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_desert_01.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 90868,
+        "sha256": "7ecf4603ead5fa962a3de395fe6d4b23c225d4d4c0fda18b607309d1af25c9f7",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3120,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.625088632106781,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.625088632106781,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1982,
+          "decorative_triangles_tested": 1138,
+          "minimum_center_clearance": 0.3632435470111877,
+          "minimum_edge_margin": 0.18312777450506812,
+          "minimum_corner_clearance": 0.3122653988971008,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            1.832595714594046,
+            2.617993877991494
+          ],
+          "max_annulus_delta": 0.010598488894187515,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.7144857901334762,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_desert_01.glb"
+      }
+    },
+    {
+      "id": "catan_terrain_desert_02",
+      "resource": "desert",
+      "variant": 2,
+      "rotation_y_radians": "n * PI / 3, n in 0..5",
+      "bytes": 215148,
+      "sha256": "f6511c8174214129b5f25743a553ec15faf60e9696fd7d1f2e46ad736da2e1c4",
+      "compression": "EXT_meshopt_compression",
+      "triangles": 6150,
+      "primitives": 2,
+      "materials": 1,
+      "bounds_min_xyz": [
+        -0.853035032749176,
+        0.0,
+        -0.9850000143051147
+      ],
+      "bounds_max_xyz": [
+        0.853035032749176,
+        0.7610469460487366,
+        0.9850000143051147
+      ],
+      "dimensions_xyz": [
+        1.706070065498352,
+        0.7610469460487366,
+        1.9700000286102295
+      ],
+      "validation": {
+        "ground_triangles": 3202,
+        "decorative_triangles_tested": 2948,
+        "minimum_center_clearance": 0.3632435398895697,
+        "minimum_edge_margin": 0.18647727394756208,
+        "minimum_corner_clearance": 0.3207656518627478,
+        "required_center_radius": 0.355,
+        "required_edge_margin": 0.105,
+        "required_corner_clearance": 0.255,
+        "clear_pocket_yaws": [
+          1.5707963267948966,
+          2.8797932657906435
+        ],
+        "max_annulus_delta": 0.003851261325251267,
+        "annulus_reference": "V9",
+        "peak_after_readability": 0.8844336825609207,
+        "pass": true,
+        "violations": []
+      },
+      "file": "models/catan_terrain_desert_02.glb",
+      "anchors": {},
+      "lod": {
+        "bytes": 94460,
+        "sha256": "bf97c6344cfbceefb8aaaa5e1f03d8e5de244b6ea3b86a1255c465ec5802d290",
+        "compression": "EXT_meshopt_compression",
+        "triangles": 3182,
+        "primitives": 2,
+        "materials": 1,
+        "bounds_min_xyz": [
+          -0.853035032749176,
+          0.0,
+          -0.9850000143051147
+        ],
+        "bounds_max_xyz": [
+          0.853035032749176,
+          0.7610469460487366,
+          0.9850000143051147
+        ],
+        "dimensions_xyz": [
+          1.706070065498352,
+          0.7610469460487366,
+          1.9700000286102295
+        ],
+        "validation": {
+          "ground_triangles": 1982,
+          "decorative_triangles_tested": 1200,
+          "minimum_center_clearance": 0.3632435398895697,
+          "minimum_edge_margin": 0.18699094872649025,
+          "minimum_corner_clearance": 0.3207656518627478,
+          "required_center_radius": 0.355,
+          "required_edge_margin": 0.105,
+          "required_corner_clearance": 0.255,
+          "clear_pocket_yaws": [
+            1.5707963267948966,
+            2.8797932657906435
+          ],
+          "max_annulus_delta": 0.009197534243321225,
+          "annulus_reference": "High",
+          "peak_after_readability": 0.8844336825609207,
+          "pass": true,
+          "violations": []
+        },
+        "file": "lod/catan_terrain_desert_02.glb"
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { Color } from 'three';
 import {roadFrame,roadConnections,createRoadJunctionGeometries,ROAD_JOIN_REACH} from './visuals/road-geometry.js';
 
 const shade=(value,light)=>new Color(value).offsetHSL(0,0,light).getHex();
+const flagstones=[0xafa791,0xcabda3,0x9e9f96,0xd5c8ae,0xb1a08c,0xb8b9aa,0x988e81];
 // The second course overlaps the first and reaches .070 below the beach slope.
 const coastCourses=[
   {color:0x91846d,side:.070,y:.218,height:.102,width:.064,overlap:.022},
@@ -67,14 +68,19 @@ export function addRoad(batch,a,b,color,{ends=[null,null],coastSide=0}={}) {
   const connected=ends.map(value=>value===ROAD_JOIN_REACH);
   for(const side of [-.078,.078]){
     const trims=connected.map(value=>value?0:.009),rims=connected.map(value=>value?0:.0225);
-    add(connected.some(Boolean)?'box':'paving',shade(color,-.07),(trims[0]-trims[1])/2,side,.329,length-trims[0]-trims[1],.038,.033);
-    add('box',shade(color,.12),(rims[0]-rims[1])/2,side,.350,length-rims[0]-rims[1],.008,.012);
+    add('paving',shade(color,-.07),(trims[0]-trims[1])/2,side,.329,length-trims[0]-trims[1],.038,.033);
+    add('sleeper',shade(color,.12),(rims[0]-rims[1])/2,side,.350,length-rims[0]-rims[1],.008,.018);
   }
   const count=Math.max(3,Math.round(length/.13)),step=(length-.032)/count;
-  for(let row=0;row<2;row++)for(let i=0;i<count;i++){
-    const along=(i-(count-1)/2)*step,side=(row-.5)*.058;
-    const tint=[0xa6a18f,0xbcb49f,0xcfc3a8,0xaaa797][(i+row*3)%4];
-    add('paving',tint,along,side,.328+(i%3)*.0015,step-.010,.032,.054);
+  for(let row=0;row<2;row++){
+    let left=-count*step/2;
+    for(let i=0;i<count;i++){
+      const k=i+row*3,offset=(row?-.18:.18)+.07*Math.sin(k*2.3);
+      const right=step*(i+1-count/2+(i===count-1?0:offset));
+      const relief=.0022*Math.sin(k*4.7+i*.6);
+      add('paving',flagstones[k%flagstones.length],(left+right)/2,(row-.5)*.058,.329+relief,right-left-.007,.032,.055);
+      left=right;
+    }
   }
 }
 export function addBuilding(batch,v,owner) {
