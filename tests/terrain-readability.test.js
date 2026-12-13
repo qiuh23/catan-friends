@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {enhanceTerrainReadability,RESOURCE_HEIGHT,TERRAIN_SURFACE,terrainFitPoints} from '../src/visuals/terrain-readability.js';
-import {ROBBER_SCALE,ROBBER_RADIUS} from '../src/visuals/robber.js';
+import {ROBBER_SCALE,ROBBER_URL} from '../src/visuals/robber.js';
 import {ROBBER_SUPPORT} from '../src/visuals/robber-support-data.js';
 import {portGeometry} from '../src/ports.js';
 import {BoardModels,TERRAIN_URL,TERRAIN_LOD_URL} from '../src/visuals/board-models.js';
@@ -67,7 +67,7 @@ test('runtime loader applies the mapping before instancing and keeps source byte
  await models.dispose();
 });
 test('enlarged robber clears the number and all six road boundaries at every supported pose',async()=>{
- const {scene}=await parse('/assets/v9/catan_robber/hooded.glb'),positions=[];
+ const {scene}=await parse(ROBBER_URL),positions=[];
  scene.updateMatrixWorld(true);scene.traverse(m=>{if(m.isMesh){const p=m.geometry.attributes.position;for(let i=0;i<p.count;i++)positions.push(new THREE.Vector3().fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld));}});
  for(const asset of Object.values(ROBBER_SUPPORT))for(const pose of [...asset.poses,...asset.lod.poses]){
    assert.equal(pose.obstruction,0);

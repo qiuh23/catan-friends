@@ -1,0 +1,191 @@
+{
+  "schema": 2,
+  "version": "v10",
+  "format": "glTF 2.0 binary",
+  "units": "board world units",
+  "up_axis": "Y",
+  "blender": "5.3.0",
+  "source_generator": "scripts/build-architecture-v10.py",
+  "assets": [
+    {
+      "id": "village_timber",
+      "file": "models/village_timber.glb",
+      "triangles": 1293,
+      "primitives": 3,
+      "nodes": [
+        "village_timber_static",
+        "village_timber_windows",
+        "village_timber_owner"
+      ],
+      "bounds_min_xyz": [
+        -0.16500000655651093,
+        0.0,
+        -0.15000000596046448
+      ],
+      "bounds_max_xyz": [
+        0.16500000655651093,
+        0.39250001311302185,
+        0.15000000596046448
+      ],
+      "dimensions_xyz": [
+        0.33000001311302185,
+        0.39250001311302185,
+        0.30000001192092896
+      ],
+      "bytes": 39884,
+      "sha256": "2f9647dea1c1a378c8b53015be4392ec9cd433ecd97989085bcb335b51e3efef",
+      "compression": "EXT_meshopt_compression",
+      "anchors": {
+        "chimneys": [
+          {
+            "x": -0.094,
+            "y": 0.36,
+            "z": -0.057
+          }
+        ]
+      }
+    },
+    {
+      "id": "village_dormer",
+      "file": "models/village_dormer.glb",
+      "triangles": 1497,
+      "primitives": 3,
+      "nodes": [
+        "village_dormer_static",
+        "village_dormer_windows",
+        "village_dormer_owner"
+      ],
+      "bounds_min_xyz": [
+        -0.17000000178813934,
+        0.0,
+        -0.1550000011920929
+      ],
+      "bounds_max_xyz": [
+        0.17000000178813934,
+        0.40149998664855957,
+        0.1550000011920929
+      ],
+      "dimensions_xyz": [
+        0.3400000035762787,
+        0.40149998664855957,
+        0.3100000023841858
+      ],
+      "bytes": 45668,
+      "sha256": "815ed4e1bd4b48691e03cea189e733d50d9a97f0a8adae8e70ae7a87eaf3d84c",
+      "compression": "EXT_meshopt_compression",
+      "anchors": {
+        "chimneys": [
+          {
+            "x": -0.094,
+            "y": 0.373,
+            "z": -0.057
+          }
+        ]
+      }
+    },
+    {
+      "id": "city_citadel",
+      "file": "models/city_citadel.glb",
+      "triangles": 2670,
+      "primitives": 3,
+      "nodes": [
+        "city_citadel_static",
+        "city_citadel_windows",
+        "city_citadel_owner"
+      ],
+      "bounds_min_xyz": [
+        -0.23000000417232513,
+        0.0,
+        -0.2199999988079071
+      ],
+      "bounds_max_xyz": [
+        0.23000000417232513,
+        0.8180000185966492,
+        0.2199999988079071
+      ],
+      "dimensions_xyz": [
+        0.46000000834465027,
+        0.8180000185966492,
+        0.4399999976158142
+      ],
+      "bytes": 74872,
+      "sha256": "55fb7c24d26ac603016e0766646690e0983455766aa1492de0702f352af1b81f",
+      "compression": "EXT_meshopt_compression",
+      "anchors": {
+        "chimneys": [
+          {
+            "x": 0.083,
+            "y": 0.478,
+            "z": -0.072
+          }
+        ]
+      }
+    },
+    {
+      "id": "city_clockhall",
+      "file": "models/city_clockhall.glb",
+      "triangles": 2774,
+      "primitives": 3,
+      "nodes": [
+        "city_clockhall_static",
+        "city_clockhall_windows",
+        "city_clockhall_owner"
+      ],
+      "bounds_min_xyz": [
+        -0.23000000417232513,
+        0.0,
+        -0.2199999988079071
+      ],
+      "bounds_max_xyz": [
+        0.23000000417232513,
+        0.8389999866485596,
+        0.2199999988079071
+      ],
+      "dimensions_xyz": [
+        0.46000000834465027,
+        0.8389999866485596,
+        0.4399999976158142
+      ],
+      "bytes": 76660,
+      "sha256": "669c9db8e1a013b601e55139ee52d4a36e488d443c2891967e1ca292e3bce55a",
+      "compression": "EXT_meshopt_compression",
+      "anchors": {
+        "chimneys": [
+          {
+            "x": 0.083,
+            "y": 0.478,
+            "z": -0.072
+          }
+        ]
+      }
+    },
+    {
+      "id": "pier_detailed",
+      "file": "models/pier_detailed.glb",
+      "triangles": 1742,
+      "primitives": 1,
+      "nodes": [
+        "pier_detailed_static"
+      ],
+      "bounds_min_xyz": [
+        -0.20999999344348907,
+        0.0,
+        -0.08500000089406967
+      ],
+      "bounds_max_xyz": [
+        0.20999999344348907,
+        0.2370000034570694,
+        0.08500000089406967
+      ],
+      "dimensions_xyz": [
+        0.41999998688697815,
+        0.2370000034570694,
+        0.17000000178813934
+      ],
+      "bytes": 53652,
+      "sha256": "01debb9870c1c5f35acbd0366cb4cf93fb3ee2d0dcd07658463d4f9439dd8399",
+      "compression": "EXT_meshopt_compression",
+      "placement_y": -0.006
+    }
+  ]
+}

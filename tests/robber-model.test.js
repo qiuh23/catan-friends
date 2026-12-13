@@ -14,12 +14,16 @@ import {createBoard} from '../shared/board.js';
 const parse=async url=>{const b=await readFile(new URL('../public'+url,import.meta.url));return configureGLTFLoader(new GLTFLoader()).parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');};
 class Loader{loadAsync(url){return parse(url);}}
 
-test('approved hooded robber retains original mesh, vertex colours, foot origin and mobile budget',async()=>{
-  const bytes=await readFile(new URL('../public'+ROBBER_URL,import.meta.url)),manifest=JSON.parse(await readFile(new URL('../public/assets/v9/catan_robber/manifest.json',import.meta.url)));
+test('approved hooded robber retains its sculpt, vertex colours, foot origin and mobile budget',async()=>{
+  const bytes=await readFile(new URL('../public'+ROBBER_URL,import.meta.url)),manifest=JSON.parse(await readFile(new URL('../public/assets/v10/catan_robber/manifest.json',import.meta.url)));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.sha256);
   const gltf=await parse(ROBBER_URL);let meshes=0,triangles=0;
   gltf.scene.traverse(mesh=>{if(!mesh.isMesh)return;meshes++;triangles+=(mesh.geometry.index?.count||mesh.geometry.attributes.position.count)/3;assert.ok(mesh.geometry.attributes.color);assert.ok(mesh.material.vertexColors);});
-  assert.equal(meshes,1);assert.equal(triangles,1763);assert.equal(gltf.animations.length,0);assert.ok(bytes.length<140000);
+  assert.ok(gltf.parser.json.extensionsRequired.includes('EXT_meshopt_compression'));
+  assert.equal(meshes,manifest.primitives);assert.equal(meshes,1);
+  assert.equal(triangles,manifest.triangles);assert.equal(triangles,2179);
+  assert.equal(bytes.length,manifest.bytes);assert.ok(bytes.length<85_000);
+  assert.equal(gltf.animations.length,0);
   const bounds=new THREE.Box3().setFromObject(gltf.scene),height=bounds.getSize(new THREE.Vector3()).y*ROBBER_SCALE;
   assert.ok(Math.abs(bounds.min.y)<1e-6);
   assert.equal(ROBBER_SCALE,1.28);assert.ok(Math.abs(height-.664)<.001);

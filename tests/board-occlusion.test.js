@@ -148,7 +148,7 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
   try{
     await b.models.prepare(state.board);
     b.set(state,'');
-    const body=b.land.getObjectByName('number-disk'),rim=b.land.getObjectByName('number-rim'),shadow=b.land.getObjectByName('number-shadow');
+    const body=b.land.getObjectByName('number-disk'),rim=b.land.getObjectByName('number-rim'),brass=b.land.getObjectByName('number-brass'),shadow=b.land.getObjectByName('number-shadow');
     const numbered=state.board.tiles.filter(t=>t.number),hot=numbered.filter(t=>t.number===6||t.number===8);
     assert.equal(b.land.children.filter(m=>m.name==='number-disk').length,1);
     assert.equal(body.count,numbered.length);assert.equal(rim.count,hot.length);assert.equal(shadow.count,numbered.length);
@@ -157,14 +157,19 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
     assert.equal(body.material.roughness,.56);assert.equal(body.material.metalness,.04);
     const positions=body.geometry.attributes.position,colors=body.geometry.attributes.color,tint=new THREE.Color();
     for(let i=0;i<positions.count;i++){
-      const y=positions.getY(i),expected=y<=.02400001?0x8d6b46:y<=.06200001?0xe2d2b0:0xf6ebd1;
+      const y=positions.getY(i),expected=y<=.02400001?0x8d6b46:y<=.06200001?0xf5ebd2:0xf6ebd1;
       assert.equal(tint.fromBufferAttribute(colors,i).getHex(),expected);
     }
     body.geometry.computeBoundingBox();assert.equal(body.geometry.boundingBox.min.y,0);
     assert.ok(Math.abs(body.geometry.boundingBox.max.y-.078)<1e-6);
     assert.ok(Math.abs(body.geometry.boundingBox.max.x-.32)<1e-6);
     assert.deepEqual(rim.geometry.parameters,{innerRadius:.274,outerRadius:.296,thetaSegments:28,phiSegments:1,thetaStart:0,thetaLength:2*Math.PI});
-    assert.equal(rim.material.color.getHex(),0xc45b33);
+    assert.equal(rim.material.color.getHex(),0xb52a1b);
+    assert.equal(brass.count,numbered.length);
+    assert.equal(brass.geometry.parameters.segments,28);
+    assert.equal(brass.material.color.getHex(),0xc9a24e);
+    assert.equal(brass.material.roughness,.34);assert.equal(brass.material.metalness,.42);
+    assert.ok(brass.material.depthTest&&brass.material.depthWrite&&brass.castShadow&&brass.receiveShadow);
     assert.deepEqual([shadow.geometry.parameters.width,shadow.geometry.parameters.height],[.76,.76]);
     assert.ok(shadow.material.transparent&&shadow.material.polygonOffset&&shadow.material.depthTest);
     assert.equal(shadow.material.depthWrite,false);
@@ -172,7 +177,7 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
       [0,'rgba(26, 20, 14, 0.30)'],[.65,'rgba(26, 20, 14, 0.14)'],[1,'rgba(26, 20, 14, 0)'],
     ]);
     const matrix=new THREE.Matrix4();
-    for(const [mesh,tiles,y]of [[body,numbered,.2675],[shadow,numbered,.269],[rim,hot,.3465]])tiles.forEach((tile,i)=>{
+    for(const [mesh,tiles,y]of [[body,numbered,.2675],[brass,numbered,.2675],[shadow,numbered,.269],[rim,hot,.3465]])tiles.forEach((tile,i)=>{
       mesh.getMatrixAt(i,matrix);
       assert.ok(new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(new THREE.Vector3(tile.x,y,tile.z))<1e-6);
     });
@@ -188,15 +193,18 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
       assert.ok(face.material.isMeshBasicMaterial&&face.material.depthWrite&&face.material.depthTest&&face.material.polygonOffset);
       assert.equal(face.material.polygonOffsetFactor,-1);assert.equal(face.material.polygonOffsetUnits,-1);
       assert.deepEqual([map.image.width,map.image.height,map.anisotropy,map.colorSpace],[256,256,8,THREE.SRGBColorSpace]);
-      assert.ok(map.image.calls.some(c=>c.method==='fillRect'&&c.fill==='#fbf3df'));
-      assert.ok(map.image.calls.some(c=>c.method==='stroke'&&c.width===4&&c.stroke===(red?'#d4826e':'#cbb88f')));
+      assert.ok(map.image.calls.some(c=>c.method==='fillRect'&&c.fill==='#f5ebd2'));
+      assert.ok(map.image.calls.some(c=>c.method==='stroke'&&c.width===4&&c.stroke===(red?'#b52a1b':'#cbb88f')));
       const innerRing=map.image.calls.findIndex(c=>c.method==='arc'&&c.args[2]===108);
       assert.notEqual(innerRing,-1);
       assert.deepEqual(map.image.calls[innerRing].args,[128,128,108,0,2*Math.PI]);
       const innerStroke=map.image.calls[innerRing+1];
       assert.equal(innerStroke.method,'stroke');
       assert.equal(innerStroke.width,1.8);
-      assert.equal(innerStroke.stroke,red?'rgba(182, 92, 53, 0.42)':'rgba(184, 145, 75, 0.48)');
+      assert.equal(innerStroke.stroke,red?'#c45b33':'rgba(184, 145, 75, 0.48)');
+      const sealDots=map.image.calls.filter(c=>c.method==='arc'&&Math.abs(Math.hypot(c.args[0]-128,c.args[1]-128)-113)<1e-9);
+      assert.equal(sealDots.length,red?24:0);
+      for(const [j,dot]of sealDots.entries())assert.equal(dot.args[2],j%3?1.2:2.6);
       const text=map.image.calls.find(c=>c.method==='fillText');
       assert.deepEqual(text.args,[String(number),128,108]);assert.equal(text.fill,ink);
       assert.equal(text.font,'800 124px "Noto Serif SC","Songti SC",Georgia,serif');
@@ -213,7 +221,7 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
     }
     const ray=new THREE.Raycaster(new THREE.Vector3(numbered[0].x,3,numbered[0].z),new THREE.Vector3(0,-1,0));
     b.scene.updateMatrixWorld(true);
-    assert.deepEqual(ray.intersectObjects([body,rim,shadow,...b.numberFaces]),[]);
+    assert.deepEqual(ray.intersectObjects([body,brass,rim,shadow,...b.numberFaces]),[]);
     const top=b.numberFaces[0];
     for(let i=0;i<16;i++){
       const angle=i*Math.PI/8,camera=new THREE.Vector3(Math.sin(angle)*5,4,Math.cos(angle)*5),target=new THREE.Vector3();
@@ -242,12 +250,12 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
     let disposed=0,instances=0;
     for(const resource of resources)resource.addEventListener('dispose',()=>disposed++);
     for(let i=0;i<8;i++){
-      b.land.getObjectByName('number-disk').addEventListener('dispose',()=>instances++);
+      for(const name of ['number-disk','number-brass'])b.land.getObjectByName(name).addEventListener('dispose',()=>instances++);
       b.refreshModels=true;b.set(state,'');
       resourceSnapshot().forEach((resource,j)=>assert.equal(resource,resources[j]));
       assert.equal(resourceSnapshot().length,resources.length);assert.equal(disposed,0);
     }
-    assert.equal(instances,8);
+    assert.equal(instances,16);
     await dispose();assert.equal(disposed,resources.length);
   }finally{if(!b.assets.disposed)await dispose();}
 });

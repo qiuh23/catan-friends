@@ -7,12 +7,12 @@ import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {terrain} from '../src/terrain.js';
 import {resourceIllustration} from '../src/icons.js';
 import {alignTerrainPalette,TERRAIN_SURFACE} from '../src/visuals/terrain-readability.js';
-import {BoardModels,TERRAIN_URL} from '../src/visuals/board-models.js';
+import {BoardModels,TERRAIN_URL,TERRAIN_LOD_URL} from '../src/visuals/board-models.js';
 import {COLORS} from '../shared/board.js';
 import {createHomeExample} from '../src/home-showcase.js';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
 const parse=async file=>{const b=await readFile(new URL('../public'+file,import.meta.url));return configureGLTFLoader(new GLTFLoader()).parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');};
-const mapping={forest:'wood',clay:'brick',sheep:'sheep',wheat:'wheat',ore:'ore'};
+const mapping={forest:'wood',clay:'brick',sheep:'sheep',wheat:'wheat',ore:'ore',desert:'desert'};
 const colors={wood:'#397456',brick:'#ae674a',sheep:'#66863e',wheat:'#a28027',ore:'#637e8c'};
 
 test('resource and feedback tokens match both design records without changing player identity colors',async()=>{
@@ -40,33 +40,67 @@ test('standalone resource illustrations carry token main fills and keep recogniz
  assert.ok(resourceIllustration('wood').includes('fill="#8e6240"'),'trees keep brown trunks');
 });
 
-test('all 17 actual V9 variants align surface hue while preserving geometry, neutrals, detail and idempotence',async()=>{
- let changed=0,deserts=0;const color=new THREE.Color(),hsl={};
- for(const file of await readdir(new URL('../public'+TERRAIN_URL,import.meta.url))){
-  const {scene}=await parse(TERRAIN_URL+file),resource=file.match(/catan_terrain_([a-z]+)_/)[1],before=[];
-  scene.traverse(m=>{if(m.isMesh)before.push({m,positions:m.geometry.attributes.position.array.slice(),indices:m.geometry.index.array.slice(),colors:m.geometry.attributes.color.array.slice()});});
-  alignTerrainPalette(scene,resource);
-  const target=mapping[resource]&&new THREE.Color(terrain[mapping[resource]]).getHSL({},THREE.SRGBColorSpace);
-  let n=0,l=0,min=1,max=0;
-  for(const {m,positions,indices,colors:old}of before){
-   const now=m.geometry.attributes.color,p=m.geometry.attributes.position;
-   assert.deepEqual(p.array,positions,'palette never changes positions');assert.deepEqual(m.geometry.index.array,indices,'palette never changes indices');
-   if(resource==='desert'||resource==='sheep'&&m.name.endsWith('_decoration')){assert.deepEqual(now.array,old,'desert and sheep detail remain untouched');continue;}
-   for(let i=0;i<now.count;i++){
-    const oldHSL=new THREE.Color().setRGB(old[i*3],old[i*3+1],old[i*3+2]).getHSL({},THREE.SRGBColorSpace);
-    if(m.name.endsWith('_ground')&&p.getY(i)<TERRAIN_SURFACE-1e-5||resource==='forest'&&m.name.endsWith('_decoration')&&(oldHSL.h<.20||oldHSL.h>.48)){
-     assert.deepEqual(Array.from(now.array.slice(i*3,i*3+3)),Array.from(old.slice(i*3,i*3+3)),'earth rims and tree trunks remain untouched');continue;
+const craftedPaints={
+ wheat:{plaster:0xfff0cb,terracotta:0x953e2b},
+ ore:{oak:0x966037,crystal:0xffebb9},
+ sheep:{wool:0xfff3d6},
+ desert:{oasis:0x44d9c4},
+};
+
+// Authored paint is shaded by a scalar baked into linear RGB.
+function matchesPaint(color,paint){
+ const scale=color.r/paint.r;
+ return scale>.2&&scale<=1.001&&Math.abs(color.g-scale*paint.g)<1e-6&&Math.abs(color.b-scale*paint.b)<1e-6;
+}
+
+test('all 34 V10 variants align biome surfaces and retain authored accent colors',async()=>{
+ const color=new THREE.Color(),hsl={};
+ for(const base of [TERRAIN_URL,TERRAIN_LOD_URL]){
+  const files=await readdir(new URL('../public'+base,import.meta.url));
+  assert.equal(files.length,17);
+  for(const file of files){
+   const {scene}=await parse(base+file),resource=file.match(/catan_terrain_([a-z]+)_/)[1],before=[];
+   scene.traverse(m=>{if(m.isMesh)before.push({m,positions:m.geometry.attributes.position.array.slice(),indices:m.geometry.index.array.slice(),colors:m.geometry.attributes.color.array.slice()});});
+   alignTerrainPalette(scene,resource);
+   const target=new THREE.Color(terrain[mapping[resource]]).getHSL({},THREE.SRGBColorSpace);
+   const paints=Object.entries(craftedPaints[resource]??{}).map(([name,hex])=>({name,color:new THREE.Color(hex),count:0}));
+   let n=0,l=0,min=1,max=0,adjusted=0;
+   for(const {m,positions,indices,colors:old}of before){
+    const now=m.geometry.attributes.color,p=m.geometry.attributes.position,ground=m.name.endsWith('_ground');
+    assert.deepEqual(p.array,positions,'palette preserves positions');
+    assert.deepEqual(m.geometry.index.array,indices,'palette preserves indices');
+    if(!ground&&(resource==='desert'||resource==='sheep'))assert.deepEqual(now.array,old);
+    for(let i=0;i<now.count;i++){
+     const original=color.fromArray(old,i*3),oldHue=original.getHSL({},THREE.SRGBColorSpace).h;
+     const paint=ground?undefined:paints.find(entry=>matchesPaint(original,entry.color));
+     const beforeColor=old.subarray(i*3,i*3+3),afterColor=now.array.subarray(i*3,i*3+3);
+     if(paint||ground&&p.getY(i)<TERRAIN_SURFACE-1e-5||resource==='forest'&&!ground&&(oldHue<.20||oldHue>.48)){
+      assert.deepEqual(afterColor,beforeColor,paint?.name??'earth rims and tree trunks');
+      if(paint)paint.count++;
+      continue;
+     }
+     color.fromBufferAttribute(now,i).getHSL(hsl,THREE.SRGBColorSpace);
+     if(ground){
+      assert.ok(Math.abs(hsl.h-target.h)<1e-5,file+' ground hue');
+      l+=hsl.l;n++;min=Math.min(min,hsl.l);max=Math.max(max,hsl.l);
+     }else if(afterColor.some((value,j)=>value!==beforeColor[j])){
+      assert.ok(Math.abs(hsl.h-target.h)<=Math.abs(oldHue-target.h)+1e-6,file+' decoration hue');
+      adjusted++;
+     }
     }
-    color.fromBufferAttribute(now,i).getHSL(hsl,THREE.SRGBColorSpace);assert.ok(Math.abs(hsl.h-target.h)<1e-5,'same resource hue');
-    if(m.name.endsWith('_ground')){l+=hsl.l;n++;min=Math.min(min,hsl.l);max=Math.max(max,hsl.l);}
    }
+   assert.ok(n>0&&Math.abs(l/n-target.l)<1e-5,file+' ground lightness');
+   assert.ok(max-min>.005,file+' retains facet shading');
+   if(['forest','clay','wheat','ore'].includes(resource))assert.ok(adjusted>0,file+' aligns biome decoration');
+   for(const paint of paints)assert.ok(paint.count>=3,file+' retains '+paint.name);
+   const once=before.map(({m})=>m.geometry.attributes.color.array.slice());
+   alignTerrainPalette(scene,resource);
+   before.forEach(({m},i)=>{
+    assert.deepEqual(m.geometry.attributes.color.array,once[i],'palette is idempotent');
+    m.geometry.dispose();m.material.dispose();
+   });
   }
-  if(target){changed++;assert.ok(Math.abs(l/n-target.l)<1e-5,'ground mean follows brighter terrain anchor');assert.ok(max-min>.005,'facet shading is retained');}
-  else deserts++;
-  const once=before.map(({m})=>m.geometry.attributes.color.array.slice());alignTerrainPalette(scene,resource);
-  before.forEach(({m},i)=>assert.deepEqual(m.geometry.attributes.color.array,once[i],'repeated calls do not compound color shifts'));
  }
- assert.equal(changed,15);assert.equal(deserts,2);
 });
 
 test('normal GLB loading applies the shared palette before creating terrain instances',async()=>{

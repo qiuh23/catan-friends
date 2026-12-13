@@ -6,7 +6,13 @@ import {createHash} from 'node:crypto';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {CachedModelLoader,configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
-import {BoardModels,instanceMatrix,TERRAIN_URL,TERRAIN_LOD_URL,ARCHITECTURE_URL,PIER_URL,buildingAsset} from '../src/visuals/board-models.js';
+import {BoardModels,instanceMatrix,TERRAIN_URL,TERRAIN_LOD_URL,ARCHITECTURE_URL,PIER_URL,PORTS_URL,PORT_LANDMARK_URL,MERCHANT_SHIP_URL,WINDMILL_BLADES_URL,buildingAsset} from '../src/visuals/board-models.js';
+import {ROBBER_URL} from '../src/visuals/robber.js';
+import {PORT_LANDMARK_BOUNDS} from '../src/visuals/port-landmarks.js';
+import {ProgressiveTerrain} from '../src/visuals/progressive-terrain.js';
+import {LivingIsland} from '../src/visuals/living-island.js';
+import {Board} from '../src/board3d.js';
+import {boardScene} from './fixtures/board-scene.js';
 import {FlatBoard} from '../src/board.js';
 import {portGeometry} from '../src/ports.js';
 import {createBoardEnvironment} from '../src/visuals/board-environment.js';
@@ -14,9 +20,28 @@ import {chooseTerrainVariant,deriveTerrainAppearanceSeed,groupTerrainVariants} f
 import {BoardAssets,buildTerrain,clearLayer} from '../src/terrain.js';
 import {createBoard} from '../shared/board.js';
 
-const manifest=JSON.parse(await readFile(new URL('../public/assets/v9/catan/variants/manifest.json',import.meta.url),'utf8'));
-const architecture=JSON.parse(await readFile(new URL('../docs/visuals/architecture-source-manifest.json',import.meta.url),'utf8'));
-async function parse(url){const bytes=await readFile(new URL(`../public${url}`,import.meta.url));return configureGLTFLoader(new GLTFLoader()).parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');}
+const readAsset=path=>readFile(new URL('../public'+path,import.meta.url));
+const [manifest,architecture,portsManifest,robberManifest]=await Promise.all(
+  ['catan/variants','catan_architecture','catan_ports','catan_robber'].map(async path=>
+    JSON.parse(await readAsset(`/assets/v10/${path}/manifest.json`))));
+const arrayBuffer=bytes=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+async function parse(url){return configureGLTFLoader(new GLTFLoader()).parseAsync(arrayBuffer(await readAsset(url)),'');}
+async function checkedAsset(url,record,primitives,loader=new CachedModelLoader()){
+  const bytes=await readAsset(url);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),record.sha256,url);
+  assert.equal(bytes.length,record.bytes,url);
+  const {scene,parser}=await loader.parseAsync(arrayBuffer(bytes),'');
+  assert.ok(parser.json.extensionsRequired.includes('EXT_meshopt_compression'),url);
+  const meshes=[];
+  scene.traverse(mesh=>{if(mesh.isMesh)meshes.push(mesh);});
+  assert.equal(meshes.length,primitives,url);
+  assert.equal(meshes.length,record.primitives,url);
+  assert.equal(meshes.reduce((sum,m)=>sum+m.geometry.index.count/3,0),record.triangles,url);
+  return {scene,meshes,bytes:bytes.length};
+}
+function disposeMeshes(meshes){
+  for(const asset of new Set(meshes.flatMap(mesh=>[mesh.geometry,mesh.material])))asset.dispose();
+}
 class LocalLoader{loadAsync(url){return parse(url);}}
 const randomFor=initial=>{let seed=initial;return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};};
 
@@ -24,34 +49,71 @@ const randomFor=initial=>{let seed=initial;return ()=>{seed=(Math.imul(seed,1664
 test('all 34 Meshopt terrain assets match their manifests and retain vertex colors and PBR',async()=>{
   assert.equal(manifest.assets.length,17);
   const loader=new CachedModelLoader();
-  let lodBytes=0;
-  for(const base of [TERRAIN_URL,TERRAIN_LOD_URL]){
+  for(const [base,budget] of [[TERRAIN_URL,3_950_000],[TERRAIN_LOD_URL,1_500_000]]){
     const lod=base===TERRAIN_LOD_URL;
+    let total=0;
     assert.deepEqual(await readdir(new URL(`../public${base}`,import.meta.url)),manifest.assets.map(a=>a.id+'.glb').sort());
     for(const asset of manifest.assets){
-      const record=lod?asset.lod:asset,url=base+asset.id+'.glb';
-      const bytes=await readFile(new URL(`../public${url}`,import.meta.url));
-      assert.equal(createHash('sha256').update(bytes).digest('hex'),record.sha256,url);
-      assert.equal(bytes.length,record.bytes,url);
-      if(lod)lodBytes+=bytes.length;
-      const {scene,parser}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-      let meshes=0,triangles=0;
-      assert.ok(parser.json.extensionsRequired.includes('EXT_meshopt_compression'),url);
-      scene.traverse(o=>{
-        if(!o.isMesh)return;
-        meshes++;triangles+=o.geometry.index.count/3;
-        assert.ok(o.geometry.attributes.color);assert.ok(Math.abs(o.material.roughness-.72)<1e-6);assert.equal(o.material.vertexColors,true);
-        o.geometry.dispose();o.material.dispose();
-      });
-      assert.equal(meshes,record.primitives);assert.equal(triangles,record.triangles);
+      const {meshes,bytes}=await checkedAsset(base+asset.id+'.glb',lod?asset.lod:asset,2,loader);
+      assert.deepEqual(meshes.map(m=>m.name).sort(),['decoration','ground'].map(role=>asset.id+'_'+role));
+      for(const mesh of meshes){
+        assert.ok(mesh.geometry.attributes.color);
+        assert.ok(Math.abs(mesh.material.roughness-.72)<1e-6);
+        assert.equal(mesh.material.vertexColors,true);
+      }
+      total+=bytes;
+      disposeMeshes(meshes);
     }
+    assert.ok(total<=budget,`${base}: ${total} bytes`);
   }
-  assert.ok(lodBytes<=2_500_000,`LOD bytes: ${lodBytes}`);
 });
-test('five runtime architecture assets match source hashes',async()=>{
-  const files=await readdir(new URL(`../public${ARCHITECTURE_URL}`,import.meta.url));assert.equal(files.length,5);
-  for(const file of files){const asset=architecture.assets.find(a=>a.file==='models/'+file),bytes=await readFile(new URL(`../public${ARCHITECTURE_URL}${file}`,import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),asset.sha256);}
+const buildings=['village_timber','village_dormer','city_citadel','city_clockhall'];
+test('all five Meshopt architecture assets match their V10 manifests',async()=>{
+  const ids=[...buildings,'pier_detailed'];
+  assert.deepEqual(architecture.assets.map(a=>a.id).sort(),ids.sort());
+  assert.deepEqual(await readdir(new URL(`../public${ARCHITECTURE_URL}`,import.meta.url)),ids.map(id=>id+'.glb'));
+  let total=0;
+  for(const asset of architecture.assets){
+    const {scene,meshes,bytes}=await checkedAsset(ARCHITECTURE_URL+asset.id+'.glb',asset,asset.id==='pier_detailed'?1:3);
+    assert.ok(Math.abs(new THREE.Box3().setFromObject(scene,true).min.y)<1e-6);
+    assert.deepEqual(meshes.map(m=>m.name).sort(),asset.nodes.slice().sort());
+    disposeMeshes(meshes);
+    total+=bytes;
+  }
+  assert.ok(total<=310_000);
 });
+
+test('all eight V10 Meshopt port, ship and blade assets match their manifests and fit their bounds',async()=>{
+  const ids=['port_any','port_wood','port_brick','port_sheep','port_wheat','port_ore','merchant_ship','windmill_blades'].sort();
+  assert.deepEqual(portsManifest.assets.map(a=>a.id).sort(),ids);
+  assert.deepEqual(await readdir(new URL(`../public${PORTS_URL}`,import.meta.url)),ids.map(id=>id+'.glb'));
+  let total=0;
+  for(const asset of portsManifest.assets){
+    const glowing=['port_any','merchant_ship'].includes(asset.id);
+    const {scene,meshes,bytes}=await checkedAsset(PORTS_URL+asset.id+'.glb',asset,glowing?2:1);
+    assert.deepEqual(meshes.map(m=>m.name).sort(),asset.nodes.slice().sort());
+    assert.equal(meshes.filter(m=>m.material.name==='WindowGlow').length,glowing?1:0);
+    const box=new THREE.Box3().setFromObject(scene,true);
+    for(const [vector,expected]of [[box.min,asset.bounds_min_xyz],[box.max,asset.bounds_max_xyz]]){
+      vector.toArray().forEach((value,i)=>assert.ok(Math.abs(value-expected[i])<1e-6,asset.id));
+    }
+    if(asset.id.startsWith('port_')){
+      const {x,z,height}=PORT_LANDMARK_BOUNDS;
+      assert.ok(box.min.x> -x&&box.max.x<x&&box.min.z> -z&&box.max.z<z&&box.min.y>=0&&box.max.y<height,asset.id);
+    }
+    disposeMeshes(meshes);
+    total+=bytes;
+  }
+  assert.ok(total<=480_000);
+});
+
+test('the V10 robber matches the Meshopt manifest and download budget',async()=>{
+  const {meshes,bytes}=await checkedAsset(ROBBER_URL,robberManifest,1);
+  assert.equal(robberManifest.triangles,2179);
+  assert.ok(bytes<85_000);
+  disposeMeshes(meshes);
+});
+
 test('19/30 tiles and shuffled tile order keep cosmetic choices stable without changing state',()=>{
   const seen=new Set(),layouts=new Set();
   for(const expansion of [false,true])for(let seed=1;seed<=20;seed++){
@@ -203,10 +265,10 @@ test('one explicit day/dusk/night state drives lighting, sky and sea with finite
 
 test('all four real building GLBs expose warm windows without recolouring owners',async()=>{
   const models=new BoardModels({Loader:LocalLoader}),board=createBoard(randomFor(7));await models.prepare(board);
-  await Promise.all(['village_timber','village_dormer','city_citadel','city_clockhall'].map(name=>models.load(ARCHITECTURE_URL+name+'.glb')));
+  await Promise.all(buildings.map(name=>models.load(ARCHITECTURE_URL+name+'.glb')));
   models.setNight(.75);
   const heights={};
-  for(const name of ['village_timber','village_dormer','city_citadel','city_clockhall']){
+  for(const name of buildings){
     const source=models.ready.get(ARCHITECTURE_URL+name+'.glb');let windows=0,owners=0,wall=0;
     const box=new THREE.Box3().setFromObject(source);
     assert.ok(Math.abs(box.min.y)<1e-6);
@@ -215,14 +277,14 @@ test('all four real building GLBs expose warm windows without recolouring owners
       if(!mesh.isMesh)return;const colors=mesh.geometry.attributes.color;
       const mat=mesh.material;
       if(mat.name==='OwnerTint'){
-        owners++;assert.equal(mat.roughness,Math.fround(.56));assert.equal(mat.vertexColors,false);
-        assert.equal(mat.metalness,Math.fround(.04));assert.equal(colors,undefined);
+        owners++;assert.equal(mesh.name,name+'_owner');assert.ok(Math.abs(mat.roughness-.56)<1e-6);assert.equal(mat.vertexColors,false);
+        assert.ok(Math.abs(mat.metalness-.04)<1e-6);assert.equal(colors,undefined);
       }else if(mat.name==='WindowGlow'){
         windows++;assert.equal(mesh.name,name+'_windows');assert.equal(colors,undefined);
         assert.equal(mat.isMeshStandardMaterial,true);assert.equal(mat.color.getHex(),0x1c3038);assert.equal(mat.roughness,.24);assert.equal(mat.metalness,.12);
         assert.equal(mat.emissiveIntensity,.75*3.6);assert.equal(mat.onBeforeCompile,THREE.Material.prototype.onBeforeCompile);
       }else{
-        wall++;assert.equal(mesh.name,name+'_static');assert.ok(colors&&mat.vertexColors);
+        wall++;assert.equal(mat.name,'Catan_Palette');assert.equal(mesh.name,name+'_static');assert.ok(colors&&mat.vertexColors);
         assert.equal(mat.emissiveIntensity*mat.emissive.getHex(),0);
       }
     });
@@ -244,9 +306,9 @@ test('approved relief stays within the measured 19/30-hex geometry and download 
     const groups=groupTerrainVariants(board.tiles,{seed:deriveTerrainAppearanceSeed(board)});
     let triangles=0,bytes=0,parts=0;
     for(const group of groups){const asset=assets.get(group.url.split('/').at(-1).replace('.glb',''));triangles+=asset.triangles*group.instances.length;bytes+=asset.bytes;parts+=asset.primitives;}
-    assert.ok(triangles<=(expanded?450000:285000));assert.ok(bytes<=13100000);assert.ok(parts<=34);
+    assert.ok(triangles<=(expanded?220_000:140_000));assert.ok(bytes<=4_000_000);assert.ok(parts<=34);
     const worstLod=board.tiles.reduce((sum,tile)=>sum+maxLodByResource[resources[tile.resource]||tile.resource],0);
-    assert.ok(worstLod<=150_000,`${board.tiles.length} tiles: ${worstLod} LOD triangles`);
+    assert.ok(worstLod<=95_000,`${board.tiles.length} tiles: ${worstLod} LOD triangles`);
   }
 });
 
@@ -271,4 +333,185 @@ test('instanced parts borrow identity GLB geometry and own only transformed copi
   assert.equal(geometry.attributes.position.getX(0),x);
   let copyDisposals=0;copy.addEventListener('dispose',()=>copyDisposals++);
   transformed.dispose();transformed.dispose();assert.equal(copyDisposals,1);assert.equal(sourceDisposals,0);
+});
+
+test('loaded port landmarks keep their placement and a failed port GLB falls back independently',async()=>{
+  const board=createBoard(randomFor(3)),assets=new BoardAssets(),layer=new THREE.Group();
+  const failedResource='sheep',failedURL=PORT_LANDMARK_URL(failedResource);
+  const models=new BoardModels({Loader:class extends LocalLoader{
+    loadAsync(url){return url===failedURL?Promise.reject(new Error('port fixture 404')):super.loadAsync(url);}
+  }});
+  try{
+    const urls=[...new Set(board.ports.map(port=>PORT_LANDMARK_URL(port.resource)))];
+    await Promise.allSettled([...urls,PIER_URL,MERCHANT_SHIP_URL].map(url=>models.load(url)));
+    assert.deepEqual([...models.failed],[failedURL]);
+    assert.equal(urls.length,6);
+    assert.equal(models.ports(board,layer,assets.portLandmarks),true);
+    assert.equal(layer.children.find(m=>m.userData.blender&&!m.name.startsWith('PortLandmark:')).count,board.ports.length*2);
+    for(const resource of new Set(board.ports.map(port=>port.resource))){
+      const ports=board.ports.filter(port=>port.resource===resource);
+      const meshes=layer.children.filter(m=>m.name==='PortLandmark:'+resource);
+      assert.equal(meshes.length,resource==='any'?2:1);
+      const source=models.ready.get(PORT_LANDMARK_URL(resource));
+      for(const mesh of meshes){
+        assert.equal(mesh.userData.blender,resource===failedResource?undefined:true);
+        if(source)assert.ok(source.children.some(m=>m.geometry===mesh.geometry&&m.material===mesh.material));
+        else assert.equal(mesh.material,assets.portLandmarks.material);
+        assert.equal(mesh.count,ports.length);
+        assert.ok(mesh.userData.ignoreOcclusion);
+        assert.deepEqual(new THREE.Raycaster().intersectObject(mesh),[]);
+        ports.forEach((port,i)=>{
+          const {landmark,normal}=portGeometry(board,port),matrix=new THREE.Matrix4();
+          mesh.getMatrixAt(i,matrix);
+          assert.ok(new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(new THREE.Vector3(landmark.x,.02,landmark.z))<1e-6);
+          assert.ok(new THREE.Vector3(1,0,0).transformDirection(matrix).distanceTo(new THREE.Vector3(normal.x,0,normal.z))<1e-6);
+        });
+      }
+    }
+    for(const url of [PORT_LANDMARK_URL('any'),MERCHANT_SHIP_URL]){
+      const meshes=models.ready.get(url).children;
+      const window=meshes.find(m=>m.material.name==='WindowGlow');
+      const other=meshes.filter(m=>m.isMesh&&m!==window);
+      assert.ok(window&&other.length);
+      const stable=other.map(({material:m})=>[m,m.color.getHex(),m.emissive.getHex(),m.emissiveIntensity,m.version]);
+      for(const night of [1,0]){
+        models.setNight(night);
+        assert.equal(window.material.emissiveIntensity,night*3.6);
+        assert.deepEqual(other.map(({material:m})=>[m,m.color.getHex(),m.emissive.getHex(),m.emissiveIntensity,m.version]),stable);
+      }
+    }
+  }finally{
+    models.releaseLayer(layer);
+    assets.dispose();
+    await models.dispose();
+  }
+  assert.equal(layer.children.length,0);
+});
+
+test('ProgressiveTerrain commits at most two ready groups per frame and releases all transition resources',async()=>{
+  const board=createBoard(randomFor(17),{playerExpansion:'five-six-2025'});
+  const models=new BoardModels({Loader:LocalLoader,terrainTier:'lod'}),assets=new BoardAssets(),land=new THREE.Group();
+  const terrain=new ProgressiveTerrain(models,assets,land),disposals=new Map();
+  const watch=resource=>{
+    assert.ok(!disposals.has(resource));
+    disposals.set(resource,0);
+    resource.addEventListener('dispose',()=>disposals.set(resource,disposals.get(resource)+1));
+  };
+  try{
+    terrain.reset(board);
+    const entries=[...terrain.parts.values()];
+    assert.ok(entries.length>4);
+    for(const mesh of land.children.filter(m=>m.isInstancedMesh))watch(mesh);
+    const load=await models.prepare(board);
+    assert.deepEqual(load.failed,[]);
+    for(let committed=0;committed<entries.length;){
+      const now=committed*16;
+      assert.equal(terrain.update({immediate:false,maxSwaps:2,now}),true);
+      const newParts=entries.slice(committed,committed+2);
+      for(const part of newParts)for(const mesh of part.display.nodes)watch(mesh);
+      for(const fade of terrain.fades.filter(f=>newParts.includes(f.part)))for(const material of fade.materials)watch(material.fade);
+      committed+=newParts.length;
+      assert.equal(entries.filter(part=>part.display).length,committed);
+      assert.equal(terrain.stats().pending,entries.length-committed);
+      assert.equal(terrain.hasPendingSwaps(),committed<entries.length);
+      terrain.tick(now);
+    }
+    assert.equal(terrain.tick(Infinity),false);
+    assert.equal(terrain.stats().tiles,30);
+    const displayed=entries.flatMap(part=>part.display.nodes);
+    assert.equal(new Set(displayed).size,displayed.length);
+    assert.deepEqual(new Set(land.children),new Set(displayed));
+    assert.ok(entries.every(part=>part.placeholder===null));
+    assert.equal(terrain.update({immediate:false,maxSwaps:2}),false);
+    terrain.dispose();
+    terrain.dispose();
+    assert.equal(land.children.length,0);
+    assert.equal(models.layers.size,0);
+    assert.ok([...disposals.values()].every(count=>count===1));
+  }finally{
+    terrain.dispose();
+    assets.dispose();
+    await models.dispose();
+  }
+});
+
+test('LivingIsland shares GLB resources, freezes for low power and reduced motion, and disposes with the board',async t=>{
+  const document=installDOM(t);
+  document.documentElement.style.removeProperty=name=>delete document.documentElement.style[name];
+  for(const expanded of [false,true]){
+    const {b,state,dispose}=boardScene(3,expanded);
+    const island=b.livingIsland=new LivingIsland(b.scene,b.models);
+    try{
+      const load=await b.models.prepare(state.board);
+      assert.deepEqual(load.failed,[]);
+      b.set(state,'');
+      b.syncLivingIsland();
+      assert.equal(island.mills.length,state.board.tiles.filter(tile=>tile.resource==='wheat').length);
+      assert.ok(island.mills.length>1&&island.smoke.count>0&&island.smoke.count<=48);
+      const animated=[...island.blades.meshes,...island.ships.meshes];
+      assert.equal(island.blades.meshes.length,1);
+      assert.equal(island.ships.meshes.length,2);
+      for(const [handle,url,count]of [[island.blades,WINDMILL_BLADES_URL,island.mills.length],
+        [island.ships,MERCHANT_SHIP_URL,expanded?3:2]]){
+        const sources=b.models.ready.get(url).children;
+        for(const mesh of handle.meshes){
+          assert.ok(mesh.isInstancedMesh);
+          assert.equal(mesh.count,count);
+          assert.ok(sources.some(src=>src.geometry===mesh.geometry&&src.material===mesh.material));
+          assert.equal(mesh.parent,b.scene);
+        }
+      }
+      assert.ok(island.smoke.isInstancedMesh);
+      const snapshot=()=>animated.map(mesh=>mesh.instanceMatrix.array.slice());
+      const before=snapshot();
+      assert.equal(island.tick(0,{active:true,hideSmoke:false}),true);
+      assert.equal(island.tick(100,{active:true,hideSmoke:false}),true);
+      assert.equal(island.smoke.visible,true);
+      snapshot().forEach((after,i)=>assert.notDeepEqual(after,before[i]));
+      b.visible=true;b.sceneOverride=true;
+      for(const settings of [{lowPower:true,reducedMotion:false},{lowPower:false,reducedMotion:true}]){
+        island.tick(150,{active:true,hideSmoke:false});
+        const frozen=snapshot(),time=island.time;
+        Object.assign(b,settings);
+        Board.prototype.syncScene.call(b,{render:false});
+        assert.equal(b.sceneTimer,0);
+        assert.equal(island.smoke.visible,false);
+        assert.equal(island.last,null);
+        Board.prototype.syncScene.call(b,{render:false});
+        assert.equal(island.time,time);
+        assert.deepEqual(snapshot(),frozen);
+      }
+
+      const smoke=[island.smoke,island.smoke.geometry,island.smoke.material];
+      const borrowed=[...new Set(animated.flatMap(mesh=>[mesh.geometry,mesh.material]))];
+      const counts=new Map([...animated,...smoke,...borrowed].map(resource=>[resource,0]));
+      for(const resource of counts.keys())resource.addEventListener('dispose',()=>counts.set(resource,counts.get(resource)+1));
+      if(expanded){
+        island.dispose();
+        island.dispose();
+        for(const resource of [...animated,...smoke])assert.equal(counts.get(resource),1);
+        for(const resource of borrowed)assert.equal(counts.get(resource),0);
+      }
+      const noop=()=>{};
+      Object.assign(b,{
+        stopFrame:noop,diceTray:{dispose:noop},events:{abort:noop},observer:{disconnect:noop},
+        intersection:{disconnect:noop},interaction:{dispose:noop},blockedFxLayer:new THREE.Group(),harvestFxLayer:new THREE.Group(),
+      });
+      for(const system of [b.controls,b.roadLights,b.nightLights,b.environment,b.renderer])system.dispose=noop;
+      b.renderer.forceContextLoss=b.renderer.domElement.remove=noop;
+      const disposeModels=b.models.dispose.bind(b.models);
+      let modelDisposal;
+      b.models.dispose=()=>{modelDisposal=disposeModels();return modelDisposal;};
+      b.dispose();
+      b.dispose();
+      assert.ok(modelDisposal);
+      await modelDisposal;
+      for(const [resource,count]of counts)assert.equal(count,1,resource.name||resource.type);
+      assert.ok([...animated,island.smoke].every(mesh=>!mesh.parent));
+      assert.equal(b.scene.children.length,0);
+    }finally{
+      island.dispose();
+      if(!b.disposed)await dispose();
+    }
+  }
 });

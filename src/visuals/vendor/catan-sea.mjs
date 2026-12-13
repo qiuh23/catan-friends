@@ -52,27 +52,37 @@ void main(){
   vec3 color=uDeep*.72;
   if(vNormalY>=.5){
     color=mix(uWetSand,uShallow,smoothstep(-.045,.19,dist));
-    color=mix(color,uMid,smoothstep(.16,.95,nearDist));
-    color=mix(color,uDeep,smoothstep(.72,1.9,dist));
+    color=mix(color,uMid,smoothstep(.20,.95,nearDist));
+    float depth=smoothstep(.72,1.85,dist);
+    color=mix(color,uDeep,depth);
+    color*=mix(vec3(.86,1.08,1.02),vec3(.79,.86,1.09),depth);
     #ifdef SEA_STATIC
       float foam=(1.-smoothstep(.006,.030,abs(dist-.085)))*.24;
       color=mix(color,uFoam,foam);
     #else
       float t=uTime;
-      float wave=sin(dot(p,vec2(4.2,2.1))+t*.82);
-      float crossWave=sin(dot(p,vec2(-2.8,6.4))-t*.61);
-      vec3 n=normalize(vec3(.043*wave,1.,.035*crossWave));
+      vec2 swell=sin(vec2(dot(p,vec2(4.2,2.1)),dot(p,vec2(-2.8,6.4)))+t*vec2(.82,-.61));
+      vec2 ripple=sin(vec2(dot(p,vec2(18.,-9.)),dot(p,vec2(7.,23.)))+swell.yx*1.6+t*vec2(-1.7,1.36));
+      vec2 slope=.048*swell+.022*ripple;
+      vec3 n=normalize(vec3(slope.x,1.,slope.y));
       vec3 view=normalize(cameraPosition-vWorld);
       float fresnel=pow(1.-clamp(dot(view, n), 0., 1.),3.);
-      float glint=pow(max(0.,dot(n,normalize(view+uLightDirection))),76.);
+      float facing=clamp(dot(n,normalize(view+uLightDirection)),0.,1.);
+      float glint=pow(facing,110.);
+      float sparkle=smoothstep(.86,1.,ripple.x*ripple.y)*smoothstep(.35,.95,swell.x*swell.y);
+      float twilight=1.-smoothstep(.025,.09,uDeep.g);
+      vec3 sheen=mix(uSpec,vec3(1.,.48,.15),twilight*.72);
       float along=dot(p,vec2(-outward.y,outward.x));
-      float shore=dist+.012*sin(along*6.+t*.7);
-      float crest1=abs(shore-.085-.043*sin(t*1.15+along*.8));
-      float crest2=abs(shore-.235-.061*sin(t*.89+along*.66));
-      float foam=(1.-smoothstep(.006,.012+aa,crest1))*.38+(1.-smoothstep(.004,.010+aa,crest2))*.20;
-      color=mix(color,uFoam,foam*(.78+.22*wave));
-      color+=uSpec*(glint*.165+fresnel*.044);
-      color*=1.+.015*wave*crossWave;
+      float lace=sin(along*6.+t*.7+swell.y);
+      float shore=dist+.015*lace+.009*ripple.x;
+      float crest1=abs(shore-.088-.042*sin(t*1.15+along*.8));
+      float crest2=abs(shore-.245-.066*sin(t*.89+along*.66+.45*swell.x));
+      float gaps=smoothstep(-.76,.42,lace*.5+ripple.y*.32+swell.x*.55);
+      float foam=(1.-smoothstep(.008,.017+aa,crest1))*(.32+.34*gaps)
+                +(1.-smoothstep(.005,.013+aa,crest2))*.43*gaps;
+      color*=1.+.022*swell.x*swell.y+.010*ripple.y;
+      color+=sheen*(pow(facing,28.)*.045+fresnel*.046+glint*.19)+uSpec*sparkle*.11;
+      color=mix(color,uFoam,min(foam,.84));
     #endif
   }
   gl_FragColor=vec4(color,1.);

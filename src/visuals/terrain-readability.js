@@ -4,11 +4,27 @@ import {Color,SRGBColorSpace} from 'three';
 import {terrain} from '../terrain.js';
 import {PORT_LANDMARK_BOUNDS,PORT_LANDMARK_Y} from './port-landmarks.js';
 
-// V9 stores linear-space vertex colors: calibrate those actual rendered colors,
+// The sculptor bakes ambient occlusion as a scalar on linear RGB. Comparing
+// channel ratios keeps timber, plaster and fire out of overlapping hue bands.
+const accents=[0x966037,0x613921,0xfff0cb,0xff6928,0xffda53,0xffac2e,0x424854,0x757884,0x953e2b]
+  .map(hex=>new Color(hex));
+function decorationWeight(resource,{h,s,l},color){
+  if(resource==='forest')return h>=.20&&h<=.48?1:0;
+  const slate=resource==='ore'&&h>.48&&h<.75&&s>=.08;
+  const grain=resource==='wheat'&&h>=.08&&h<=.17&&s>.35;
+  const strata=resource==='clay'&&h<.095&&s>.28&&l<.72;
+  if(!grain&&!strata&&!slate)return 0;
+  for(const paint of accents){
+    if(Math.abs(color.g*paint.r-color.r*paint.g)<1e-6&&Math.abs(color.b*paint.r-color.r*paint.b)<1e-6)return 0;
+  }
+  return slate ? .55 : .32;
+}
+
+// V10 stores linear-space vertex colors: calibrate those actual rendered colors,
 // not the shared material (which would also tint wool, trunks and earth rims).
 // This is a display-only transform; source GLB bytes and geometry are untouched.
 export function alignTerrainPalette(scene,resource){
-  const key=({forest:'wood',clay:'brick',sheep:'sheep',wheat:'wheat',ore:'ore'})[resource];
+  const key=({forest:'wood',clay:'brick',sheep:'sheep',wheat:'wheat',ore:'ore',desert:'desert'})[resource];
   if(!key||scene.userData.terrainPalette)return;
   const color=new Color(),target=new Color(terrain[key]).getHSL({},SRGBColorSpace),hsl={};
   let count=0,lightness=0,saturation=0;
@@ -26,14 +42,15 @@ export function alignTerrainPalette(scene,resource){
     if(!mesh.isMesh||!/_ground$|_decoration$/.test(mesh.name))return;
     const {color:colors,position}=mesh.geometry.attributes;if(!colors)return;
     const ground=mesh.name.endsWith('_ground');
-    // Wool, faces and legs are recognizable neutral accents, not green terrain.
-    if(!ground&&resource==='sheep')return;
+    if(!ground&&(resource==='sheep'||resource==='desert'))return;
     for(let i=0;i<colors.count;i++){
       if(ground&&position.getY(i)<TERRAIN_SURFACE-1e-5)continue;
       color.fromBufferAttribute(colors,i).getHSL(hsl,SRGBColorSpace);
-      // Forest trunks retain their warm brown; only foliage follows wood green.
-      if(!ground&&resource==='forest'&&(hsl.h<.20||hsl.h>.48))continue;
-      color.setHSL(target.h,Math.max(0,Math.min(1,target.s+(hsl.s-saturation)*.35)),
+      if(!ground){
+        const weight=decorationWeight(resource,hsl,color);
+        if(!weight)continue;
+        color.setHSL(hsl.h+(target.h-hsl.h)*weight,hsl.s,hsl.l,SRGBColorSpace);
+      }else color.setHSL(target.h,Math.max(0,Math.min(1,target.s+(hsl.s-saturation)*.35)),
         Math.max(.05,Math.min(.95,target.l+hsl.l-lightness)),SRGBColorSpace);
       colors.setXYZ(i,color.r,color.g,color.b);
     }

@@ -1,5 +1,7 @@
 # Catan V9 Blender integration
 
+> Historical V9 integration. The current asset inventory and verification commands are in the [V10 Phase 4 report](v10/phase4-report.md).
+
 Historical integration record. The fixed-day behaviour and terrain sizes below are superseded by [automatic day/night](automatic-day-night.md) and [continuous relief](continuous-relief.md). The original V9 hashes remain in Git history; current terrain hashes are in the runtime manifest.
 
 ## Scope

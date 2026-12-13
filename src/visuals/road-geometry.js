@@ -11,6 +11,23 @@ export function createPavingGeometry() {
   geometry.computeBoundingBox();return geometry;
 }
 
+// A continuous coloured rail under six chamfered sleeper caps. Merge once,
+// so a reveal still animates just one rim instance per side of each edge.
+export function createSleeperGeometry(){
+  const rail=new THREE.BoxGeometry(1,.55,.64).translate(0,-.225,0);
+  const parts=[rail.toNonIndexed()];rail.dispose();
+  // An eight-sided section cuts the corners. The cap tapers directly into
+  // the rail, avoiding a full extrusion under each inset.
+  const radius=.5/Math.cos(Math.PI/8);
+  const cap=new THREE.CylinderGeometry(radius*.78,radius,.55,8,1,false,Math.PI/8);
+  cap.scale(.16,1,1);
+  for(let i=0;i<6;i++)parts.push(cap.toNonIndexed().translate((i-2.5)/6,.225,0));
+  cap.dispose();
+  const result=mergeGeometries(parts);
+  for(const part of parts)part.dispose();
+  return result;
+}
+
 export function roadFrame(a,b) {
   // Canonical ordering keeps stone staggering and lamp placement stable when
   // callers supply the same physical edge in the opposite direction.

@@ -127,6 +127,6 @@ npm run test:worker:restart
 
 `shared/board.js` 管地图拓扑，`shared/game.js` 管规则和个人视图，`shared/random.js` 管随机算法，`shared/room.js` 管私有随机流、身份/版本/去重及聊天，`shared/moderation.js` 管处置白名单；`server/` 与 `worker/` 提供两端存储和网络。`src/` 提供棋盘及界面，`ops/` 与 `scripts/deploy/` 提供运维工具。`.data/`、`.wrangler/`、备份及测试产物不进 Git。
 
-原作者：[Jack15678](https://github.com/Jack15678)，上游：[Jack15678/catan-friends](https://github.com/Jack15678/catan-friends)。本 Fork 保留原历史和 upstream 关联；作者已授权朋友间适配，未新增开源许可证，按原项目个人非商业娱乐说明使用。3D 地形、村庄/城市与码头使用用户提供的 V9 Blender GLB；道路、号码牌、强盗、边岸与加载失败回退继续使用程序化几何。素材范围、运行接线和未验证项目见 [V9 接入记录](docs/visuals/v9-integration.md)。
+原作者：[Jack15678](https://github.com/Jack15678)，上游：[Jack15678/catan-friends](https://github.com/Jack15678/catan-friends)。本 Fork 保留原历史和 upstream 关联；作者已授权朋友间适配，未新增开源许可证，按原项目个人非商业娱乐说明使用。3D 棋盘使用 V10 的 48 个 Meshopt GLB，覆盖双档地形、建筑、码头、港口地标、商船、风车叶片和强盗。道路、号码牌、边岸和加载失败回退使用程序化几何。素材规格与离线验收见 [V10 Phase 4 记录](docs/visuals/v10/phase4-report.md)。
 
 实现参考：[巫师牌](https://github.com/qiuh23/wizard-friends) · [胡闹运动会](https://github.com/qiuh23/magical-athlete-online) · [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439) · [Cloudflare Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)。规则参考：[CATAN 官方 FAQ](https://www.catan.com/faq/basegame)。

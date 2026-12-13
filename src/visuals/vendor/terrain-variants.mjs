@@ -2,7 +2,7 @@
 export const TERRAIN_VARIANTS=Object.freeze({forest:3,wheat:3,sheep:3,ore:3,clay:3,desert:2});
 const aliases={wood:'forest',brick:'clay',forest:'forest',clay:'clay',wheat:'wheat',sheep:'sheep',ore:'ore',desert:'desert'};
 export function hashAppearance(value){let h=2166136261;for(const c of String(value)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
-export function chooseTerrainVariant(tile,{seed=0,baseURL='/assets/v7/catan/variants/models/'}={}){
+export function chooseTerrainVariant(tile,{seed=0,baseURL='/assets/v10/catan/variants/models/'}={}){
  if(!tile||!Number.isInteger(tile.id))throw new TypeError('tile.id must be a stable integer from the board');
  const resource=aliases[tile.resource];if(!resource)throw new RangeError('unknown terrain resource');
  if(!['string','number'].includes(typeof seed)||(typeof seed==='number'&&!Number.isFinite(seed)))throw new TypeError('seed must be a finite number or string');
