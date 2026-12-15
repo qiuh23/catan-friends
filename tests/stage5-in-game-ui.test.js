@@ -307,6 +307,9 @@ test('Stage 5 React components adapt the dock to placement, offer tactile discar
       status: 'connected',
       statusText: '已连接',
       busy: false,
+      connectionState: 'online',
+      canSubmit: true,
+      placingInfo: {mode:'road', cost:COSTS.road, label:'正在建道路', count:2},
       isHost: true,
       myTurn: true,
       task: null,
@@ -329,6 +332,12 @@ test('Stage 5 React components adapt the dock to placement, offer tactile discar
     assert.match(dockHtml, /正在建道路 · 取消/);
     assert.doesNotMatch(dockHtml, /data-build=|data-action="endTurn"/);
 
+    assert.match(dockHtml, /可选 2 处/);
+    const ref = renderToStaticMarkup(React.createElement(Hand,{model}));
+    assert.match(ref,/is-placing-ref/);
+    assert.equal((ref.match(/cost-delta">-1/g)||[]).length,2);
+    assert.doesNotMatch(ref,/data-action/);
+    model.placingInfo = null;
     model.selectedBuild = '';
     model.placingMode = '';
     model.shortageBuild = 'road';
@@ -340,7 +349,10 @@ test('Stage 5 React components adapt the dock to placement, offer tactile discar
 
     state.phase = 'road-building';
     model.placingMode = 'road';
-    assert.equal(renderDock(),'');
+    model.placingInfo = {mode:'road',cost:{},label:'免费铺路 · 剩 2 条',count:1};
+    assert.match(renderDock(),/免费铺路 · 剩 2 条.*可选 1 处/);
+    assert.doesNotMatch(renderDock(),/closeCost/);
+    model.placingInfo = null;
     state.phase = 'action';
     model.placingMode = '';
     model.shortageBuild = '';

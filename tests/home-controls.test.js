@@ -47,13 +47,19 @@ test('home has only 2D/3D while connection, room, and practice retain their cont
       assert.match(buttons(html)[1],/id="flat-toggle"/);
     }
     for (const domestic of [false,true]) for (const status of ['connected','reconnecting']) for (const paused of [false,true]) {
-      const model = {...base,domestic,status,isHost:true,autoFollow:true,followPaused:false,busy:false,unreadChat:0,soundEnabled:true,publicCode:'C-ABC234',lobbyURL:'https://example.test/',state:{phase:'action',board:{},room:{paused}}};
+      const model = {...base,domestic,status,isHost:true,autoFollow:true,followPaused:false,canSubmit:!paused&&status==='connected',canSubmitWhilePaused:status==='connected',busy:false,unreadChat:0,soundEnabled:true,publicCode:'C-ABC234',lobbyURL:'https://example.test/',state:{phase:'action',board:{},room:{paused}}};
       const html = renderToStaticMarkup(React.createElement(StageTools,{model}));
       assert.deepEqual(buttons(html).map(button=>button.match(/data-action="([^"]+)"/)[1]),[
         'toggleStageMenu','copyRoomCode',
         ...(!domestic?['openChat']:[]),'openLog',paused?'resumeGame':'pauseGame','toggleSound','toggleFlat','openSettings','rules',
       ]);
       assert.match(html,/class="lobby-return-button" data-lobby-link/);
+      for (const cameraMoved of [false,true]) {
+        const moved=renderToStaticMarkup(React.createElement(StageTools,{model:{...model,cameraMoved,followPaused:true}}));
+        const primary=moved.slice(0,moved.indexOf('class="stage-utilities"'));
+        assert.match(primary,/aria-label="恢复自动跟随"[^>]*data-action="resumeFollow"/);
+        assert.equal(primary.includes('id="camera-reset"'),cameraMoved);
+      }
       assert.match(html,/role="menuitem" data-action="toggleSound"/);
       assert.equal(buttons(html).find(button=>button.includes('pause-control')).includes('disabled'),status!=='connected');
     }

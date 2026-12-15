@@ -117,6 +117,12 @@ export function createHarvestFx({
     };
   }
 
+  function playerTarget(id) {
+    const chip = query(`#player-orbit [data-player="${CSS.escape(id)}"]`);
+    const rect = chip?.getBoundingClientRect();
+    return rect?.width && rect.height ? chip : query(turnHubSelector);
+  }
+
   function launchFlights(flights, { canRun, projectTile, meId }) {
     if (!canRun() || !Array.isArray(flights) || !flights.length) return;
     const layer = getLayer();
@@ -139,10 +145,7 @@ export function createHarvestFx({
       if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return;
       const start = { x: projected.x + offsetX, y: projected.y + offsetY };
 
-      const handCard = flight.playerId === meId ? query(`#hand .resource-card.${flight.resource}`) : null;
-      const hub = query(turnHubSelector);
-      const targetEl = visibleCenter(handCard, layerRect) ? handCard : hub;
-      const end = visibleCenter(targetEl, layerRect);
+      const end = visibleCenter(playerTarget(flight.playerId), layerRect);
       if (!end) return;
 
       const badge = document.createElement('div');
@@ -187,8 +190,7 @@ export function createHarvestFx({
           const freshCard = query(`#hand .resource-card.${flight.resource}`);
           if (freshCard) pulse(freshCard, 'count-pop', 420);
         }
-        const hub = query(turnHubSelector);
-        if (hub) pulse(hub, 'harvest-pop', 460);
+        pulse(playerTarget(flight.playerId), 'harvest-pop', 460);
       };
     });
   }
@@ -218,8 +220,7 @@ export function createHarvestFx({
 
   function pulseAwardPlayer(playerId) {
     if (!playerId) return;
-    const hub = query(turnHubSelector);
-    if (hub) pulse(hub, 'award-pop', 680);
+    pulse(playerTarget(playerId), 'award-pop', 680);
   }
 
   return {

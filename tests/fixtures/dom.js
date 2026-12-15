@@ -104,7 +104,10 @@ export function installDOM(t) {
     matches(selector) {
       return selector.split(',').some(branch => {
         const parts = branch.trim().replace(/\s*>\s*/g, ' > ').split(/\s+/);
-        const part = parts.pop();
+        const last = parts.pop();
+        const excluded = last.match(/:not\(([^)]+)\)$/);
+        if (excluded && this.matches(excluded[1])) return false;
+        const part = excluded ? last.slice(0, excluded.index) : last;
         if (parts.pop() === '>') {
           if (!this.parentNode?.matches?.(parts.join(' '))) return false;
         } else if (branch.trim().split(/\s+/).length > 1) {

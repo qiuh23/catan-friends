@@ -57,6 +57,7 @@
     color: var(--ui-muted);
     font-size: var(--font-size-11);
   }
+  #table.is-panning :is(#action-feedback, #action-feedback-leader) { opacity: .12; pointer-events: none; }
   #table.is-panning #action-summary,
   #table.is-panning + #quality-hint, body:has(#table.is-panning) .chat-preview:not(.is-leaving) { opacity: .12; }
   #table.is-panning #stage-menu, #table.is-panning #stage-menu *,
@@ -139,7 +140,9 @@
     overflow: hidden;
   }
   .chat-preview button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-  body:has(dialog[open]) .chat-preview { display: none; }
+  body:has(dialog[open]) :is(.chat-preview, #quality-hint, #toast) { display: none; }
+  body:has(#table.is-panning) :is(#room-chat, #toast) { opacity: .12; pointer-events: none; }
+  body:has(#table.is-panning) #room-chat * { pointer-events: none; }
   .chat-preview[data-compact="true"] span { -webkit-line-clamp: 1; }
   #room-chat {
     display: flex;
@@ -552,7 +555,11 @@
     flex-shrink: 0;
     font-size: 12px;
   }
-  .quality-hint .square { width: 36px; min-width: 36px; }
+  .quality-hint .square { width: var(--touch-size); min-width: var(--touch-size); }
+  :is(dialog, #room-chat, #quality-hint, .chat-preview) :is(button, summary) {
+    min-width: var(--touch-size);
+    min-height: var(--touch-size);
+  }
   dialog .dialog-heading h2, #stage-dialog-title, .rules-copy h3 { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
   dialog:modal { overscroll-behavior: contain; }
   .fx-layer {

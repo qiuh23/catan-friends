@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { RESOURCES, LABELS, total } from "../../shared/board.js";
 import { afford, tradeRatio } from "../../shared/game.js";
 import {
+  buildNames,
   shortResourceNames,
   tradeRestriction,
 } from "../commerce.js";
@@ -67,12 +68,14 @@ function ResourcePicker({
   values,
   opposite,
   state,
+  disabled,
   prefix = "",
 }: {
   side: TradeSide;
   values: Bundle;
   opposite: Bundle;
   state: GameView;
+  disabled: boolean;
   prefix?: "" | "counter-";
 }) {
   const me = ownPlayer(state),
@@ -85,7 +88,7 @@ function ResourcePicker({
             ? me.hand[resource]
             : state.profile?.resourceCount || 19;
         const count = values[resource],
-          blocked = opposite[resource] > 0 || count >= maximum;
+          blocked = disabled || opposite[resource] > 0 || count >= maximum;
         const holding = `持有 ${me.hand[resource]} 张${labels[resource]}`;
         return (
           <div
@@ -115,7 +118,7 @@ function ResourcePicker({
                 data-draft-prefix={prefix || undefined}
                 data-delta="-1"
                 aria-label={`减少${direction}${labels[resource]}`}
-                disabled={!count}
+                disabled={disabled || !count}
               >
                 −
               </button>
@@ -153,11 +156,13 @@ function bankResource(
 function BankPicker({
   side,
   selected,
+  disabled,
   opposite,
   state,
 }: {
   side: TradeSide;
   selected: Resource;
+  disabled: boolean;
   opposite: Resource;
   state: GameView;
 }) {
@@ -178,7 +183,7 @@ function BankPicker({
             key={resource}
             type="button"
             className={`exchange-card ${resource}${selected === resource ? " chosen" : ""}${canExchange ? " can-exchange" : " insufficient"}`}
-            data-bank-side={side}
+            data-bank-side={side} disabled={disabled}
             data-resource={resource}
             aria-pressed={selected === resource}
             aria-label={`${side === "give" ? "付出" : "获得"}${labels[resource]}，${stock}`}
@@ -225,10 +230,48 @@ function readBundleDraft(
   return { give, want };
 }
 
+function HandPreview({hand, give, want}: {hand: Bundle; give: Bundle; want: Bundle}) {
+  const changes = resources.flatMap(r => {
+    const after = hand[r] - (give[r] || 0) + (want[r] || 0);
+    return after === hand[r] ? [] : [`${shortLabels[r]} ${hand[r]}→${after}`];
+  });
+  return <p className="trade-preview">成交后手牌预览 · {changes.join(" · ")}</p>;
+}
+
+function ConfirmTrade({offerId, counterId, disabled}: {offerId: string; counterId?: string; disabled: boolean}) {
+  return (
+    <div className="confirm-trade">
+      <strong>确认按此成交？</strong>
+      <Button action="confirmAcceptTrade" data-offer-id={offerId} data-counter-id={counterId}
+        className="primary" disabled={disabled}>确认成交</Button>
+      <Button action="cancelAcceptTrade" className="secondary">取消</Button>
+    </div>
+  );
+}
+
+function RateStrip({state, disabled}: {state: GameView; disabled: boolean}) {
+  const rates = resources.map(resource => ({resource, ratio: tradeRatio(state, state.me, resource)}));
+  const hasPort = rates.some(rate => rate.ratio < 4);
+  return (
+    <div className="rate-strip" aria-label="你的港口与汇率">
+      <strong>{hasPort ? "你的港口与汇率" : "默认银行 4:1"}</strong>
+      {rates.filter(rate => !hasPort || rate.ratio < 4).map(({resource, ratio}) => (
+        <Button key={resource} data-rate-resource={resource} disabled={disabled} className={resource}
+          title={`选择付出${labels[resource]}`}>
+          <Icon name={resource} />{shortLabels[resource]}
+          {ratio < 4 && (ratio === 2 ? " 2:1 专属" : " 3:1 普通")}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 export function TradePanel({ model }: { model: RoomModel }) {
-  const { state, draft, tradeView: view } = model,
+  const { state, draft, bankProgress, pendingBuildIntent } = model,
     me = ownPlayer(state);
-  const offline = model.busy || model.status !== "connected";
+  const secondary = state.pairStep === "secondary";
+  const view = secondary ? "bank" : model.tradeView;
+  const offline = !model.canSubmit;
   const { give, want } = readBundleDraft(draft, me.hand, "");
   const { give: counterGive, want: counterWant } = readBundleDraft(draft, me.hand, "counter-");
   let body: ReactNode;
@@ -237,7 +280,7 @@ export function TradePanel({ model }: { model: RoomModel }) {
       to = bankResource(draft.get("bank-want"), "ore");
     const ratio = tradeRatio(state, state.me, from);
     const maxRepeats = from !== to ? Math.min(Math.floor(me.hand[from] / ratio), state.bank[to]) : 0;
-    const repeatCount = maxRepeats >= 2 ? Math.max(1, Math.min(maxRepeats, Number(draft.get("bank-count")) || 1)) : 1;
+    const repeatCount = bankProgress?.total ?? Math.max(1, Math.min(maxRepeats, Number(draft.get("bank-count")) || 1));
     const repeats = Array.from({ length: Math.min(maxRepeats, 5) }, (_, i) => i + 1);
     if (maxRepeats > 5) repeats.push(maxRepeats);
     const reason =
@@ -251,6 +294,7 @@ export function TradePanel({ model }: { model: RoomModel }) {
             : "");
     body = (
       <>
+        <RateStrip state={state} disabled={offline} />
         <div className="exchange-body">
           <h3>
             你付出{" "}
@@ -260,12 +304,12 @@ export function TradePanel({ model }: { model: RoomModel }) {
               :1
             </small>
           </h3>
-          <BankPicker side="give" selected={from} opposite={to} state={state} />
+          <BankPicker disabled={offline} side="give" selected={from} opposite={to} state={state} />
           <h3>你获得</h3>
-          <BankPicker side="want" selected={to} opposite={from} state={state} />
+          <BankPicker disabled={offline} side="want" selected={to} opposite={from} state={state} />
         </div>
         <div className={`exchange-footer ${reason || offline ? "trade-unavailable" : "trade-ready"}`}>
-          {maxRepeats >= 2 && !reason && (
+          {!bankProgress && maxRepeats >= 2 && !reason && (
             <div className="bank-repeat-bar" role="group" aria-label="兑换次数">
               <span>次数：</span>
               {repeats.map(n => (
@@ -274,11 +318,11 @@ export function TradePanel({ model }: { model: RoomModel }) {
             </div>
           )}
           <ExchangePreview give={{ [from]: ratio * repeatCount }} want={{ [to]: repeatCount }} />
-          {reason && (
-            <p className="exchange-reason" role="status">
-              {reason}
-            </p>
-          )}
+          {bankProgress ? (
+            <p className="exchange-reason" role="status">正在兑换 {bankProgress.done}/{bankProgress.total}…</p>
+          ) : reason ? (
+            <p className="exchange-reason" role="status">{reason}</p>
+          ) : repeatCount > 1 && <p className="exchange-reason">将分 {repeatCount} 笔依次提交</p>}
           <Button
             className="primary"
             action="exchangeBank"
@@ -306,14 +350,14 @@ export function TradePanel({ model }: { model: RoomModel }) {
         <>
           <div className="exchange-body">
             <h3>你付出</h3>
-            <ResourcePicker
+            <ResourcePicker disabled={offline}
               side="give"
               values={give}
               opposite={want}
               state={state}
             />
             <h3>你获得</h3>
-            <ResourcePicker
+            <ResourcePicker disabled={offline}
               side="want"
               values={want}
               opposite={give}
@@ -343,7 +387,7 @@ export function TradePanel({ model }: { model: RoomModel }) {
         <>
           <div className="exchange-body">
             <h3>你付出（还价给 {proposer?.name || "对方"}）</h3>
-            <ResourcePicker
+            <ResourcePicker disabled={offline}
               side="give"
               values={counterGive}
               opposite={counterWant}
@@ -351,7 +395,7 @@ export function TradePanel({ model }: { model: RoomModel }) {
               prefix="counter-"
             />
             <h3>你获得</h3>
-            <ResourcePicker
+            <ResourcePicker disabled={offline}
               side="want"
               values={counterWant}
               opposite={counterGive}
@@ -407,6 +451,7 @@ export function TradePanel({ model }: { model: RoomModel }) {
               want={isMine ? offer.want : offer.give}
               headings
             />
+            {!isMine && <HandPreview hand={me.hand} give={offer.want} want={offer.give} />}
             {isMine ? (
               <p className="offer-status-note">
                 {declinedNames.length >= nonProposerCount && nonProposerCount > 0
@@ -421,7 +466,7 @@ export function TradePanel({ model }: { model: RoomModel }) {
                   ? "你已发出改价还价，等待对方回应（仍可直接接受原报价）"
                   : iDeclined
                     ? "你已拒绝此报价，仍可改价还价"
-                    : "接受后立即成交，也可拒绝或改价还价"}
+                    : "核对后确认成交，也可拒绝或改价还价"}
               </p>
             )}
             {!isMine && myCounter && (
@@ -452,7 +497,10 @@ export function TradePanel({ model }: { model: RoomModel }) {
                         {!afford(me.hand, counter.want) && <small className="counter-short">你的资源不足</small>}
                       </div>
                       <ExchangePreview give={counter.want} want={counter.give} />
-                      <div className="counter-actions">
+                      <HandPreview hand={me.hand} give={counter.want} want={counter.give} />
+                      {model.confirmAcceptOfferId === offer.id && model.confirmAcceptCounterId === counter.id ? (
+                        <ConfirmTrade offerId={offer.id} counterId={counter.id} disabled={!canAccept} />
+                      ) : <div className="counter-actions">
                         <Button
                           className="secondary"
                           action="declineCounter"
@@ -471,7 +519,7 @@ export function TradePanel({ model }: { model: RoomModel }) {
                         >
                           接受还价
                         </Button>
-                      </div>
+                      </div>}
                     </div>
                   );
                 })}
@@ -488,6 +536,8 @@ export function TradePanel({ model }: { model: RoomModel }) {
                   disabled={Boolean(reason) || offline}>撤销报价</Button>
                 <Button className="primary" action="startCompose" disabled={!canCompose || offline}>改价重发</Button>
               </div>
+            ) : model.confirmAcceptOfferId === offer.id && !model.confirmAcceptCounterId ? (
+              <ConfirmTrade offerId={offer.id} disabled={Boolean(reason) || offline} />
             ) : (
               <div className="exchange-actions">
                 <Button
@@ -531,9 +581,17 @@ export function TradePanel({ model }: { model: RoomModel }) {
     <section className="exchange" aria-label="资源交易">
       <div className="exchange-tabs" role="group" aria-label="交易方式">
         {tradeViews.map(([id, label]) => (
-          <Button key={id} data-trade-view={id} aria-pressed={view === id}>{label}</Button>
+          <Button key={id} data-trade-view={id} aria-pressed={view === id}
+            disabled={offline || (secondary && id === "players")}>{label}</Button>
         ))}
       </div>
+      {secondary && <p className="trade-note">配对建设仅支持银行／港口兑换</p>}
+      {model.submissionHint && (!bankProgress || model.connectionState !== "online") &&
+        <p className="submission-status" role="status">{model.submissionHint}</p>}
+      {pendingBuildIntent && <div className="build-intent">
+        <span>正在为「建造{buildNames[pendingBuildIntent]}」补齐缺口 · 换齐后自动返建</span>
+        <Button action="dismissBuildIntent" className="text-button" disabled={offline}>取消返建</Button>
+      </div>}
       {body}
     </section>
   );
