@@ -11,7 +11,9 @@ import { Connection } from './connection.js';
 import { newId } from './id.js';
 import { readRoom, readInvitation, invitationURL } from './invitation.js';
 import { createBoard, RESOURCES, total } from '../shared/board.js';
-import { COSTS, DEV_NAMES, tradeRatio } from '../shared/game.js';
+import { newStageSession, stageSheet, dismissWorkspace, reconcileWorkspace, deriveStagePanelCompat,
+  projectStage, derivePlacingInfo, deriveCanSubmit, submissionSettled, exchangeOutcome } from './stage-ui-model.js';
+import { COSTS, tradeRatio } from '../shared/game.js';
 import { variantOptions, remainingTime, gameLobbyURL, safeReturnDescription, leaveDescription, mergeRoomPages, expansionForCount } from './room-ui.js';
 import { requiredTask } from './table-layout.js';
 import { NoticeQueue } from './notice-queue.js';
@@ -29,7 +31,7 @@ let qualityStorage;try{qualityStorage=localStorage;}catch{}
 const graphicsQuality=createQualityPreference(qualityStorage);
 let qualityHint=false,qualityHintTimer=0;
 const storage={get(key){try{return JSON.parse(localStorage.getItem(`catan:${key}`));}catch{return null;}},set(key,value){try{localStorage.setItem(`catan:${key}`,JSON.stringify(value));}catch{}}};
-let state=null,connection=null,code='',status='idle',busy=false,selectedBuild='',panel='',cardId='',flat=false,board;
+let state=null,connection=null,code='',status='idle',creating=false,flat=false,board;
 let soundEnabled = storage.get('sound') !== false;
 const soundPlayer = createSoundPlayer();
 let audioKeys = {}, audioSnapshot = null, turnPulse = false, turnPulseTimer = 0;
@@ -42,18 +44,24 @@ const largePreview={...preview,board:createBoard(undefined,{playerExpansion:'fiv
 const homeExample=createHomeExample(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || undefined);
 const sceneState=()=>state?.board?state:state?state.players.length>4?largePreview:preview:code?preview:homeExample;
 let showcaseInterrupted=false,pageAway=false;
-let stagePanel='', stageMenuOpen=false;
-let selectedPort=null,tradeView='players',tradeComposing=false,counterOfferId='';
-let buildMenuOpen=false,confirmingDev=false,shortageBuild='',pendingBuildIntent='';
+let session = newStageSession(), stageMenuOpen = false;
+let pendingSubmission = null, submissionTimer = 0;
+let buildMenuOpen=false,confirmingDev=false,shortageBuild='',endOfferId='';
+const stagePanel = () => deriveStagePanelCompat(session.workspace);
+const canSubmit = (allowWhenPaused = false) =>
+  deriveCanSubmit({state, status, pendingSubmission, allowWhenPaused});
+function updateTrade(patch) {
+  const w = session.workspace;
+  if (w.sheet === 'trade') session.workspace = stageSheet('trade', {...w.context, ...patch});
+}
 let cameraMoved=false,isPanning=false,modelStatus=null;
-let bankSnapshotWaiter=null;
 let handGains=null,handGainsTimer=0,seenRollKey='';
 let diceMotion=null,diceMotionTimer=0,diceSettleTimer=0;
 const harvestFx=createHarvestFx();
 const savedBoardViews=new Map();
 const feedbackCursor=new ActionFeedbackCursor(), motionQuery=matchMedia('(prefers-reduced-motion:reduce)');
 const shortLandscapeQuery = matchMedia('(orientation: landscape) and (max-height: 600px)');
-const desktopBuildQuery = matchMedia('(min-width: 1024px)');
+const portraitQuery = matchMedia('(max-width: 640px)');
 let autoFollow=storage.get('auto-follow')!==false, followPaused=false, motionPreference=storage.get('reduce-motion');
 let feedbackVisibility=new BubbleVisibility(),feedbackRevealTimer=0,feedbackLayoutFrame=0;
 let actionFeedback=null, feedbackPlacement=null, lastCameraAt=0, feedbackEpoch='', feedbackCanFollow=false;
@@ -64,7 +72,7 @@ const chatPreview=DOMESTIC?null:new ChatPreview(openChat,chatObstacleRects,reduc
 const inputDrafts=new Map(), panelScroll=new Map();
 let draftScope='home';
 let viewSaveTimer=0;
-let lastTaskKey='',stagePhase='',practiceOptions={},practiceCount=4,confirmationCopy=null;
+let practiceOptions={},practiceCount=4,confirmationCopy=null;
 let selectedNickname=DOMESTIC?(NICKNAMES.find(n=>n.id===storage.get('nicknameId'))||randomNickname()):null;
 if(DOMESTIC){storage.set('name',null);const last=storage.get('last');if(last)storage.set('last',{...last,name:undefined});for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith('catan:drafts:')){try{const safe=JSON.parse(sessionStorage.getItem(key)||'[]').filter(([id,value])=>/^(counter-)?(give|want)-(wood|brick|sheep|wheat|ore)$/.test(id)&&/^\d+$/.test(value)||/^bank-(give|want)$/.test(id)&&RESOURCES.includes(value));sessionStorage.setItem(key,JSON.stringify(safe));}catch{sessionStorage.removeItem(key);}}}}
 const entryNickname=()=>DOMESTIC?selectedNickname.id:$('#nickname')?.value.trim();
@@ -126,7 +134,7 @@ async function sendChat(event){
 }
 async function submitRename(event){
   event.preventDefault();
-  if(DOMESTIC||stagePanel!=='rename'||status!=='connected'||renameBusy||state?.renameRemaining!==1)return;
+  if(DOMESTIC||stagePanel()!=='rename'||status!=='connected'||renameBusy||state?.renameRemaining!==1)return;
   const owner=connection,name=event.currentTarget.elements.namedItem('name').value,trimmed=name.trim();
   renameBusy=true;renameError='';render();
   try{
@@ -136,7 +144,7 @@ async function submitRename(event){
     storage.set('name',trimmed);
     const last=storage.get('last');
     if(last?.code===owner.code)storage.set('last',{...last,name:trimmed});
-    if(stagePanel==='rename')stagePanel='';
+    if(stagePanel()==='rename')session=dismissWorkspace(session);
     toast(`昵称已修改为「${trimmed}」`);
   }catch(error){if(connection===owner)renameError=error.message;}
   finally{if(connection===owner){renameBusy=false;render();}}
@@ -149,11 +157,11 @@ async function openReport(message){if(DOMESTIC)return;
   catch{reportInfo={failed:true};}
   renderReport();
 }
-function mode(){if(!state||!myTurn()||state.room?.paused)return '';if(state.phase==='setup-settlement')return 'settlement';if(['setup-road','road-building'].includes(state.phase))return 'road';if(state.phase==='robber')return 'robber';return state.phase==='action'?selectedBuild:'';}
+function mode(){return derivePlacingInfo(state, session.workspace)?.mode || '';}
 function clearBuildPrompt(){confirmingDev=false;shortageBuild='';}
 function dismissCost(){
-  if(!selectedBuild&&!confirmingDev&&!shortageBuild)return;
-  selectedBuild='';
+  if(pendingSubmission || (session.workspace.kind !== 'placing' && !confirmingDev && !shortageBuild))return;
+  if(session.workspace.kind === 'placing')session=dismissWorkspace(session);
   clearBuildPrompt();
   render();
 }
@@ -299,7 +307,7 @@ function setPanning(active){
 function dismissQualitySuggestion(){qualityHint=false;clearTimeout(qualityHintTimer);qualityHintTimer=0;render();}
 function chooseGraphicsQuality(value){graphicsQuality.choose(value);if(graphicsQuality.value==='low')clearGameFeel();board?.setQuality?.({quality:graphicsQuality.value});dismissQualitySuggestion();}
 function showQualitySuggestion(){
-  if(!graphicsQuality.canSuggest||flat||document.hidden||!document.hasFocus()||document.querySelector('dialog[open]')||requiredTask(state)||busy)return;
+  if(!graphicsQuality.canSuggest||flat||document.hidden||!document.hasFocus()||document.querySelector('dialog[open]')||requiredTask(state)||pendingSubmission)return;
   // Reserve a strip above the map, never cover resource counts or board numbers.
   if(!layoutQualityHint())return;
   qualityHint=true;render();graphicsQuality.markShown();
@@ -308,7 +316,8 @@ function showQualitySuggestion(){
 function layoutQualityHint(){
   const top = state
     ? Math.max(visibleRect($('#turn-banner'))?.bottom || 0, visibleRect($('#action-summary'))?.bottom || 0,
-      visibleRect($('.stage-primary'))?.bottom || 0, visibleRect($('.stage-utilities'))?.bottom || 0)
+      visibleRect($('.stage-primary'))?.bottom || 0, visibleRect($('.stage-utilities'))?.bottom || 0,
+      portraitQuery.matches && !shortLandscapeQuery.matches ? visibleRect($('#player-orbit'))?.bottom || 0 : 0)
     : Math.max(visibleRect($('.topbar'))?.bottom || 0, visibleRect($('#home-welcome'))?.bottom || 0);
   const bottom = state ? visibleRect($('.stage-bottom'))?.top ?? innerHeight : $('#home-dock').getBoundingClientRect().top;
   $('#quality-hint').style.top=`${top+8}px`;
@@ -343,9 +352,10 @@ function resetCamera(){
   pauseFollowing(true);
 }
 function feedbackBlocked(){return chatOpen||Boolean(document.querySelector('dialog[open]'));}
-function cameraBlocked(){return !state?.board||status!=='connected'||busy||Boolean(mode())||Boolean(state.room?.paused)||feedbackBlocked()||Boolean(document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))||document.hidden;}
+function cameraBlocked(){return !state?.board||!canSubmit()||Boolean(mode())||Boolean(state.room?.paused)||feedbackBlocked()||Boolean(document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))||document.hidden;}
 function clearActionFeedback(){feedbackCanFollow=false;feedbackQueue.clear();}
-const hudElements = [
+const hudElements = (shortLandscape, portrait) => [
+  ['#player-orbit', shortLandscape ? 'right' : (portrait ? 'top' : 'right')],
   ['.stage-primary', 'top'],
   ['.stage-utilities', 'top'],
   ['#turn-banner > .turn-hub', 'top'],
@@ -357,7 +367,7 @@ const hudElements = [
   ['#action-summary', 'top'],
   ['#quality-hint', 'top'],
 ];
-const hudObstacles = [...hudElements.map(([selector]) => selector),
+const hudObstacles = [...hudElements(false, false).map(([selector]) => selector),
   '#stage-menu', '#turn-banner > .board-model-status', '.hand-limit-alert'].join(',');
 function visibleRect(node) {
   if (!node?.getClientRects().length) return null;
@@ -488,8 +498,8 @@ function queueActionFeedback(events){
 }
 function hover(text){$('#tile-hint').textContent=text|| (flat?'拖动平移 · 双指或加减键缩放':'拖动旋转 · 双指或滚轮缩放');if(text?.startsWith('相邻落点较近'))toast(text);}
 async function select(target){
-  if(target.kind==='port'){selectedPort=target.id;return openStagePanel('port');}
-  if(busy||status!=='connected')return;
+  if(target.kind==='port')return openStagePanel('port',{portId:target.id});
+  if(!canSubmit())return;
   const m=mode();
   if(target.kind==='tile'&&m==='robber')return send({type:'moveRobber',tile:target.id});
   if(target.kind==='edge'&&m==='road')return send({type:'buildRoad',edge:target.id});
@@ -498,42 +508,108 @@ async function select(target){
 function clearBundleDraft(prefix){
   for(const resource of RESOURCES)inputDrafts.delete(`${prefix}-${resource}`);
 }
-async function send(action){
-  if(busy)return;
-  $('#stage-feedback').textContent='';
-  busy=true;
-  render();
-  const current=connection;
-  try{
+function stageFeedback(message) {
+  if ($('#stage-dialog').open && stagePanel()) $('#stage-feedback').textContent = message;
+  else toast(message);
+}
+function clearSubmission() {
+  clearTimeout(submissionTimer);
+  pendingSubmission = null;
+}
+
+function finishBank(progress, reason = '') {
+  updateTrade({bankProgress: null});
+  inputDrafts.set('bank-count', '1');
+  const kind = session.workspace.context?.pendingBuildIntent;
+  if (!reason && kind && !tradeRestriction(state)) {
+    const info = buildAvailability(state, kind);
+    if (info.can) {
+      if (kind === 'development') {
+        session = dismissWorkspace(session);
+        confirmingDev = buildMenuOpen = true;
+      } else {
+        session.workspace = {kind:'placing', buildKind:kind, fromPendingBuild:true};
+        return toast(`资源已齐，直接选择${buildNames[kind]}位置`);
+      }
+    } else if (info.missing[0]) {
+      setBankDraft(bankDraftFromShortage(state, info.missing[0].resource, COSTS[kind]));
+    }
+  }
+  const outcome = exchangeOutcome(progress, reason);
+  if (session.workspace.sheet === 'trade') stageFeedback(outcome);
+  else toast(outcome);
+}
+
+// Both transports ACK before broadcasting. Reconnect may replay an ACK after
+// its snapshot. In either order, settle once and never paint an ACK-only frame.
+function settleSubmission(revision) {
+  if (!submissionSettled(pendingSubmission, revision)) return;
+  const {actionType, batch} = pendingSubmission;
+  clearSubmission();
+  if (batch) {
+    const progress = {...batch, done:batch.done + 1};
+    const reason = batch.interrupted || tradeRestriction(state) ||
+      (state.turnNo !== batch.turnNo || session.workspace.sheet !== 'trade' ? '回合或面板已变化' : '');
+    if (!reason && progress.done < progress.total) return submitExchange(progress, false);
+    finishBank(progress, reason);
+    return;
+  }
+  if (['buildRoad','buildCity','buildSettlement','buyDevelopment','playDevelopment'].includes(actionType)) {
+    clearBuildPrompt();
+    if (session.workspace.kind === 'placing' || session.workspace.sheet === 'development') session = dismissWorkspace(session);
+  }
+  if (actionType === 'offerTrade') {
+    updateTrade({composing:false});
+    clearBundleDraft('give'); clearBundleDraft('want');
+  }
+  if (actionType === 'counterTrade') {
+    updateTrade({counterOfferId:''});
+    clearBundleDraft('counter-give'); clearBundleDraft('counter-want');
+    stageFeedback('已发送还价');
+  }
+  if (actionType === 'discard') clearBundleDraft('discard');
+  if (actionType === 'playDevelopment') clearBundleDraft('plenty');
+}
+
+async function send(action, {batch = null, paint = true} = {}) {
+  const current = connection;
+  if (!current || !canSubmit(['resume','leave','close','transferHost'].includes(action.type))) return false;
+  $('#stage-feedback').textContent = '';
+  const submission = pendingSubmission = {
+    actionType:action.type, sentRevision:current.revision, acked:false, label:'提交中…', batch,
+  };
+  if (paint) render();
+  try {
     await current.action(action);
-    if(current!==connection)return false;
-    if(['buildRoad','buildCity','buildSettlement','buyDevelopment','playDevelopment'].includes(action.type)){
-      pendingBuildIntent='';
-      clearBuildPrompt();
-      selectedBuild='';panel='';cardId='';stagePanel='';
-      $('#stage-dialog').close();
-    }
-    if(action.type==='offerTrade'){
-      tradeComposing=false;
-      clearBundleDraft('give');clearBundleDraft('want');
-    }
-    if(action.type==='counterTrade'){
-      counterOfferId='';
-      clearBundleDraft('counter-give');clearBundleDraft('counter-want');
-      toast('已发送改价还价');
-    }
-    if(action.type==='declineTrade')toast(action.counterId?'已拒绝还价':'已拒绝报价');
-    if(action.type==='acceptCounterTrade')toast('已按还价成交');
-    if(action.type==='discard')clearBundleDraft('discard');
-    if(action.type==='playDevelopment')clearBundleDraft('plenty');
-    return true;
-  }catch(error){
-    if(current===connection){
-      toast(error.message);
-      if(['offerTrade','acceptTrade','cancelTrade','declineTrade','counterTrade','acceptCounterTrade'].includes(action.type))current.sync();
-    }
+  } catch (error) {
+    if (current !== connection || submission !== pendingSubmission) return false;
+    clearSubmission();
+    if (batch) finishBank(batch, error.message);
+    else stageFeedback(error.message);
+    if (batch || action.type.includes('Trade')) current.sync();
+    render();
     return false;
-  }finally{busy=false;render();}
+  }
+  if (current !== connection || submission !== pendingSubmission) return false;
+  submission.acked = true;
+  if (submissionSettled(submission, current.revision)) {
+    settleSubmission(current.revision);
+    if (!['leave','close'].includes(action.type)) render();
+  } else {
+    submissionTimer = setTimeout(() => {
+      if (pendingSubmission !== submission) return;
+      current.sync();
+      submissionTimer = setTimeout(() => {
+        if (pendingSubmission !== submission) return;
+        clearSubmission();
+        const reason = '操作已确认，棋盘同步超时，请核对最新状态';
+        if (batch) finishBank({...batch, done:batch.done + 1}, reason);
+        else stageFeedback(reason);
+        render();
+      }, 2500);
+    }, 2500);
+  }
+  return true;
 }
 
 function setBankDraft({give,want}){
@@ -542,78 +618,20 @@ function setBankDraft({give,want}){
   inputDrafts.set('bank-count','1');
 }
 
-function waitForBankSnapshot(current, revision){
-  if(current!==connection||current.stopped)return Promise.reject(new Error('房间连接已结束'));
-  if(current.revision>revision)return Promise.resolve();
-  return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>finish(new Error('兑换已确认，棋盘同步超时')),5000);
-    function finish(error){
-      clearTimeout(timer);
-      bankSnapshotWaiter=null;
-      if(error)reject(error);
-      else resolve();
-    }
-    bankSnapshotWaiter=(next, nextRevision)=>{
-      if(next!==current||current.stopped)finish(new Error('房间连接已结束'));
-      else if(nextRevision>revision)finish();
-    };
-  });
+function submitExchange(batch, paint) {
+  const {done, total, give, want} = batch;
+  updateTrade({bankProgress:{done, total, give, want}});
+  void send({type:'bankTrade', give, want}, {batch, paint});
 }
 
-function returnToBuild(){
-  if(!pendingBuildIntent||!state?.board||stagePanel!=='decision'||panel!=='trade')return;
-  const kind=pendingBuildIntent;
-  const info=buildAvailability(state,kind);
-  if(info.can){
-    pendingBuildIntent='';
-    stagePanel='';panel='';
-    $('#stage-dialog').close();
-    if(kind==='development'){confirmingDev=true;buildMenuOpen=true;}
-    else{
-      selectedBuild=kind;
-      toast(`资源已齐，直接选择${buildNames[kind]}位置`);
-    }
-  }else if(info.missing[0]){
-    setBankDraft(bankDraftFromShortage(state,info.missing[0].resource,COSTS[kind]));
-  }
-}
-
-async function exchangeBank(){
-  if(busy||status!=='connected'||!state?.board||tradeRestriction(state))return;
+function exchangeBank(){
+  if(!canSubmit()||!state?.board||tradeRestriction(state)||session.workspace.sheet!=='trade')return;
   const give=inputDrafts.get('bank-give')||'wood',want=inputDrafts.get('bank-want')||'ore';
   if(give===want||!RESOURCES.includes(give)||!RESOURCES.includes(want))return;
   const ratio=tradeRatio(state,state.me,give);
   const maxRepeats=Math.min(Math.floor(mine().hand[give]/ratio),state.bank[want]);
-  const count=Math.min(maxRepeats,Math.max(1,Math.floor(Number(inputDrafts.get('bank-count'))||1)));
-  if(!count)return;
-  const current=connection,turnNo=state.turnNo,turn=state.turn;
-  let done=0,synced=false;
-  busy=true;
-  render();
-  try{
-    while(done<count&&current===connection&&state?.turnNo===turnNo&&state.turn===turn&&!tradeRestriction(state)){
-      const revision=current.revision;
-      await current.action({type:'bankTrade',give,want});
-      done++;
-      synced=false;
-      await waitForBankSnapshot(current,revision);
-      synced=true;
-    }
-    if(done)toast(count>1?`已完成 ${done} 次兑换`:'兑换完成');
-  }catch(error){
-    if(current===connection){
-      if(done&&count>1)toast(`已完成 ${done} 次兑换`);
-      toast(error.message);
-      current.sync();
-    }
-  }finally{
-    if(current===connection){
-      inputDrafts.set('bank-count','1');
-      if(done&&synced)returnToBuild();
-    }
-    busy=false;
-    render();
-  }
+  const total=Math.min(maxRepeats,Math.max(1,Math.floor(Number(inputDrafts.get('bank-count'))||1)));
+  if(total)submitExchange({done:0,total,give,want,turnNo:state.turnNo}, true);
 }
 function setSoundEnabled(enabled){
   soundEnabled=enabled;
@@ -648,7 +666,12 @@ function resetRoomCues(){
   clearHandGains();
   clearGameFeel();
   seenRollKey='';
-  counterOfferId='';
+  clearSubmission();
+  session = newStageSession();
+  stageMenuOpen = chatOpen = buildMenuOpen = false;
+  endOfferId = '';
+  clearBuildPrompt();
+  panelScroll.clear();
   clearTimeout(copiedTimer);
   codeCopied=false;
   copyAttempt++;
@@ -708,7 +731,8 @@ function connect(room,token,name){
   if(!canEnterRoom())return;
   try {room=readRoom(room,backendId);}catch(error){return toast(error.message);}
   showcaseInterrupted=false;savedBoardViews.clear();toastQueue.clear();
-  connection?.close();bankSnapshotWaiter?.(null);resetRoomCues();clearActionFeedback();feedbackEpoch='';followPaused=false;cameraMoved=false;pendingBuildIntent='';selectedBuild='';clearBuildPrompt();tradeComposing=false;counterOfferId='';panel='';code=room;state=null;seenChatIds=new Set();chatBusy=false;stagePanel='';stageMenuOpen=false;lastTaskKey='';status='connecting';
+  connection?.close();resetRoomCues();clearActionFeedback();feedbackEpoch='';followPaused=false;cameraMoved=false;
+  code=room;state=null;seenChatIds=new Set();chatBusy=false;status='connecting';
   renameBusy=false;renameError='';
   closeEntryDialogs();
   terminalMessage='';if(!DOMESTIC)storage.set('name',name);replaceViewURL(invitationURL(location.origin,code,backendId));
@@ -727,29 +751,26 @@ function connect(room,token,name){
     storage.set('last',{code,token,...(DOMESTIC?{nicknameId:selectedNickname.id}:{name:mine()?.name??name})});
     storage.set(`token:${code}`,token);
     if(old?.turnNo!==next.turnNo||old?.turn!==next.turn||old?.phase!==next.phase){
-      selectedBuild='';clearBuildPrompt();pendingBuildIntent='';
-      buildMenuOpen=next.phase==='action'&&myTurn()&&desktopBuildQuery.matches;
-      if(panel!=='trade')panel='';
-      cardId='';
-      clearBundleDraft('discard');clearBundleDraft('plenty');
+      clearBuildPrompt();
+      buildMenuOpen=false;
+      endOfferId='';
+      clearBundleDraft('discard');
       if(old?.turnNo!==next.turnNo){clearHandGains();clearDiceMotion();}
     }
-    if(next.room?.paused)clearGameFeel();
-    if(next.room?.paused&&!old?.room?.paused){
-      if(stagePanel==='decision'){stagePanel='';panel='';pendingBuildIntent='';}
+    if(next.room?.paused){
+      clearGameFeel();
+      clearBuildPrompt();
+      buildMenuOpen=false;
+      endOfferId='';
     }
-    if(old?.offer?.id!==next.offer?.id)tradeComposing=false;
-    if(counterOfferId&&next.offer?.id!==counterOfferId){
-      counterOfferId='';
-      for(const key of [...inputDrafts.keys()])if(key.startsWith('counter-give-')||key.startsWith('counter-want-'))inputDrafts.delete(key);
-      if(next.offer&&next.offer.from!==next.me)toast('原报价已更新，请重新核对');
+    if(old?.offer?.id!==next.offer?.id)endOfferId='';
+    const previous = session.workspace;
+    session = reconcileWorkspace(session, old, next, {domestic:DOMESTIC});
+    if (previous.sheet !== session.workspace.sheet || previous.taskKey !== session.workspace.taskKey) {
+      $('#stage-feedback').textContent='';
     }
-    if(old&&next.offer&&next.offer.from!==next.me&&old.offer?.id!==next.offer.id)toast('收到新报价 · 点交易查看');
-    if(old&&next.offer&&next.offer.from===next.me){
-      const oldIds=new Set((old.offer?.id===next.offer.id?old.offer.counters:[])?.map(c=>c.id)||[]);
-      const incoming=(next.offer.counters||[]).find(c=>!oldIds.has(c.id));
-      if(incoming){const sender=next.players.find(p=>p.id===incoming.from)?.name||'对手';toast(`收到 ${sender} 的改价还价 · 点交易查看`);}
-    }
+    if (session.notice) toast(session.notice);
+    settleSubmission(revision);
     receiveHandGains(old,next);
     receiveAudioCues(next);
     const restoredView=!old&&restoreBoardView();
@@ -761,10 +782,10 @@ function connect(room,token,name){
     }
     queueActionFeedback(liveEvents);
     playGameFeel?.();
-    bankSnapshotWaiter?.(connection,revision);
   },(s,meta)=>{
     status=s;
     if(s!=='connected'){
+      if(pendingSubmission?.batch)pendingSubmission.batch.interrupted='连接中断';
       audioSnapshot=null;
       clearTurnPulse();
       clearGameFeel();
@@ -772,15 +793,15 @@ function connect(room,token,name){
       clearActionFeedback();
     }
     if(!meta?.withState)render();
-  },toast,terminal);
+  },stageFeedback,terminal);
 }
 async function create(practice=false){
   if(!canEnterRoom())return;
   const name=requireNickname();if(!name)return;
   const prefix=practice?'practice':'create',playerCount=practice?readCount(prefix):undefined,visibility=$('#create-visibility')?.value||'public',options=readOptions(prefix);
   if(practice&&!playerCount)return toast('请选择练习人数。');
-  busy=true;render();const token=newId();
-  try{const response=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({... (DOMESTIC?{nicknameId:name}:{name}),token,practice,playerCount,visibility:practice?'private':visibility,options})});const data=await response.json();if(!response.ok)throw new Error(data.error);connect(data.code,token,name);}catch(error){if(practice)$('#practice-feedback').textContent=error.message;else toast(error.message);}finally{busy=false;render();}
+  creating=true;render();const token=newId();
+  try{const response=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({... (DOMESTIC?{nicknameId:name}:{name}),token,practice,playerCount,visibility:practice?'private':visibility,options})});const data=await response.json();if(!response.ok)throw new Error(data.error);connect(data.code,token,name);}catch(error){if(practice)$('#practice-feedback').textContent=error.message;else toast(error.message);}finally{creating=false;render();}
 }
 function join(){
   if(!canEnterRoom())return;
@@ -815,10 +836,10 @@ function updateRuleSummaries(){
     const count=prefix==='practice'?readCount(prefix):prefix==='room'?state.players.length:0,options=readOptions(prefix),large=count>4;
     el.textContent=prefix==='create'?`3–6 人 · 自动匹配地图 · ${options.harbormaster?11:10} 分`:`${count} 人 · ${large?'大岛屿 · 配对建设':'基础版'} · ${options.harbormaster?11:10} 分${prefix==='room'&&count<3?' · 还需 '+(3-count)+' 人':''}`;
     const warning=$(`#${prefix}-compatibility`);warning.hidden=true;warning.textContent='';
-    if(prefix==='room')$('#room-settings-form button[type="submit"]').disabled=busy||status!=='connected';
+    if(prefix==='room')$('#room-settings-form button[type="submit"]').disabled=!canSubmit();
     if(prefix==='practice'){
       $('#practice-seats span:last-child b').textContent=String(count-1);practiceCount=count;
-      $('#practice-start').disabled=busy||deploymentStatus!=='ready';
+      $('#practice-start').disabled=creating||deploymentStatus!=='ready';
     }
   }
 }
@@ -855,7 +876,7 @@ function quantityLimits(prefix){
   if(prefix==='discard'&&state.phase==='discard'&&state.discards[state.me]){
     return {required:state.discards[state.me],limits:mine().hand};
   }
-  if(prefix==='plenty'&&panel==='development'&&mine().dev.some(c=>c.id===cardId&&c.type==='plenty')){
+  if(prefix==='plenty'&&session.workspace.sheet==='development'&&mine().dev.some(c=>c.id===session.workspace.context.cardId&&c.type==='plenty')){
     return {required:2,limits:state.bank};
   }
   return null;
@@ -898,7 +919,7 @@ function chatTrigger(){
   return resolveChatTrigger($('[data-action="openChat"]'),$('#stage-menu-toggle'));
 }
 function openChat(){
-  if(DOMESTIC||!state||stagePanel||document.querySelector('dialog[open]'))return;
+  if(DOMESTIC||!state||stagePanel()||document.querySelector('dialog[open]'))return;
   stageMenuOpen=false;
   chatOpen=true;
   render();
@@ -933,40 +954,56 @@ function applyDrafts(activeElement){
   }
 }
 function saveDrafts(){const selector=draftScope==='home'?'#home-dock [data-persist],#create-form [data-persist],#join-form [data-persist],#practice-form [data-persist]':'#left-panel [data-persist],#stage-dialog-content [data-persist],#room-chat [data-persist]';for(const el of document.querySelectorAll(selector))inputDrafts.set(el.id,['checkbox','radio'].includes(el.type)?el.checked:el.value);try{sessionStorage.setItem(`catan:drafts:${draftScope}`,JSON.stringify([...inputDrafts]));}catch{}}
-function openStagePanel(next){saveDrafts();if(stagePanel)panelScroll.set(stagePanel,$('#stage-dialog-content').scrollTop);stagePanel=next;$('#stage-feedback').textContent='';render();}
-function closeStagePanel(){
-  saveDrafts();
-  if(stagePanel)panelScroll.set(stagePanel,$('#stage-dialog-content').scrollTop);
-  stagePanel='';panel='';cardId='';pendingBuildIntent='';tradeComposing=false;counterOfferId='';
-  $('#stage-dialog').close();
+function openStagePanel(sheet, context) {
+  if (session.workspace.kind === 'mandatoryTask' || pendingSubmission?.batch) return;
+  session = reconcileWorkspace({...session, workspace:stageSheet(sheet, context)}, state, state, {domestic:DOMESTIC});
+  $('#stage-feedback').textContent = '';
   render();
 }
-function prepareStage(task){
-  if(!state){stagePanel='';stageMenuOpen=false;chatOpen=false;lastTaskKey='';stagePhase='';return;}
-  if(state.phase==='lobby'&&stagePhase&&stagePhase!=='lobby'){stagePanel='';lastTaskKey='';}
-  const taskKey=task?.key||'';
-  if(taskKey!==lastTaskKey){lastTaskKey=taskKey;if(task){stagePanel='decision';$('#stage-feedback').textContent='';panelScroll.set('decision',0);}else if(stagePanel==='decision')stagePanel='';}
-  if(state.phase==='finished'&&stagePhase!=='finished')stagePanel='';
-  if(stagePanel){stageMenuOpen=false;chatOpen=false;}
-  stagePhase=state.phase;
+function closeStagePanel() {
+  if (pendingSubmission?.batch) return;
+  session = dismissWorkspace(session);
+  $('#stage-feedback').textContent = '';
+  render();
 }
-function stageTitle(){return !state?'':({players:state.phase==='lobby'?`本桌玩家 · ${state.players.length} 人`:'全桌玩家与奖项',log:'岛屿记事',settings:'对局设置',hand:'发展卡与库存',port:'海岸港口',result:'本局结算',...(!DOMESTIC?{rename:'修改昵称'}:{}),decision:requiredTask(state)?.title||(panel==='development'?DEV_NAMES[mine().dev.find(c=>c.id===cardId)?.type]||'发展卡':panel==='trade'?'交换资源':'交换与行动')})[stagePanel]||'';}
 function uiModel(){
   const last=storage.get('last');
-  return {state,domestic:DOMESTIC,backendId,deploymentStatus,code,publicCode:displayCode(code),status,statusText:statusText(),busy,stageMenuOpen,isHost:isHost(),myTurn:Boolean(myTurn()),selectedBuild,placingMode:mode(),buildMenuOpen,confirmingDev,shortageBuild,cameraMoved,isPanning,modelStatus,panel,cardId,stagePanel,stageTitle:stageTitle(),selectedPort,tradeView,tradeComposing,counterOfferId,draft:inputDrafts,handGains,diceMotion,flat,soundEnabled,codeCopied,turnPulse,manualCopy,graphicsQuality:graphicsQuality.value,qualityHint,autoFollow,followPaused,reducedMotion:reducedMotion(),unreadChat:unreadChat(),chatOpen,chatBusy,renameBusy,renameError,task:requiredTask(state),entryError,terminalMessage,nickname:selectedNickname,name:storage.get('name')||'',invite,last:last?{code:last.code}:null,returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),lobbyURL:gameLobbyURL(backendId),roomList,receivedAt,reportInfo,reportContext,confirmation:confirmationCopy,practiceOptions,practiceCount};
+  return {
+    state, domestic:DOMESTIC, backendId, deploymentStatus, code, publicCode:displayCode(code),
+    status, statusText:statusText(), busy:creating || Boolean(pendingSubmission),
+    ...projectStage({state, workspace:session.workspace, status, pendingSubmission}),
+    stageMenuOpen, isHost:isHost(), myTurn:Boolean(myTurn()), buildMenuOpen, confirmingDev,
+    confirmingEnd:Boolean(endOfferId && state?.offer?.id === endOfferId), shortageBuild,
+    cameraMoved, isPanning, modelStatus, draft:inputDrafts, handGains, diceMotion, flat,
+    soundEnabled, codeCopied, turnPulse, manualCopy, graphicsQuality:graphicsQuality.value,
+    qualityHint, autoFollow, followPaused, reducedMotion:reducedMotion(), unreadChat:unreadChat(),
+    chatOpen, chatBusy, renameBusy, renameError, entryError, terminalMessage, nickname:selectedNickname,
+    name:storage.get('name')||'', invite, last:last?{code:last.code}:null,
+    returnableRooms:roomList.rooms.filter(r=>storage.get(`token:${r.code}`)).map(r=>r.code),
+    lobbyURL:gameLobbyURL(backendId), roomList, receivedAt, reportInfo, reportContext,
+    confirmation:confirmationCopy, practiceOptions, practiceCount,
+  };
 }
 function syncStage(previousPanel,previousScroll){
   const dialog=$('#stage-dialog'),scroller=$('#stage-dialog-content');
-  dialog.classList.toggle('commerce-dialog',stagePanel==='decision'&&panel==='trade');
-  scroller.dataset.panel=stagePanel;
-  scroller.scrollTop=previousPanel===stagePanel?previousScroll:panelScroll.get(stagePanel)||0;
-  if(!state||!stagePanel){dialog.close();return;}
-  if(!dialog.open&&!$('#room-dialog[open], #rules-dialog[open], #copy-dialog[open], #report-dialog[open]')){
-    if(!DOMESTIC&&stagePanel==='rename'){
-      dialog.showModal($('#stage-menu-toggle'));
+  const w=session.workspace, key=w.sheet || w.taskKey || '';
+  dialog.classList.toggle('commerce-dialog',w.sheet==='trade');
+  if(previousPanel && previousPanel!==key)panelScroll.set(previousPanel,previousScroll);
+  scroller.dataset.panel=key;
+  scroller.scrollTop=previousPanel===key?previousScroll:panelScroll.get(key)||0;
+  if(!state||!stagePanel()){dialog.close();return;}
+  if(document.querySelector('dialog[open]:not(#stage-dialog)'))return;
+  const opening=!dialog.open;
+  if(opening)dialog.showModal(w.sheet==='rename'?$('#stage-menu-toggle'):undefined);
+  if(opening||previousPanel!==key){
+    if(!DOMESTIC&&w.sheet==='rename'){
       const input=$('#rename-input');
       input?.focus({preventScroll:true});input?.select();
-    }else dialog.showModal();
+    }else if(w.sheet==='players'&&w.context.focusPlayerId){
+      scroller.querySelector('.is-focused')?.scrollIntoView?.({block:'nearest'});
+    }else if(w.kind==='mandatoryTask'){
+      $('#decision-panel')?.focus({preventScroll:true});
+    }
   }
 }
 const chatFollowsTail=log=>!log||log.scrollHeight-log.clientHeight-log.scrollTop<32;
@@ -977,14 +1014,12 @@ function render({restoredView}={}){
   if(nextScope!==draftScope){saveDrafts();inputDrafts.clear();draftScope=nextScope;restoreDrafts();$('#stage-dialog-content').dataset.panel='';}else saveDrafts();
   const activeElement=document.activeElement,active=activeElement?.id,start=activeElement?.selectionStart;
   if(state?.board){
-    normalizeTradeDraft(state,inputDrafts);
+    if(session.workspace.sheet==='trade')normalizeTradeDraft(state,inputDrafts);
     normalizeQuantityDraft('discard');normalizeQuantityDraft('plenty');
-    if(selectedBuild&&!buildAvailability(state,selectedBuild).can)selectedBuild='';
     if(confirmingDev&&!buildAvailability(state,'development').can)confirmingDev=false;
   }
-  const task=requiredTask(state);
   const previousPanel=$('#stage-dialog-content').dataset.panel,previousScroll=$('#stage-dialog-content').scrollTop;
-  prepareStage(task);
+  if(stagePanel()){stageMenuOpen=false;chatOpen=false;}
   if(chatOpen)for(const chat of state.chat)seenChatIds.add(chat.id);
   document.body.classList.toggle('at-table',Boolean(state));
   document.body.classList.toggle('domestic-site',DOMESTIC);
@@ -1002,12 +1037,13 @@ function render({restoredView}={}){
   // sessions whose later notice padding must preserve their settled camera.
   syncViewport();board?.set(sceneState(),mode());
   if(cameraBlocked()){feedbackCanFollow=false;board?.cancelFocus?.();}
-  feedbackQueue.pause(feedbackBlocked());updateAmbient({skipRender:true});paintActionFeedback();
+  syncToastQueue();feedbackQueue.pause(feedbackBlocked());updateAmbient({skipRender:true});paintActionFeedback();
   for(const el of document.querySelectorAll('.activity-log'))el.scrollTop=el.scrollHeight;
-  if(stagePanel==='log'){const scroller=$('#stage-dialog-content');if(scroller&&(previousPanel!=='log'||scroller.scrollHeight-scroller.clientHeight-previousScroll<48))scroller.scrollTop=scroller.scrollHeight;}
+  if(stagePanel()==='log'){const scroller=$('#stage-dialog-content');if(scroller&&(previousPanel!=='log'||scroller.scrollHeight-scroller.clientHeight-previousScroll<48))scroller.scrollTop=scroller.scrollHeight;}
   if($('#chat-messages'))$('#chat-messages').scrollTop=followChat?$('#chat-messages').scrollHeight:chatScroll;
   bindForms();
-  document.querySelector('[data-action="confirmRoomDialog"]').disabled=busy;
+  document.querySelector('[data-action="confirmRoomDialog"]').disabled=confirmation?.type==='safeReturn'
+    ? Boolean(pendingSubmission) : !canSubmit(['leaveRoom','close','chooseTransfer','transferHost'].includes(confirmation?.type));
   syncViewport();
   if(restoredView)board?.importView?.(restoredView);
   chatPreview?.update(state,{connected:status==='connected',room:code,open:feedbackBlocked()});
@@ -1021,10 +1057,10 @@ function updateAmbient({skipRender=false}={}){
 }
 
 function bindForms(){
-  $('#practice-form').onsubmit=e=>{e.preventDefault();if(!busy)create(true);};
+  $('#practice-form').onsubmit=e=>{e.preventDefault();if(!creating)create(true);};
   if($('#room-settings-form'))$('#room-settings-form').onsubmit=e=>{e.preventDefault();const options=readOptions('room');send({type:'configure',visibility:$('#room-visibility').value,options});};
-  $('#create-form').onsubmit=e=>{e.preventDefault();if(!busy)create();};
-  $('#join-form').onsubmit=e=>{e.preventDefault();if(!busy)join();};
+  $('#create-form').onsubmit=e=>{e.preventDefault();if(!creating)create();};
+  $('#join-form').onsubmit=e=>{e.preventDefault();if(!creating)join();};
   if($('#discard-form'))$('#discard-form').onsubmit=e=>{
     e.preventDefault();
     if(!e.currentTarget.querySelector('[type="submit"]').disabled)send({type:'discard',cards:formBundle('discard')});
@@ -1040,7 +1076,7 @@ function bindForms(){
   if($('#development-form'))$('#development-form').onsubmit=e=>{
     e.preventDefault();
     if(!e.currentTarget.querySelector('[type="submit"]').disabled){
-      send({type:'playDevelopment',cardId,cards:formBundle('plenty'),resource:$('#monopoly-resource')?.value});
+      send({type:'playDevelopment',cardId:session.workspace.context.cardId,cards:formBundle('plenty'),resource:$('#monopoly-resource')?.value});
     }
   };
 }
@@ -1071,7 +1107,7 @@ document.addEventListener('keydown',event=>{
   if (event.key.toLowerCase() === 'p' && state && !event.repeat && !event.ctrlKey && !event.metaKey &&
       !event.altKey && !event.target.closest('input,textarea,select,[contenteditable="true"]')) {
     const openDialog = document.querySelector('dialog[open]');
-    if (openDialog?.id === 'stage-dialog' && stagePanel === 'players' && document.querySelectorAll('dialog[open]').length === 1) {
+    if (openDialog?.id === 'stage-dialog' && stagePanel() === 'players' && document.querySelectorAll('dialog[open]').length === 1) {
       event.preventDefault();
       closeStagePanel();
     } else if (!openDialog && !event.target.closest('dialog')) {
@@ -1103,7 +1139,7 @@ document.addEventListener('click',async e=>{
   if(!b||b.disabled)return;
   if (stageMenuOpen && b.closest('#stage-menu') && b.dataset.action !== 'copyRoomCode') setStageMenu(false, true);
   if(b.dataset.build){
-    if(busy||status!=='connected'||!myTurn()||state.phase!=='action'||!buildMenuOpen)return;
+    if(!canSubmit()||!myTurn()||state.phase!=='action'||!buildMenuOpen)return;
     const kind=b.dataset.build;
     const info=buildAvailability(state,kind);
     const alreadyOpen=shortageBuild===kind||(confirmingDev&&kind==='development');
@@ -1112,11 +1148,24 @@ document.addEventListener('click',async e=>{
     if(info.status==='shortage')shortageBuild=kind;
     else if(info.can){
       if(kind==='development')confirmingDev=true;
-      else selectedBuild=kind;
+      else {
+        session.workspace={kind:'placing',buildKind:kind};
+        buildMenuOpen=false;
+      }
     }else toast(info.reason);
     return render();
   }
-  if(b.dataset.tradeView){tradeView=b.dataset.tradeView;return render();}
+  if (b.dataset.tradeView) {
+    if (!canSubmit() || state.pairStep==='secondary') return;
+    updateTrade({tab:b.dataset.tradeView, confirmAcceptOfferId:'', confirmAcceptCounterId:''});
+    return render();
+  }
+  if (b.dataset.rateResource) {
+    if (!canSubmit()) return;
+    setBankDraft(bankDraftFromPort(state, b.dataset.rateResource));
+    return render();
+  }
+  if((b.dataset.bankSide || b.dataset.bankCount || b.dataset.side) && !canSubmit())return;
   if(b.dataset.bankSide){
     inputDrafts.set('bank-'+b.dataset.bankSide,b.dataset.resource);
     inputDrafts.set('bank-count','1');
@@ -1126,7 +1175,7 @@ document.addEventListener('click',async e=>{
   if(b.dataset.qtyPrefix){
     const prefix=b.dataset.qtyPrefix,resource=b.dataset.resource;
     const config=quantityLimits(prefix);
-    if(busy||status!=='connected'||!config||!RESOURCES.includes(resource))return;
+    if(!canSubmit()||!config||!RESOURCES.includes(resource))return;
     const bundle=formBundle(prefix);
     const max=Math.min(config.limits[resource],config.required-total(bundle)+bundle[resource]);
     const value=Math.max(0,Math.min(max,bundle[resource]+Number(b.dataset.delta)));
@@ -1148,10 +1197,16 @@ document.addEventListener('click',async e=>{
   if(b.dataset.kick)return openConfirmation({type:'kick',playerId:b.dataset.kick},'移出玩家',`将 ${state.players.find(p=>p.id===b.dataset.kick)?.name||'该玩家'} 移出等待房间？对方席位及原身份将失效。`,'确认移出');
   if(b.dataset.transfer)return openConfirmation({type:'transferHost',playerId:b.dataset.transfer},'转交房主',`将房主权限交给 ${state.players.find(p=>p.id===b.dataset.transfer)?.name||'该玩家'}？你的座位保留，解散与房间设置权限会立即转移。`,'确认转交');
   if(b.dataset.removeBot)return send({type:'removeBot',playerId:b.dataset.removeBot});
-  if(b.dataset.victim)return send({type:'steal',victim:b.dataset.victim});
+  if(b.dataset.victim){
+    if(!canSubmit()||session.workspace.taskKind!=='steal'||!state.legal.victims.includes(b.dataset.victim))return;
+    session.workspace={...session.workspace,selectedVictimId:b.dataset.victim};
+    return render();
+  }
   if(b.dataset.card){
-    if(cardId!==b.dataset.card)clearBundleDraft('plenty');
-    cardId=b.dataset.card;panel='development';return openStagePanel('decision');
+    if(!canSubmit())return;
+    if(inputDrafts.get('plenty-card')!==b.dataset.card)clearBundleDraft('plenty');
+    inputDrafts.set('plenty-card',b.dataset.card);
+    return openStagePanel('development',{cardId:b.dataset.card});
   }
   const action=b.dataset.action;
   if(action==='toggleStageMenu'){
@@ -1178,7 +1233,22 @@ document.addEventListener('click',async e=>{
     return;
   }
   if(action==='closeReport')return $('#report-dialog').close();
-  if(action==='focusTask'){openStagePanel('decision');$('#decision-panel')?.focus({preventScroll:true});return;}
+  if(action==='focusTask'){
+    if(!canSubmit() || !requiredTask(state))return;
+    session=reconcileWorkspace(session,state,state,{domestic:DOMESTIC,reopenTask:true});
+    return render();
+  }
+  if(action==='confirmSteal'){
+    const victim=session.workspace.selectedVictimId;
+    if(session.workspace.taskKind==='steal' && state.legal.victims.includes(victim))return send({type:'steal',victim});
+    return;
+  }
+  if(action==='openPlayerDetail')return openStagePanel('players',{focusPlayerId:b.dataset.player});
+  if(action==='resumeFollow'){
+    followPaused=false;
+    saveBoardView();
+    return render();
+  }
   if(action==='openChat')return openChat();
   if(action==='closeChat')return closeChat(true);
   if(action==='openRename'&&!DOMESTIC&&state?.phase!=='lobby'&&state?.renameRemaining===1){
@@ -1197,6 +1267,8 @@ document.addEventListener('click',async e=>{
   if(action==='retryModels')return board?.retryModels?.();
   if(action==='handLimitInfo')return toast(`当前手牌 ${total(mine().hand)} 张，超过 7 张若掷出 7 须弃半`);
   if(action==='toggleBuildMenu'){
+    if(!canSubmit())return;
+    endOfferId='';
     buildMenuOpen=!buildMenuOpen;
     if(!buildMenuOpen)clearBuildPrompt();
     return render();
@@ -1211,14 +1283,45 @@ document.addEventListener('click',async e=>{
   if(action==='dissolve')return openConfirmation({type:'close'},'解散房间','解散会结束所有成员的房间，旧邀请、存档与重连都不能恢复。此操作与暂离不同。','确认解散');
   if(action==='cancelRoomDialog'){confirmation=null;$('#room-dialog').close();return render();}
   if(action==='confirmRoomDialog')return confirmRoomDialog();
-  if(['start','addBot','roll','endTurn','cancelTrade','rematch'].includes(action))return send({type:action});
-  if(action==='acceptTrade')return send({type:'acceptTrade',offerId:b.dataset.offerId});
+  if(['start','addBot','roll','cancelTrade','rematch'].includes(action))return send({type:action});
+  if(action==='endTurn'){
+    if(!canSubmit())return;
+    if(state.offer?.from!==state.me)return send({type:'endTurn'});
+    endOfferId=state.offer.id;
+    buildMenuOpen=false;
+    clearBuildPrompt();
+    return render();
+  }
+  if(action==='cancelEndTurn'){endOfferId='';return render();}
+  if(action==='confirmEndTurn'){
+    if(endOfferId && endOfferId===state.offer?.id)return send({type:'endTurn'});
+    return;
+  }
+  if(action==='acceptTrade'||action==='acceptCounterTrade'){
+    const {offerId,counterId}=b.dataset;
+    if(!canSubmit()||!offerId||offerId!==state.offer?.id)return;
+    updateTrade({confirmAcceptOfferId:offerId,confirmAcceptCounterId:counterId||''});
+    return render();
+  }
+  if(action==='cancelAcceptTrade'){
+    updateTrade({confirmAcceptOfferId:'',confirmAcceptCounterId:''});
+    return render();
+  }
+  if(action==='confirmAcceptTrade'){
+    const {confirmAcceptOfferId:offerId,confirmAcceptCounterId:counterId}=session.workspace.context||{};
+    if(!offerId || offerId!==state.offer?.id || offerId!==b.dataset.offerId || counterId!==(b.dataset.counterId||''))return;
+    if(counterId){
+      if(state.offer.counters?.some(c=>c.id===counterId))return send({type:'acceptCounterTrade',offerId,counterId});
+      return;
+    }
+    if(state.offer.from!==state.me)return send({type:'acceptTrade',offerId});
+    return;
+  }
   if(action==='declineTrade')return send({type:'declineTrade',offerId:b.dataset.offerId});
   if(action==='declineCounter')return send({type:'declineTrade',offerId:b.dataset.offerId,counterId:b.dataset.counterId});
-  if(action==='acceptCounterTrade')return send({type:'acceptCounterTrade',offerId:b.dataset.offerId,counterId:b.dataset.counterId});
   if(action==='startCounter'){
     const offer=state?.offer;if(!offer||offer.from===state.me)return;
-    counterOfferId=offer.id;
+    updateTrade({counterOfferId:offer.id,confirmAcceptOfferId:'',confirmAcceptCounterId:''});
     const existing=(offer.counters||[]).find(c=>c.from===state.me);
     const baseGive=existing?existing.give:offer.want,baseWant=existing?existing.want:offer.give;
     for(const r of RESOURCES){
@@ -1229,10 +1332,10 @@ document.addEventListener('click',async e=>{
     }
     return render();
   }
-  if(action==='cancelCounter'){counterOfferId='';return render();}
+  if(action==='cancelCounter'){updateTrade({counterOfferId:''});return render();}
   if(action==='submitCounter'){
     const targetOfferId=b.dataset.offerId;
-    if(!targetOfferId||targetOfferId!==state?.offer?.id){counterOfferId='';toast('原报价已更新，请重新核对');return render();}
+    if(!targetOfferId||targetOfferId!==state?.offer?.id){updateTrade({counterOfferId:''});stageFeedback('原报价已更新，请重新核对');return render();}
     return send({type:'counterTrade',offerId:targetOfferId,give:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(mine().hand[r],Number(inputDrafts.get('counter-give-'+r))||0)])),want:Object.fromEntries(RESOURCES.map(r=>[r,Number(inputDrafts.get('counter-want-'+r))||0]))});
   }
   if(action==='startCompose'){
@@ -1242,32 +1345,35 @@ document.addEventListener('click',async e=>{
       inputDrafts.set(`give-${r}`,String(offer.give[r]||0));
       inputDrafts.set(`want-${r}`,String(offer.want[r]||0));
     }
-    tradeComposing=true;
+    updateTrade({composing:true,confirmAcceptOfferId:'',confirmAcceptCounterId:''});
     return render();
   }
-  if(action==='cancelCompose'){tradeComposing=false;return render();}
+  if(action==='cancelCompose'){updateTrade({composing:false});return render();}
   if(action==='publishTrade')return send({type:'offerTrade',give:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(mine().hand[r],Number(inputDrafts.get('give-'+r))||0)])),want:Object.fromEntries(RESOURCES.map(r=>[r,Number(inputDrafts.get('want-'+r))||0]))});
   if(action==='exchangeBank')return exchangeBank();
+  if(action==='dismissBuildIntent'){updateTrade({pendingBuildIntent:''});return render();}
   if(action==='tradeForShortage'){
-    pendingBuildIntent=b.dataset.buildKind||'';
+    if(!canSubmit())return;
+    const pendingBuildIntent=b.dataset.buildKind;
     setBankDraft(bankDraftFromShortage(state,b.dataset.resource,COSTS[pendingBuildIntent]||{}));
-    panel='trade';tradeView='bank';buildMenuOpen=false;clearBuildPrompt();
-    return openStagePanel('decision');
+    buildMenuOpen=false;clearBuildPrompt();
+    return openStagePanel('trade',{tab:'bank',pendingBuildIntent});
   }
-  if(action==='openPortTrade'){
-    pendingBuildIntent='';
+  if(action==='openPortTrade'||action==='openBank'){
+    if(!canSubmit())return;
     setBankDraft(bankDraftFromPort(state,b.dataset.portResource));
-    panel='trade';tradeView='bank';selectedBuild='';clearBuildPrompt();
-    return openStagePanel('decision');
+    clearBuildPrompt();
+    return openStagePanel('trade',{tab:'bank'});
   }
   if(action==='buyDevelopment')return send({type:'buyDevelopment'});
   if(action==='closeCost')return dismissCost();
   if(action==='rules'){saveDrafts();return $('#rules-dialog').showModal();}if(action==='closeRules'){ $('#rules-dialog').close();return render();}
   if(action==='closePractice')return $('#practice-dialog').close();
   if(action==='trade'){
-    pendingBuildIntent='';panel='trade';selectedBuild='';clearBuildPrompt();
-    tradeView='players';tradeComposing=false;counterOfferId='';
-    return openStagePanel('decision');
+    if(!canSubmit())return;
+    clearBuildPrompt();
+    if(state.pairStep==='secondary')setBankDraft(bankDraftFromPort(state));
+    return openStagePanel('trade');
   }
   if(action==='closePanel')return closeStagePanel();
   if(action==='resume'){const last=storage.get('last');if(last)connect(last.code,last.token,DOMESTIC?(last.nicknameId||selectedNickname.id):last.name);return;}
@@ -1278,8 +1384,8 @@ document.addEventListener('click',async e=>{
   if(b.id==='flat-toggle'||action==='toggleFlat'){saveBoardView();clearGameFeel();flat=!flat;makeBoard();render();saveBoardView();}
 });
 function forgetIdentity(room){storage.set(`token:${room}`,null);if(storage.get('last')?.code===room)storage.set('last',null);}
-function terminal(message){const current=code;resetRoomCues();forgetIdentity(current);terminalMessage=message.message||(message.type==='removed'?'你已被移出房间，原身份已失效。':'房间已关闭，旧链接不能恢复。');connection?.close();clearActionFeedback();toastQueue.clear();connection=null;bankSnapshotWaiter?.(null);state=null;code='';status='idle';selectedBuild='';pendingBuildIntent='';clearBuildPrompt();invite='';replaceViewURL('/');$('#room-dialog').close();confirmation=null;render();refreshRooms();}
-function exitView(destination){stageMenuOpen=false;saveBoardView();resetRoomCues();connection?.close();clearActionFeedback();toastQueue.clear();connection=null;bankSnapshotWaiter?.(null);state=null;code='';status='idle';selectedBuild='';pendingBuildIntent='';clearBuildPrompt();panel='';invite='';replaceViewURL('/');if(destination==='lobby'){const target=gameLobbyURL(backendId);if(target){location.assign(target);return;}}render();refreshRooms();}
+function terminal(message){const current=code;resetRoomCues();forgetIdentity(current);terminalMessage=message.message||(message.type==='removed'?'你已被移出房间，原身份已失效。':'房间已关闭，旧链接不能恢复。');connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';invite='';replaceViewURL('/');$('#room-dialog').close();confirmation=null;render();refreshRooms();}
+function exitView(destination){stageMenuOpen=false;saveBoardView();resetRoomCues();connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';invite='';replaceViewURL('/');if(destination==='lobby'){const target=gameLobbyURL(backendId);if(target){location.assign(target);return;}}render();refreshRooms();}
 function openConfirmation(task,title,description,confirmText='确认'){confirmation=task;confirmationCopy={title,description,confirmText,chooseTransfer:task.type==='chooseTransfer'};render();$('#room-dialog').showModal();}
 function roomDeparture(){
   return {lobby:state.phase==='lobby',host:isHost(),practice:state.room?.practice,paused:state.room?.paused};
@@ -1296,14 +1402,14 @@ function openLeaveRoom(){
   const departure=roomDeparture();
   if(departure.lobby&&departure.host){
     const onlinePlayers=state.players.some(p=>p.id!==state.me&&!p.bot&&p.online);
-    return toast(onlinePlayers?'请先转交房主，或使用「解散房间」。':'如需结束整间房，请使用「解散房间」。仅暂离请点左上返回按钮。');
+    return stageFeedback(onlinePlayers?'请先转交房主，或使用「解散房间」。':'如需结束整间房，请使用「解散房间」。仅暂离请点左上返回按钮。');
   }
   openConfirmation({type:'leaveRoom'},'退出房间',leaveDescription(departure),'确认退出');
 }
 async function confirmRoomDialog(){
   let task=confirmation;
   if(task?.type==='chooseTransfer')task={type:'transferHost',playerId:$('#transfer-choice')?.value};
-  if(!task||busy)return;
+  if(!task||pendingSubmission)return;
   $('#room-dialog').close();
   confirmation=null;
   if(task.type==='safeReturn')return exitView(task.destination);
@@ -1333,10 +1439,13 @@ function syncViewport(){
   if(state){
     const table=$('#table'),bounds=$('#board').getBoundingClientRect(),css=getComputedStyle(table);
     const safe=Object.fromEntries(['top','right','bottom','left'].map(side=>[side,parseFloat(css.getPropertyValue(`padding-${side}`))||0]));
+    const shortLandscape=shortLandscapeQuery.matches,portrait=portraitQuery.matches;
     const headerBottom=Math.max(visibleRect($('#turn-banner'))?.bottom||bounds.top,
       visibleRect($('.stage-primary'))?.bottom||bounds.top,visibleRect($('.stage-utilities'))?.bottom||bounds.top);
-    table.style.setProperty('--summary-top',`${headerBottom-bounds.top+8}px`);
-    const boxes=hudElements.flatMap(([selector,zone])=>{
+    table.style.setProperty('--orbit-top',`${headerBottom-bounds.top+13}px`);
+    const orbitBottom=portrait&&!shortLandscape ? visibleRect($('#player-orbit'))?.bottom||0 : 0;
+    table.style.setProperty('--summary-top',`${Math.max(headerBottom,orbitBottom)-bounds.top+8}px`);
+    const boxes=hudElements(shortLandscape,portrait).flatMap(([selector,zone])=>{
       const rect=visibleRect($(selector));
       return rect?[{zone,rect:{left:rect.left-bounds.left,right:rect.right-bounds.left,top:rect.top-bounds.top,bottom:rect.bottom-bounds.top}}]:[];
     });
@@ -1371,14 +1480,30 @@ document.addEventListener('change',e=>{
   if(e.target.id==='reduce-motion'){motionPreference=e.target.checked;storage.set('reduce-motion',motionPreference);document.body.classList.toggle('reduced-action-motion',reducedMotion());if(reducedMotion())clearGameFeel({rerender:true});board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();}
 });
 motionQuery.addEventListener('change',()=>{document.body.classList.toggle('reduced-action-motion',reducedMotion());if(reducedMotion())clearGameFeel({rerender:true});board?.cancelFocus?.();board?.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});updateAmbient();});
-document.addEventListener('visibilitychange',()=>{toastQueue.pause(document.hidden);if(document.hidden){clearTurnPulse();clearActionFeedback();clearGameFeel({rerender:true});feedbackCursor.consume(state,{connected:false,roomKey:code});board?.cancelFocus?.();}else if(status==='connected'&&connection){connection.sync();}updateAmbient();});
-$('#rules-dialog').addEventListener('close',()=>{if(stagePanel)render();else paintActionFeedback();});
-$('#room-dialog').addEventListener('close',()=>{if($('#room-dialog').open)return;confirmation=null;if(stagePanel)render();else paintActionFeedback();});
-$('#copy-dialog').addEventListener('close',()=>{if(!$('#copy-dialog').open){manualCopy=null;if(stagePanel)render();else renderUI(uiModel());}});
+document.addEventListener('visibilitychange',()=>{syncToastQueue();if(document.hidden){clearTurnPulse();clearActionFeedback();clearGameFeel({rerender:true});feedbackCursor.consume(state,{connected:false,roomKey:code});board?.cancelFocus?.();}else if(status==='connected'&&connection){connection.sync();}updateAmbient();});
+function syncToastQueue() {
+  const blocked = document.hidden || Boolean(document.querySelector('dialog[open]'));
+  if (blocked === toastQueue.paused) return;
+  toastQueue.pause(blocked);
+  paintToast(blocked ? null : toastQueue.current);
+}
+for (const dialog of document.querySelectorAll('dialog:not(#stage-dialog)')) {
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    if (dialog.id === 'room-dialog') confirmation = null;
+    if (dialog.id === 'copy-dialog') manualCopy = null;
+    // The projection was already committed by the snapshot behind this modal.
+    const content = $('#stage-dialog-content');
+    if (stagePanel()) syncStage(content.dataset.panel, content.scrollTop);
+    syncToastQueue();
+    paintActionFeedback();
+  });
+}
 $('#stage-dialog').addEventListener('cancel',e=>{e.preventDefault();closeStagePanel();});
-$('#report-dialog')?.addEventListener('close',()=>{if(stagePanel)render();});
 const overlayHistory=installDialogDismissal({
   beforeOpen:dialog=>{
+    toastQueue.pause(true);
+    paintToast(null);
     setStageMenu(false);
     if(dialog.id!=='report-dialog')closeChat();
   },
@@ -1387,12 +1512,13 @@ const overlayHistory=installDialogDismissal({
   isPopoverOpen:()=>chatOpen,
   onPopoverClose:()=>closeChat(true),
   onChange:()=>{
+    syncToastQueue();
     updateAmbient({skipRender:Boolean(state||code)});
     feedbackQueue.pause(feedbackBlocked());
     paintActionFeedback();
     chatPreview?.position();
   },
-  canDismiss:dialog=>dialog.id!=='stage-dialog'||stagePanel!=='decision'||!requiredTask(state)||state.room?.paused,
+  canDismiss:dialog=>dialog.id!=='stage-dialog'||session.workspace.kind!=='mandatoryTask',
 });
 replaceViewURL=overlayHistory.replaceURL;
 syncOverlayHistory=overlayHistory.schedule;

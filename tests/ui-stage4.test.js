@@ -115,7 +115,7 @@ test('width breakpoints are limited to the documented UI tiers and each layout o
     siblings.add(media.params);
     seen.set(media.parent, siblings);
     for (const match of media.params.matchAll(/(?:width:\s*|width\s*>\s*)(\d+)px/g))
-      assert.ok([640,950,1024,1190].includes(Number(match[1])), `${file}: ${media.params}`);
+      assert.ok([640,950,1190].includes(Number(match[1])), `${file}: ${media.params}`);
     if (/(?:height|orientation)/.test(media.params)) {
       assert.equal(media.params, '(orientation: landscape) and (max-height: 600px)');
       owners.push(file);
@@ -177,6 +177,12 @@ test('entry, dock, hand, trade and feedback keep their desktop/portrait/landscap
   assert.equal(declarations('.stage-bottom', phone)['flex-direction'], 'column');
   assert.equal(declarations('.stage-bottom', landscape)['flex-flow'], 'row wrap');
   assert.equal(declarations('.stage-bottom', desktop)['flex-direction'], 'row');
+  assert.equal(declarations('.stage-bottom', [950,800])['flex-direction'], 'column');
+  assert.equal(declarations('.stage-bottom', [951,800])['flex-direction'], 'row');
+  assert.equal(declarations('.playing #player-orbit', phone)['grid-auto-flow'], 'column');
+  assert.equal(declarations('.playing #player-orbit', landscape)['grid-template-rows'], 'repeat(3, auto)');
+  assert.ok(parseInt(declarations('.orbit-chip', phone).height) <= 30);
+  assert.doesNotMatch(read('src/styles/table.css'), /#table\.is-placing #hand/);
   assert.equal(declarations('.exchange', phone).display, 'flex');
   assert.equal(declarations('.exchange', landscape).display, 'grid');
   assert.equal(declarations('.exchange', [844,601]).display, 'flex');

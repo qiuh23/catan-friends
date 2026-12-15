@@ -36,7 +36,7 @@ const box = (zone, left, top, right, bottom) => ({zone, rect:{left, top, right, 
 const roomModel = (overrides = {}) => ({
   state: {...viewFor(fixture(6), 'p0'), room: {hostId:'p0', paused:false}},
   domestic:false, publicCode:'C-ABC234', soundEnabled:true, unreadChat:0, stageMenuOpen:false,
-  isHost:true, status:'connected', flat:false, autoFollow:true, ...overrides,
+  isHost:true, status:'connected', connectionState:'online', canSubmit:true, canSubmitWhilePaused:true, flat:false, autoFollow:true, ...overrides,
 });
 
 test('desktop reserves the right rail separately and portrait measures the top stack', () => {
@@ -131,6 +131,7 @@ test('overflow is closed by default and separates host controls, badges and edit
   model.stageMenuOpen = true;
   model.state.room.paused = true;
   model.busy = true;
+  model.canSubmit = model.canSubmitWhilePaused = false;
   html = render(StageTools,model);
   assert.match(html,/aria-expanded="true"/);
   assert.match(html,/class="paused-dot"/);
@@ -256,7 +257,8 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
   };
   mockGlobal(t,'localStorage',storage());
   mockGlobal(t,'sessionStorage',storage());
-  mockGlobal(t,'setTimeout',()=>1);
+  const syncTimers=[];
+  mockGlobal(t,'setTimeout',(fn,ms)=>{if(ms===2500)syncTimers.push(fn);return 1;});
   mockGlobal(t,'setInterval',()=>1);
   let now = 0;
   mockGlobal(t,'performance',{now:()=>now});
@@ -282,7 +284,7 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
     write:false,jsx:'automatic',loader:{'.css':'empty'},
     plugins:[{name:'projected-hud-fixture',setup(builder) {
       builder.onLoad({filter:/\/src\/main\.js$/},({path})=>({
-        contents:readFileSync(path,'utf8')+'\nexport {board, showActionFeedback, positionActionFeedback};',
+        contents:readFileSync(path,'utf8')+'\nexport {board, showActionFeedback, positionActionFeedback, toastQueue}; export {getUICommitCount} from "./ui/root";',
       }));
       builder.onLoad({filter:/\/src\/board\.js$/},()=>({contents:`
         export class Board {
@@ -388,7 +390,7 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
   assert.equal($('#stage-dialog').open,false);
 
   for (const el of [$('.stage-primary'),$('.stage-utilities'),
-    $('#play-dock'),$('.hand-tray'),$('#turn-banner > .turn-hub'),$('.hand-limit-alert')]) {
+    $('#player-orbit'),$('#play-dock'),$('.hand-tray'),$('#turn-banner > .turn-hub'),$('.hand-limit-alert')]) {
     if (el) el.getClientRects = () => [];
   }
   const feedback = $('#action-feedback'), summary = $('#action-summary'), leader = $('#action-feedback-leader');
@@ -466,6 +468,100 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
   assert.ok($('#table').classList.contains('is-placing'));
   assert.match($('.placing-cancel-pill').textContent,/正在建道路/);
   click($('.placing-cancel-pill'));
+
+  const {getUICommitCount, toastQueue} = module.exports;
+  const snapshot = (revision, state) => {
+    const count=getUICommitCount();
+    socket.receive({type:'state',revision,state});
+    assert.equal(getUICommitCount()-count,1,`expected one commit for revision ${revision}`);
+  };
+  const lastAction=()=>socket.sent.filter(m=>m.type==='action').at(-1);
+  const ack=async()=>{
+    const count=getUICommitCount();
+    socket.receive({type:'ack',id:lastAction().id});
+    await new Promise(setImmediate);
+    assert.equal(getUICommitCount(),count,'ACK alone must not rerender a stale projection');
+  };
+  click($('#player-orbit [data-player="p1"]'));
+  assert.ok($('.is-focused'));
+  assert.equal(toastQueue.paused,true);
+  click($('#stage-dialog [data-action="closeStagePanel"]'));
+  assert.equal(toastQueue.paused,false);
+
+  // A different modal must not be displaced when the server assigns a task.
+  const quality=$('#quality-dialog');
+  quality.showModal();
+  const steal={...bankState,phase:'steal',legal:{victims:['p1','p2']}};
+  snapshot(5,steal);
+  assert.equal($('#stage-dialog').open,false);
+  quality.close();
+  quality.dispatchEvent(new Event('close'));
+  assert.equal($('#stage-dialog').open,true);
+  const prior=lastAction();
+  click($('[data-victim="p1"]'));
+  assert.equal(lastAction(),prior);
+  assert.equal($('[data-victim="p1"]').getAttribute('aria-pressed'),'true');
+  click($('[data-action="confirmSteal"]'));
+  assert.deepEqual(lastAction().action,{type:'steal',victim:'p1'});
+  await ack();
+  assert.equal($('[data-action="confirmSteal"]').disabled,true);
+  snapshot(5,steal);
+  assert.equal($('[data-victim="p2"]').disabled,true);
+  syncTimers.at(-1)();
+  assert.equal(socket.sent.at(-1).type,'sync');
+  snapshot(6,bankState);
+  assert.equal($('#stage-dialog').open,false);
+  assert.equal($('[data-action="trade"]').disabled,false);
+
+  const offer={id:'new',from:'p1',want:{wood:1},give:{ore:1}};
+  const incoming={...bankState,turn:1,offer};
+  snapshot(7,incoming);
+  assert.equal(toastQueue.pending.some(text=>text.includes('收到新报价')),false);
+  click($('.offer-alert-pill'));
+  click($('[data-action="acceptTrade"]'));
+  assert.equal(lastAction().action.type,'steal');
+  click($('[data-action="cancelAcceptTrade"]'));
+  click($('[data-action="acceptTrade"]'));
+  click($('[data-action="confirmAcceptTrade"]'));
+  assert.deepEqual(lastAction().action,{type:'acceptTrade',offerId:'new'});
+  await ack();
+  snapshot(8,{...incoming,offer:null});
+  assert.equal($('#stage-dialog').open,false);
+
+  const counter={id:'counter',from:'p1',want:{wood:1},give:{ore:1}};
+  const outgoing={...bankState,offer:{...offer,from:'p0',counters:[counter]}};
+  snapshot(9,outgoing);
+  click($('[data-action="endTurn"]'));
+  assert.equal(lastAction().action.type,'acceptTrade');
+  assert.match($('.end-confirm').textContent,/结束将撤销/);
+  click($('[data-action="cancelEndTurn"]'));
+  click($('[data-action="trade"]'));
+  click($('[data-action="acceptCounterTrade"]'));
+  assert.equal(lastAction().action.type,'acceptTrade');
+  click($('[data-action="confirmAcceptTrade"]'));
+  assert.deepEqual(lastAction().action,{type:'acceptCounterTrade',offerId:'new',counterId:'counter'});
+  await ack();
+  snapshot(10,bankState);
+  click($('#stage-dialog [data-action="closeStagePanel"]'));
+
+  me.hand.sheep=12;
+  snapshot(11,bankState);
+  click($('[data-action="openBank"]'));
+  click($('[data-bank-side="give"][data-resource="sheep"]'));
+  click($('[data-bank-side="want"][data-resource="brick"]'));
+  click($('[data-bank-count="3"]'));
+  click($('[data-action="exchangeBank"]'));
+  await ack();
+  me.hand.sheep-=ratio;
+  me.hand.brick++;
+  snapshot(12,bankState);
+  assert.match($('.exchange').textContent,/正在兑换 1\/3/);
+  socket.receive({type:'error',id:lastAction().id,message:'银行缺货'});
+  await new Promise(setImmediate);
+  assert.equal($('#stage-feedback').textContent,'已完成 1 / 3 次兑换，剩余未完成：银行缺货');
+  assert.equal($('#toast').classList.contains('show'),false);
+  assert.equal(bankActions().length,4,'no further exchanges after a failed command');
+  click($('#stage-dialog [data-action="closeStagePanel"]'));
 
   click(trigger);
   sockets[0].receive({type:'removed',message:'座位已移除'});

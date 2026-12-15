@@ -11,7 +11,7 @@ import {
   OptionsFields,
   LobbyControls,
 } from "./entry";
-import { StageTools, GameControls, Banner, Hand, StageContent, ChatPanel } from "./table";
+import { StageTools, PlayerOrbit, GameControls, Banner, Hand, StageContent, ChatPanel } from "./table";
 import { QualityChoice } from "./quality";
 import { DOMESTIC } from "../site-config.js";
 import type { UIModel, RoomModel, Resource, Build } from "./types";
@@ -133,6 +133,7 @@ function Interface() {
         <nav id="stage-tools" aria-label="对局工具">
           {s && <StageTools model={room} />}
         </nav>
+        {s?.board && <PlayerOrbit model={room} />}
         <div className="stage-bottom">
           <div id="hand">{s && <Hand model={room} />}</div>
           <section
@@ -181,7 +182,8 @@ function Interface() {
           <Button
             action="closeStagePanel"
             className="square"
-            aria-label="关闭面板"
+            aria-label={m.workspace.kind === "mandatoryTask" ? "暂收看盘面" : "关闭面板"}
+            disabled={Boolean(m.bankProgress)}
           >
             <Icon name="close" />
           </Button>
@@ -474,4 +476,3 @@ export function renderUI(model: UIModel) {
     }
   });
 }
-

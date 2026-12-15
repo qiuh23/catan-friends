@@ -6,6 +6,7 @@ import {createServer} from 'vite';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {fixture} from '../scripts/map-first-fixture.js';
+import {deriveCanSubmit} from '../src/stage-ui-model.js';
 import {viewFor} from '../shared/game.js';
 import {Board} from '../src/board3d.js';
 import {icon} from '../src/icons.js';
@@ -197,7 +198,7 @@ test('React presentation follows live shortages, turn ownership and every trade 
     const {TradePanel}=await server.ssrLoadModule('/src/ui/commerce.tsx');
     const game=fixture(4);game.board.vertices.forEach(v=>{v.owner=null;v.level=0;});
     const state=viewFor(game,'p0');state.room={paused:false};
-    const model={state,status:'connected',statusText:'已连接',busy:false,myTurn:true,task:null,selectedBuild:'',draft:new Map(),tradeView:'bank'};
+    const model={state,status:'connected',connectionState:'online',get canSubmit(){return deriveCanSubmit({state,status:this.status,pendingSubmission:this.busy});},statusText:'已连接',busy:false,myTurn:true,task:null,selectedBuild:'',draft:new Map(),tradeView:'bank'};
     const render=Component=>renderToStaticMarkup(React.createElement(Component,{model}));
     const me=state.players.find(p=>p.id===state.me);me.hand.wood=0;me.hand.ore=2;me.hand.wheat=2;
     assert.match(render(Hand),/resource-card wood unavailable/);
@@ -219,6 +220,7 @@ test('React presentation follows live shortages, turn ownership and every trade 
     model.draft.set('bank-count','3');
     assert.match(render(TradePanel),/data-bank-count="3" aria-pressed="true"/);
     assert.match(render(TradePanel),/兑换 3 张矿石/);
+    assert.match(render(TradePanel),/将分 3 笔依次提交/);
     model.draft.delete('bank-count');me.hand.wood=4;
     state.bank.ore=0;available(false,'exchangeBank');state.bank.ore=1;
     me.hand.wood=3;available(false,'exchangeBank');me.hand.wood=4;

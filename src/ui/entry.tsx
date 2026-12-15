@@ -391,7 +391,7 @@ export function RoomSettings({ model }: { model: RoomModel }) {
           <button
             type="submit"
             className="secondary"
-            disabled={model.busy || model.status !== "connected"}
+            disabled={!model.canSubmit}
           >
             保存规则 · 重新准备
           </button>
@@ -413,7 +413,7 @@ export function PlayerList({ model }: { model: RoomModel }) {
       {s.players.map((p, i) => (
         <div
           key={p.id}
-          className={`player ${s.phase !== "lobby" && i === s.turn ? "active" : ""} ${p.id === s.me ? "self" : ""}`}
+          className={`player ${s.phase !== "lobby" && s.phase !== "finished" && i === s.turn ? "active" : ""} ${p.id === s.me ? "self" : ""}${p.id === model.focusPlayerId ? " is-focused" : ""}`}
         >
           <span className="avatar" style={playerStyle(p.color)}>
             {p.bot ? <Icon name="bot" /> : initial(p.name, model.domestic)}
@@ -469,7 +469,7 @@ export function PlayerList({ model }: { model: RoomModel }) {
                     离线
                   </span>
                 )}
-                {i === s.turn && (
+                {s.phase !== "finished" && i === s.turn && (
                   <span className="player-turn">
                     <Icon name="arrow" />
                     行动中
@@ -485,7 +485,7 @@ export function PlayerList({ model }: { model: RoomModel }) {
                   <button
                     type="button"
                     className="remove-bot"
-                    data-remove-bot={p.id}
+                    data-remove-bot={p.id} disabled={!model.canSubmit}
                     aria-label={`移除电脑 ${p.name}`}
                   >
                     ×
@@ -496,13 +496,13 @@ export function PlayerList({ model }: { model: RoomModel }) {
                       type="button"
                       data-transfer={p.id}
                       aria-label={`转交房主给 ${p.name}`}
-                      disabled={!p.online}
+                      disabled={!model.canSubmit || !p.online}
                     >
                       转交
                     </button>
                     <button
                       type="button"
-                      data-kick={p.id}
+                      data-kick={p.id} disabled={!model.canSubmit}
                       aria-label={`移出玩家 ${p.name}`}
                     >
                       移出
@@ -527,7 +527,7 @@ export function PlayerList({ model }: { model: RoomModel }) {
 
 export function LobbyControls({ model }: { model: RoomModel }) {
   const s = model.state,
-    disabled = model.busy || model.status !== "connected",
+    disabled = !model.canSubmit,
     unready = s.players.some(
       (p) => !p.bot && p.id !== s.me && (!p.ready || !p.online),
     );
@@ -628,13 +628,17 @@ export function ResultPanel({ model }: { model: RoomModel }) {
       </span>
       <h2>{winner?.name} 获胜</h2>
       <p>{winner?.points} 个胜利点</p>
+      {model.submissionHint && <p className="submission-status" role="status">{model.submissionHint}</p>}
       <div className="result-actions">
         {model.isHost && (
-          <Button action="rematch" disabled={model.busy} className="primary">
+          <Button action="rematch" disabled={!model.canSubmit} className="primary">
             再来一局
           </Button>
         )}
-        <Button action="leaveRoom" className="secondary" disabled={model.busy}>
+        <Button action="closeStagePanel" className="secondary">
+          赏岛
+        </Button>
+        <Button action="leaveRoom" className="secondary" disabled={!model.canSubmit}>
           <Icon name="exit" />退出房间
         </Button>
       </div>

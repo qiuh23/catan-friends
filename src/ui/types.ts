@@ -155,7 +155,52 @@ export interface Task {
   title: string;
   description: string;
 }
+export interface BankProgress {
+  done: number;
+  total: number;
+  give: Resource;
+  want: Resource;
+}
+export interface TradeContext {
+  tab: "players" | "bank";
+  composing: boolean;
+  counterOfferId: string;
+  pendingBuildIntent: Build | "";
+  confirmAcceptOfferId: string;
+  confirmAcceptCounterId: string;
+  bankProgress: BankProgress | null;
+}
+export type StageWorkspace =
+  | {kind: "idle"}
+  | {kind: "placing"; buildKind: Exclude<Build, "development">; fromPendingBuild?: boolean}
+  | {kind: "sheet"; sheet: "trade"; context: TradeContext}
+  | {kind: "sheet"; sheet: "development"; context: {cardId: string}}
+  | {kind: "sheet"; sheet: "port"; context: {portId: number}}
+  | {kind: "sheet"; sheet: "players"; context: {focusPlayerId: string}}
+  | {kind: "sheet"; sheet: "log" | "settings" | "hand" | "result" | "rename"; context: Record<string, never>}
+  | {kind: "mandatoryTask"; taskKey: string; taskKind: "discard" | "steal";
+      selectedVictimId: string; stashed: StageWorkspace | null};
+export interface PendingSubmission {
+  actionType: string;
+  sentRevision: number;
+  acked: boolean;
+  label: string;
+}
 export interface UIModel {
+  workspace: StageWorkspace;
+  pendingSubmission: PendingSubmission | null;
+  connectionState: "online" | "reconnecting" | "offline";
+  canSubmit: boolean;
+  canSubmitWhilePaused: boolean;
+  submissionHint: string;
+  selectedVictimId: string;
+  focusPlayerId: string;
+  pendingBuildIntent: Build | "";
+  confirmAcceptOfferId: string;
+  confirmAcceptCounterId: string;
+  confirmingEnd: boolean;
+  bankProgress: BankProgress | null;
+  placingInfo: {mode: Build | "robber"; label: string; count: number; cost: Partial<Bundle>} | null;
   state: GameView | null;
   domestic: boolean;
   backendId: string;
@@ -244,4 +289,3 @@ export const ownPlayer = (s: GameView) =>
     hand: Bundle;
     dev: Development[];
   };
-

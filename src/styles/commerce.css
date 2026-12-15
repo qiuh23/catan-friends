@@ -1,6 +1,38 @@
 /* Resource exchange, build recipes and port details */
 @layer commerce {
   .exchange { display: flex; flex-direction: column; gap: 8px; }
+  .exchange > :is(.rate-strip, .trade-note, .submission-status, .build-intent) { grid-column: 1 / -1; }
+  .rate-strip, .build-intent, .confirm-trade {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    font-size: var(--font-size-12);
+  }
+  .rate-strip strong { font-family: var(--font-display); margin-right: 4px; }
+  .rate-strip button, .build-intent button, .confirm-trade button {
+    min-height: var(--touch-size);
+    min-width: var(--touch-size);
+    padding: 0 6px;
+    gap: 2px;
+    font-size: var(--font-size-12);
+  }
+  .rate-strip button { border: 1px solid var(--chart-rule); background: var(--ui-paper-raised); }
+  .rate-strip .icon { --icon-size: var(--icon-inline); color: var(--resource); }
+  .build-intent, .trade-preview, .trade-note {
+    background: var(--ui-surface-alt);
+    border-radius: var(--radius-sm);
+    padding: var(--space-2);
+    color: var(--ink);
+    font-size: var(--font-size-12);
+    font-variant-numeric: tabular-nums;
+  }
+  .trade-preview { margin-top: var(--space-2); }
+  .build-intent { padding-block: 0; border-left: 3px solid var(--ui-brass); }
+  .build-intent span { flex: 1; }
+  .build-intent button { color: var(--accent-deep); }
+  .confirm-trade { justify-content: flex-end; margin-top: var(--space-2); }
+  .confirm-trade strong { margin-right: auto; }
   .exchange-tabs {
     display: flex;
     padding: 4px;
@@ -259,7 +291,7 @@
     background: var(--paper);
     padding: 5px 10px;
     border: 1px solid var(--wheat);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
   }
   .award-progress section { border-top: 1px solid var(--chart-rule); padding: 12px 0; }
   .award-progress h3 {
@@ -392,6 +424,12 @@
     white-space: nowrap;
   }
   .build-slot > .icon-fragment > .icon { --icon-size: var(--icon-inline); }
+  .build-slot .shortage-badge {
+    grid-column: 1 / -1;
+    color: var(--accent-deep);
+    font-size: var(--font-size-11);
+    line-height: 1;
+  }
   .build-slot.status-ready { border-color: var(--ui-brass); }
   .build-slot.status-ready > .icon-fragment > .icon { color: var(--wood); }
   .build-slot.status-blocked { color: var(--ui-muted); }
@@ -428,7 +466,7 @@
     font-size: var(--font-size-12);
   }
   .build-inline-bar.shortage { color: var(--accent-deep); }
-  .build-inline-bar button { min-height: 32px; padding: 0 7px; font-size: inherit; }
+  .build-inline-bar button { min-width: var(--touch-size); min-height: var(--touch-size); padding: 0 7px; font-size: inherit; }
 
   .qty-grid {
     display: grid;
