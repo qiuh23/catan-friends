@@ -50,8 +50,8 @@ test('home has only 2D/3D while connection, room, and practice retain their cont
       const model = {...base,domestic,status,isHost:true,autoFollow:true,followPaused:false,canSubmit:!paused&&status==='connected',canSubmitWhilePaused:status==='connected',busy:false,unreadChat:0,soundEnabled:true,publicCode:'C-ABC234',lobbyURL:'https://example.test/',state:{phase:'action',board:{},room:{paused}}};
       const html = renderToStaticMarkup(React.createElement(StageTools,{model}));
       assert.deepEqual(buttons(html).map(button=>button.match(/data-action="([^"]+)"/)[1]),[
-        'toggleStageMenu','copyRoomCode',
-        ...(!domestic?['openChat']:[]),'openLog',paused?'resumeGame':'pauseGame','toggleSound','toggleFlat','openSettings','rules',
+        'toggleStageMenu',...(!domestic?['openChat']:[]),'copyRoomCode',
+        'openLog',paused?'resumeGame':'pauseGame','toggleSound','toggleFlat','openSettings','rules',
       ]);
       assert.match(html,/class="lobby-return-button" data-lobby-link/);
       for (const cameraMoved of [false,true]) {

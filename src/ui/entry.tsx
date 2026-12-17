@@ -1,3 +1,4 @@
+import { TURN_PRESETS } from "../../shared/turn-clock.js";
 import { rulesLabel, roomAvailability, variantOptions } from "../room-ui.js";
 import { Button, Icon, initial, playerStyle } from "./primitives";
 import { AwardPanel } from "./commerce";
@@ -13,10 +14,12 @@ const displayCode = (model: UIModel, code: string) =>
 export function OptionsFields({
   prefix,
   options = {},
+  turnSeconds = 120,
   count = options.playerExpansion === "five-six-2025" ? 6 : 4,
 }: {
   prefix: string;
   options?: Options;
+  turnSeconds?: number;
   count?: number;
 }) {
   return (
@@ -48,6 +51,14 @@ export function OptionsFields({
         className="rule-match"
         aria-live="polite"
       />
+      <div className="turn-setting">
+        <label htmlFor={`${prefix}-turn-seconds`}>回合时限</label>
+        <select id={`${prefix}-turn-seconds`} data-persist="" defaultValue={turnSeconds}>
+          {TURN_PRESETS.map(seconds => (
+            <option key={seconds} value={seconds}>{seconds ? `${seconds} 秒` : "不限时"}</option>
+          ))}
+        </select>
+      </div>
       <fieldset className="rules-options">
         <legend>拓展规则</legend>
         <div className="variant-cards">
@@ -387,7 +398,7 @@ export function RoomSettings({ model }: { model: RoomModel }) {
             <option value="public">公开 · 在线列表可见</option>
             <option value="private">私密 · 邀请码加入</option>
           </select>
-          <OptionsFields prefix="room" options={s.options} />
+          <OptionsFields prefix="room" options={s.options} turnSeconds={s.room?.turnSeconds} />
           <button
             type="submit"
             className="secondary"
@@ -398,7 +409,7 @@ export function RoomSettings({ model }: { model: RoomModel }) {
         </form>
       ) : (
         <p className="rules-summary">
-          {rulesLabel(s.options)} · {s.targetPoints || 10} 分
+          {rulesLabel(s.options)} · {s.targetPoints || 10} 分 · {s.room?.turnSeconds ? `主回合 ${s.room.turnSeconds} 秒` : "不限时"}
         </p>
       )}
     </section>

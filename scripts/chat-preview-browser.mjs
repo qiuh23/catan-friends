@@ -36,14 +36,14 @@ try{
     await a.waitForTimeout(250);await shot(`${viewport.width}-preview`);
     if(edition==='global'){
       assert.equal(await a.locator('.chat-preview button').count(),1);
-      const fit=await a.locator('.chat-preview').evaluate(n=>{const r=n.getBoundingClientRect(),b=document.querySelector('#stage-menu-toggle').getBoundingClientRect(),hits=[...document.querySelectorAll('.player-circle,#play-dock,.board-top')].some(e=>{const o=e.getBoundingClientRect();return r.left<o.right&&r.right>o.left&&r.top<o.bottom&&r.bottom>o.top;});return !hits&&r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&Math.hypot(Math.max(b.left-r.right,r.left-b.right,0),Math.max(b.top-r.bottom,r.top-b.bottom,0))<110;});assert.equal(fit,true);
+      const fit=await a.locator('.chat-preview').evaluate(n=>{const r=n.getBoundingClientRect(),b=document.querySelector('#stage-chat-toggle').getBoundingClientRect(),hits=[...document.querySelectorAll('.player-circle,#play-dock,.board-top')].some(e=>{const o=e.getBoundingClientRect();return r.left<o.right&&r.right>o.left&&r.top<o.bottom&&r.bottom>o.top;});return !hits&&r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&Math.hypot(Math.max(b.left-r.right,r.left-b.right,0),Math.max(b.top-r.bottom,r.top-b.bottom,0))<110;});assert.equal(fit,true);
       await openStagePanel(a,'openChat');await chatPanelFits(a);
-      const panel=await a.locator('#room-chat').boundingBox(),trigger=await a.locator('#stage-menu-toggle').boundingBox();
+      const panel=await a.locator('#room-chat').boundingBox(),trigger=await a.locator('#stage-chat-toggle').boundingBox();
       assert.ok(Math.abs(panel.y-(trigger.y+trigger.height+8))<1);
       assert.ok(Math.abs(panel.x+panel.width-trigger.x-trigger.width)<1);
       assert.equal(await a.locator('dialog[open], .chat-unread, .chat-preview:visible').count(),0);
       await shot(`${viewport.width}-panel`);
-      await a.locator('#stage-menu-toggle').click();
+      await a.locator('#stage-chat-toggle').click();
       assert.equal(await a.locator('#room-chat').count(),0);
     }
     assert.equal(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight+1),true);
@@ -53,11 +53,11 @@ try{
     const ids=await a.locator('#chat-messages [data-message-id]').evaluateAll(nodes=>nodes.map(n=>n.dataset.messageId));assert.equal(ids.length,4);
     assert.equal(await a.locator('#chat-messages').innerText().then(t=>/#\d/.test(t)),false);
     await a.keyboard.press('Escape');assert.equal(await a.locator('#room-chat').count(),0);
-    assert.equal(await a.evaluate(()=>document.activeElement.id),'stage-menu-toggle');
+    assert.equal(await a.evaluate(()=>document.activeElement.id),'stage-chat-toggle');
     await a.clock.install();await send('自动消失仍保留历史');
     const preview=a.locator('.chat-preview button');
     await preview.focus();await a.clock.fastForward(8500);assert.equal(await preview.isVisible(),true);
-    await a.locator('#stage-menu-toggle').focus();await a.clock.fastForward(8500);
+    await a.locator('#stage-chat-toggle').focus();await a.clock.fastForward(8500);
     await preview.waitFor({state:'hidden'});
     await a.reload();await openStagePanel(a,'openChat');await a.locator('#chat-messages .chat-bubble').first().waitFor();
     assert.deepEqual((await a.locator('#chat-messages [data-message-id]').evaluateAll(nodes=>nodes.map(n=>n.dataset.messageId))).slice(0,ids.length),ids);

@@ -63,19 +63,16 @@
   #table.is-panning #stage-menu, #table.is-panning #stage-menu *,
   #table.is-panning + #quality-hint, #table.is-panning + #quality-hint *,
   body:has(#table.is-panning) .chat-preview button { pointer-events: none; }
-  .menu-badge {
-    margin-left: auto;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-pill);
-    background: var(--brick);
-    color: var(--ui-paper);
-    font-size: 11px;
-    font-weight: 700;
+  #stage-chat-toggle[aria-expanded="true"] { background-color: var(--ui-control-hover); }
+  .turn-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-block: var(--space-2);
+    font-size: var(--font-size-13);
   }
+  .turn-setting select { width: auto; min-width: 7em; min-height: var(--touch-size); }
   #action-summary {
     position: absolute;
     top: var(--summary-top, 72px);
@@ -140,8 +137,8 @@
     overflow: hidden;
   }
   .chat-preview button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-  body:has(dialog[open]) :is(.chat-preview, #quality-hint, #toast) { display: none; }
-  body:has(#table.is-panning) :is(#room-chat, #toast) { opacity: .12; pointer-events: none; }
+  body:has(dialog[open]) :is(#quality-hint, #toast), body:has(dialog[open]) .chat-preview { display: none; }
+  body:has(#table.is-panning) #toast, body:has(#table.is-panning) #room-chat { opacity: .12; pointer-events: none; }
   body:has(#table.is-panning) #room-chat * { pointer-events: none; }
   .chat-preview[data-compact="true"] span { -webkit-line-clamp: 1; }
   #room-chat {
@@ -556,7 +553,7 @@
     font-size: 12px;
   }
   .quality-hint .square { width: var(--touch-size); min-width: var(--touch-size); }
-  :is(dialog, #room-chat, #quality-hint, .chat-preview) :is(button, summary) {
+  :is(dialog, #quality-hint) :is(button, summary), :is(#room-chat, .chat-preview) :is(button, summary) {
     min-width: var(--touch-size);
     min-height: var(--touch-size);
   }

@@ -1,5 +1,5 @@
-export function resolveChatTrigger(chatButton, menuToggle) {
-  return chatButton?.getClientRects().length ? chatButton : menuToggle;
+export function resolveChatTrigger(chatButton) {
+  return chatButton?.getClientRects().length ? chatButton : null;
 }
 
 function chatViewportBounds(viewport, safe) {

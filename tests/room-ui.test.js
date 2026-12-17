@@ -27,8 +27,8 @@ test('rules and leaving describe actual seat and room semantics',()=>{
   assert.equal(rulesLabel(),'经典基础版');assert.match(rulesLabel({harbormaster:true}),/卡坦港口/);
   assert.match(rulesLabel({playerExpansion:'five-six-2025'}),/5–6 人扩充/);
   assert.match(leaveDescription({lobby:true,host:false}),/释放席位/);
-  assert.match(leaveDescription({lobby:false,host:true}),/清除本机快捷恢复记录/);
-  assert.equal(safeReturnDescription({lobby:true,host:true,target:'游戏大厅'}),'仅暂时返回游戏大厅，当前房间与座位保留，稍后可通过首页继续或原链接回来；若要放弃座位请使用「退出房间」。');
+  assert.match(leaveDescription({lobby:false,host:true}),/座位保留.*本机恢复凭据/);
+  assert.match(safeReturnDescription({lobby:true,host:true,target:'游戏大厅'}),/暂时返回游戏大厅.*房间与座位保留.*先转交房主/);
   assert.match(safeReturnDescription({lobby:false,host:true,paused:true}),/重连不延长/);
   assert.match(leaveDescription({lobby:false,host:true,practice:true}),/10 分钟/);
 });

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { deploymentConfig, requestAddress, originAllowed } from './request-policy.js';
-import { Room, roomCode, fingerprint, ROOM_PATTERN } from '../shared/room.js';
+import { activeRoomLimit, admitRequest, ROOM_FULL, RATE_LIMITED, Room, roomCode, fingerprint, ROOM_PATTERN } from '../shared/room.js';
 import { createRoomFromInput } from '../shared/room-create.js';
 import { UserError,publicError } from '../shared/errors.js';
 import { securityConfig,adminAuthorized,applyModeration,disposition,inspectRoom,closedModeration } from '../shared/moderation.js';
@@ -27,12 +27,31 @@ export async function createServer({port=Number(process.env.PORT)||3005,host=pro
   await mkdir(dataDir,{recursive:true});
   const moderation=new ModerationStore(path.join(dataDir,'moderation')),policy=securityConfig(security);
   const rooms=new Map(), loading=new Map(), sockets=new Map(), timers=new Map(), deadlines=new Map(), queues=new Map(), rates=new Map();
-  let stopping=false;
+  const capacity=activeRoomLimit(process.env.MAX_ACTIVE_ROOMS);
+  // Count only committed rooms. A concurrent create cannot take the slot
+  // of a close that is still writing and may be rolled back.
+  const activeDeadlines=new Map();
+  function syncCapacity(code,room) {
+    if(room.record.closed || room.record.practice)activeDeadlines.delete(code);
+    else activeDeadlines.set(code,room.deadline()??Infinity);
+  }
+  let stopping=false, pendingCreates=0;
+  function reserveRoom() {
+    const at=now();
+    for(const [code,deadline] of activeDeadlines){
+      // A reconnect just before expiry may still be saving its new deadline.
+      if(deadline<=at && (rooms.get(code)?.deadline()??Infinity)<=at)activeDeadlines.delete(code);
+    }
+    if(activeDeadlines.size+pendingCreates>=capacity)return false;
+    pendingCreates++;
+    return true;
+  }
   const vite=development ? await (await import('vite')).createServer({root,server:{middlewareMode:true},appType:'spa'}) : null;
   const serial=(code,fn)=>{const p=(queues.get(code)||Promise.resolve()).then(fn); queues.set(code,p.catch(()=>{})); return p;};
   const save=async(code,room)=>{
     if(edition!=='cn'&&room.record.closed){const previous=await moderation.read(code);if(previous.audit.length || previous.hiddenChat.length || Object.keys(previous.names).length || previous.restricted.length){const next=closedModeration(previous);if(next!==previous)await moderation.write(code,next);}}
     const file=path.join(dataDir,`${code}.json`);await writeFile(`${file}.tmp`,JSON.stringify(room.record));await renameWithRetry(`${file}.tmp`,file);
+    syncCapacity(code,room);
   };
   async function getRoom(code) {
     if(rooms.has(code)){const room=rooms.get(code);if(edition!=='cn')applyModeration(room,await moderation.read(code));return room;}
@@ -46,10 +65,26 @@ export async function createServer({port=Number(process.env.PORT)||3005,host=pro
   const broadcast=code=>{const peers=roomSockets(code),online=peers.map(([,s])=>s.id),room=rooms.get(code);if(room)for(const [ws,s] of peers){const state=room.snapshot(s.id,online,now());send(ws,state);if(state.type!=='state'){s.id=null;ws.close(4003,'Room membership ended');}}};
   function armDeadline(code){
     clearTimeout(deadlines.get(code));deadlines.delete(code);
-    const until=rooms.get(code)?.deadline();if(stopping || until==null)return;
-    const timer=setTimeout(()=>serial(code,async()=>{const room=rooms.get(code);if(!room)return;room.expire(now());await save(code,room);broadcast(code);armDeadline(code);}).catch(()=>console.error('ROOM_EXPIRY_FAILED')),Math.max(1,Math.min(2147483647,until-now())));timer.unref();deadlines.set(code,timer);
+    const until=rooms.get(code)?.nextWake();if(stopping || until==null)return;
+    const timer=setTimeout(()=>serial(code,()=>presence(code)).catch(()=>console.error('ROOM_TIMER_FAILED')),
+      Math.max(1,Math.min(2147483647,until-now())));
+    timer.unref();deadlines.set(code,timer);
   }
-  async function presence(code,recover=false,notify=true){const room=rooms.get(code);if(!room)return;if(room.record.closed){broadcast(code);armDeadline(code);return;}const before=structuredClone(room.record);try{room.presence(roomSockets(code).map(([,s])=>s.id),now(),recover);await save(code,room);}catch(error){room.record=before;throw error;}if(notify || before.hostConnected!==room.record.hostConnected || room.record.closed)broadcast(code);armDeadline(code);}
+  async function presence(code,recover=false,notify=true){
+    const room=rooms.get(code);
+    if(!room)return;
+    if(room.record.closed){broadcast(code);armDeadline(code);return;}
+    const before=structuredClone(room.record), at=now();
+    const due=(room.nextWake()??Infinity)<=at;
+    try{
+      room.presence(roomSockets(code).map(([,s])=>s.id),at,recover);
+      await save(code,room);
+    }catch(error){room.record=before;throw error;}
+    // A read can beat a scheduled wake. Grace expiry has no game revision.
+    if(notify || due || before.revision!==room.record.revision || before.hostConnected!==room.record.hostConnected || room.record.closed)broadcast(code);
+    armDeadline(code);
+    schedule(code);
+  }
   async function sweep(){
     for(const name of await readdir(dataDir))if(/^[A-HJ-NP-Z2-9]{6}\.json$/.test(name))await serial(name.slice(0,-5),async()=>{const code=name.slice(0,-5);try{await getRoom(code);await presence(code,true);}catch{console.error('ROOM_RECOVERY_FAILED');}});
     if(edition!=='cn')for(const code of await moderation.codes())await serial(code,()=>moderation.prune(code,now()));
@@ -59,19 +94,26 @@ export async function createServer({port=Number(process.env.PORT)||3005,host=pro
     timers.set(code,setTimeout(()=>{timers.delete(code); serial(code,async()=>{
       if(!roomSockets(code).length) return;
       const room=rooms.get(code);if(room.expire(now())){await save(code,room);broadcast(code);return;}const before=structuredClone(room.record);
-      try { if(room.tick(now())) { await save(code,room); broadcast(code); } } catch {room.record=before; console.error('BOT_COMMIT_FAILED'); return;}
+      try { if(room.tick(now())) { await save(code,room); broadcast(code); armDeadline(code); } } catch {room.record=before; console.error('BOT_COMMIT_FAILED'); return;}
       schedule(code);
     }).catch(()=>console.error('BOT_SCHEDULING_FAILED'));},botDelay));
   }
   const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
   async function body(req) { let data=''; for await(const part of req) {data+=part; if(data.length>8192) throw new Error('请求过大。');} return JSON.parse(data); }
-  function rate(key,limit=120) { const now=Date.now(), old=rates.get(key); const v=old && old.until>now ? old : {n:0,until:now+60000}; rates.set(key,v); return ++v.n<=limit; }
+  function rate(req,create=false,upgrade=false) {
+    const ip=requestAddress(req,config.trustProxy);
+    const at=now(), {rate:window,allowed}=admitRequest(rates.get(ip),create,at);
+    rates.set(ip,window);
+    if(!allowed || !upgrade)return allowed;
+    if(!(window.wsUntil>at)){window.wsUntil=at+60_000;window.upgrades=0;}
+    return ++window.upgrades<=60;
+  }
   const server=http.createServer(async(req,res)=>{
     try {
       const url=new URL(req.url,'http://localhost');
       if(url.pathname.startsWith('/api/')) {
         if(!originAllowed(req,config.publicOrigin)) return json(res,403,{error:'不允许的请求来源。'});
-        if(!rate(requestAddress(req,config.trustProxy))) return json(res,429,{error:'请求过于频繁，请稍后重试。'});
+        if(!rate(req,url.pathname==='/api/rooms' && req.method==='POST')) return json(res,429,{error:RATE_LIMITED});
         if(url.pathname==='/api/health') return json(res,200,marker);
         if(url.pathname==='/api/deployment') return json(res,200,{...marker,publicOrigin:config.publicOrigin||null});
         if(url.pathname==='/api/security/contact')return edition==='cn'?json(res,404,{error:'接口不存在。'}):json(res,200,policy);
@@ -97,11 +139,16 @@ export async function createServer({port=Number(process.env.PORT)||3005,host=pro
         }
         if(url.pathname==='/api/rooms' && req.method==='POST') {
           const room=await createRoomFromInput(await body(req),now(),edition);let code;
-          // Reserve the name with an exclusive initial write, including tombstones.
-          // Two simultaneous creates must never overwrite each other's identity.
-          for(let tries=0;tries<8;tries++){const candidate=roomCode();try{await writeFile(path.join(dataDir,`${candidate}.json`),JSON.stringify(room.record),{flag:'wx'});code=candidate;break;}catch(error){if(error.code!=='EEXIST')throw error;}}
-          if(!code)return json(res,503,{error:'房间码分配失败，请重试。'});
-          rooms.set(code,room);armDeadline(code);return json(res,201,{code});
+          if(!room.record.practice && !reserveRoom())return json(res,503,{error:ROOM_FULL});
+          try {
+            // Reserve the name with an exclusive initial write, including tombstones.
+            // Two simultaneous creates must never overwrite each other's identity.
+            for(let tries=0;tries<8;tries++){const candidate=roomCode();try{await writeFile(path.join(dataDir,`${candidate}.json`),JSON.stringify(room.record),{flag:'wx'});code=candidate;break;}catch(error){if(error.code!=='EEXIST')throw error;}}
+            if(!code)return json(res,503,{error:'房间码分配失败，请重试。'});
+            rooms.set(code,room);syncCapacity(code,room);armDeadline(code);return json(res,201,{code});
+          } finally {
+            if(!room.record.practice)pendingCreates--;
+          }
         }
         return json(res,404,{error:'接口不存在。'});
       }
@@ -111,13 +158,17 @@ export async function createServer({port=Number(process.env.PORT)||3005,host=pro
   });
   const wss=new WebSocketServer({noServer:true,maxPayload:8192});
   server.on('upgrade',(req,socket,head)=>{
+    if(req.url.startsWith('/api/') && !rate(req,false,true)){
+      socket.end('HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json; charset=utf-8\r\nConnection: close\r\n\r\n'+JSON.stringify({error:RATE_LIMITED}));
+      return;
+    }
     if(new URL(req.url,'http://localhost').pathname==='/api/connectivity/ws'){
-      if(!originAllowed(req,config.publicOrigin)||!rate(`ws:${requestAddress(req,config.trustProxy)}`,60)){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
+      if(!originAllowed(req,config.publicOrigin)){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
       wss.handleUpgrade(req,socket,head,ws=>{ws.send(JSON.stringify(marker));ws.close(1000,'Connectivity checked');});return;
     }
     const match=/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/ws$/.exec(new URL(req.url,'http://localhost').pathname);
     if(!match) {if(!vite){socket.write('HTTP/1.1 404 Not Found\r\n\r\n');socket.destroy();}return;}
-    if(!originAllowed(req,config.publicOrigin) || !rate(`ws:${requestAddress(req,config.trustProxy)}`,60)) {socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
+    if(!originAllowed(req,config.publicOrigin)) {socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,match[1]));
   });
   wss.on('connection',(ws,code)=>{
@@ -153,7 +204,7 @@ export async function createServer({port=Number(process.env.PORT)||3005,host=pro
     ws.on('close',()=>{clearTimeout(helloTimeout);sockets.delete(ws);if(!stopping)serial(code,()=>presence(code)).catch(()=>console.error('ROOM_PRESENCE_FAILED'));});
     ws.on('error',()=>{});
   });
-  const heartbeat=setInterval(()=>{for(const [ws,s] of sockets){if(!s.alive){ws.terminate();continue;}s.alive=false;ws.ping();}for(const [key,v] of rates)if(v.until<Date.now())rates.delete(key);sweep().catch(()=>console.error('ROOM_SWEEP_FAILED'));},30000);heartbeat.unref();
+  const heartbeat=setInterval(()=>{for(const [ws,s] of sockets){if(!s.alive){ws.terminate();continue;}s.alive=false;ws.ping();}for(const [key,v] of rates)if(Math.max(v.until,v.createUntil||0,v.wsUntil||0)<=now())rates.delete(key);sweep().catch(()=>console.error('ROOM_SWEEP_FAILED'));},30000);heartbeat.unref();
   await sweep();
   await new Promise(resolve=>server.listen(port,host,resolve));
   return {server,rooms,sweep,port:server.address().port,async close(){stopping=true;clearInterval(heartbeat);for(const t of [...timers.values(),...deadlines.values()])clearTimeout(t);for(const ws of sockets.keys())ws.terminate();await Promise.all([...queues.values()]);for(const [code,room] of rooms){room.presence([],now());await save(code,room);}await vite?.close();await new Promise(resolve=>server.close(resolve));}};

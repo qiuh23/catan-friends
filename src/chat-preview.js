@@ -69,7 +69,7 @@ export class ChatPreview {
   position(){
     if(this.root.hidden)return;
     if(document.querySelector('dialog[open]')){this.clear();return;}
-    const trigger=resolveChatTrigger(document.querySelector('[data-action="openChat"]'),document.querySelector('#stage-menu-toggle'));
+    const trigger=resolveChatTrigger(document.querySelector('#stage-chat-toggle'));
     anchorChatPreview(this.root,trigger,this.obstacleRects());
   }
 }

@@ -72,7 +72,9 @@ test('Worker requires its own canonical Origin and edge limiter, rejects failed 
   assert.equal((await worker.fetch(request('/api/rooms'),base)).status,503);
   assert.equal((await worker.fetch(request('/api/health',{Origin:'http://catan-friends.qiuh23.workers.dev'}),base)).status,403);
   assert.equal((await worker.fetch(new Request('https://different.example/api/health'),base)).status,503);
-  const marker=await (await worker.fetch(request('/api/health'),base)).json();
+  const healthy={...base,CATAN_RATE_LIMITER:{limit:async()=>({success:true})},
+    ROOMS:{idFromName:id=>id,get:()=>({fetch:async()=>Response.json({ok:true})})}};
+  const marker=await (await worker.fetch(request('/api/health'),healthy)).json();
   assert.equal(marker.backendId,'cloudflare');assert.equal(marker.revision,base.BUILD_SHA);
   assert.equal((await worker.fetch(request('/api/health'),{...base,SITE_EDITION:'cn'})).status,503);
   assert.equal((await worker.fetch(request('/api/health'),{...base,SITE_EDITION:undefined})).status,503);

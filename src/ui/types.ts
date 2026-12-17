@@ -134,6 +134,16 @@ export interface GameView {
     visibility: string;
     practice: boolean;
     paused: boolean;
+    turnSeconds?: number;
+    turnTimer?: { actors: {
+      id: string;
+      offline: boolean;
+      deadlineAt: number | null;
+      remainingMs: number | null;
+      graceDeadlineAt: number | null;
+      graceRemainingMs: number;
+    }[] } | null;
+    disconnectIntervention?: string[] | null;
     expiresAt?: number;
     serverNow?: number;
     retentionReason?: string;

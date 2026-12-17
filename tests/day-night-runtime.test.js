@@ -15,7 +15,7 @@ test('real WebSocket clients receive shared active scene time through start, pau
   const join=async(code,token)=>{const c=new RuntimeClient(new WebSocket(`${url}/api/rooms/${code}/ws`));clients.push(c);c.ws.on('open',()=>c.ws.send(JSON.stringify({type:'hello',token,name:'日夜测试'})));await c.wait(m=>m.type==='state');return c;};
   const sync=async(c)=>{const from=c.messages.length;c.ws.send(JSON.stringify({type:'sync'}));return (await c.wait(m=>m.type==='state',from)).state;};
   try{
-    const {code}=await(await fetch(url+'/api/rooms',{method:'POST',body:JSON.stringify({token:tokens[0],name:'房主'})})).json();
+    const {code}=await(await fetch(url+'/api/rooms',{method:'POST',body:JSON.stringify({token:tokens[0],name:'房主',turnSeconds:0})})).json();
     const a=await join(code,tokens[0]),b=await join(code,tokens[1]),c=await join(code,tokens[2]);
     for(const peer of [b,c]){await sync(peer);await peer.act({type:'ready'});}
     await sync(a);await a.act({type:'start'});
