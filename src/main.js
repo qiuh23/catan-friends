@@ -360,6 +360,7 @@ const hudElements = (shortLandscape, portrait) => [
   ['.stage-utilities', 'top'],
   ['#turn-banner > .turn-hub', 'top'],
   ['#turn-banner > .waiting-banner', 'top'],
+  ['.disconnect-bar', 'top'],
   ['#hand .hand-tray', 'bottom'],
   ['.hand-gain-strip', 'bottom'],
   ['#play-dock', 'bottom'],
@@ -740,7 +741,7 @@ function connect(room,token,name){
     const old=state;
     receivedAt=Date.now();
     if(next.room?.closed)return terminal({type:'closed',message:next.room.closeReason||'房间已关闭。'});
-    if(!old)for(const chat of next.chat)seenChatIds.add(chat.id);
+    if(!DOMESTIC&&!old)for(const chat of next.chat)seenChatIds.add(chat.id);
     if(DOMESTIC){
       next.chat=[];
       const me=next.players.find(p=>p.id===next.me);
@@ -798,10 +799,10 @@ function connect(room,token,name){
 async function create(practice=false){
   if(!canEnterRoom())return;
   const name=requireNickname();if(!name)return;
-  const prefix=practice?'practice':'create',playerCount=practice?readCount(prefix):undefined,visibility=$('#create-visibility')?.value||'public',options=readOptions(prefix);
+  const prefix=practice?'practice':'create',turnSeconds=readTurnSeconds(prefix),playerCount=practice?readCount(prefix):undefined,visibility=$('#create-visibility')?.value||'public',options=readOptions(prefix);
   if(practice&&!playerCount)return toast('请选择练习人数。');
   creating=true;render();const token=newId();
-  try{const response=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({... (DOMESTIC?{nicknameId:name}:{name}),token,practice,playerCount,visibility:practice?'private':visibility,options})});const data=await response.json();if(!response.ok)throw new Error(data.error);connect(data.code,token,name);}catch(error){if(practice)$('#practice-feedback').textContent=error.message;else toast(error.message);}finally{creating=false;render();}
+  try{const response=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({... (DOMESTIC?{nicknameId:name}:{name}),token,practice,turnSeconds,playerCount,visibility:practice?'private':visibility,options})});const data=await response.json();if(!response.ok)throw new Error(data.error);connect(data.code,token,name);}catch(error){if(practice)$('#practice-feedback').textContent=error.message;else toast(error.message);}finally{creating=false;render();}
 }
 function join(){
   if(!canEnterRoom())return;
@@ -827,6 +828,7 @@ function join(){
 }
 const statusText=()=>({idle:'',connecting:'正在连接',connected:'已连接',reconnecting:'正在重连',failed:'连接失败',replaced:'座位已在其他页面打开'})[status];
 const isHost=()=>state?.me===(state?.room?.hostId||state?.players[0]?.id);
+const readTurnSeconds=prefix=>Number($(`#${prefix}-turn-seconds`).value);
 const readCount=prefix=>Number(document.querySelector(`input[name="${prefix}-count"]:checked`)?.value);
 const readOptions=prefix=>({...Object.fromEntries(variantOptions.map(v=>[v.key,Boolean($(`#${prefix}-${v.key}`)?.checked)])),...(prefix==='practice'?{playerExpansion:expansionForCount(readCount(prefix))}:{})});
 renderUI(uiModel());
@@ -916,7 +918,7 @@ function chatObstacleRects() {
 }
 function unreadChat(){return DOMESTIC?0:state?.chat.filter(c=>!seenChatIds.has(c.id)).length||0;}
 function chatTrigger(){
-  return resolveChatTrigger($('[data-action="openChat"]'),$('#stage-menu-toggle'));
+  return DOMESTIC ? null : resolveChatTrigger($('#stage-chat-toggle'));
 }
 function openChat(){
   if(DOMESTIC||!state||stagePanel()||document.querySelector('dialog[open]'))return;
@@ -934,8 +936,12 @@ function closeChat(restoreFocus=false){
 function restoreDrafts(){
   try{
     const saved=JSON.parse(sessionStorage.getItem(`catan:drafts:${draftScope}`)||'[]');
-    for(const [id,value]of saved)if(typeof id==='string'&&['string','boolean'].includes(typeof value))inputDrafts.set(id==='chat-message'?'chat-input':id,value);
+    for(const [id,value]of saved)if(typeof id==='string'&&['string','boolean'].includes(typeof value))inputDrafts.set(id,value);
   }catch{}
+  if(!DOMESTIC && inputDrafts.has('chat-message')){
+    if(!inputDrafts.has('chat-input'))inputDrafts.set('chat-input',inputDrafts.get('chat-message'));
+    inputDrafts.delete('chat-message');
+  }
   if(!DOMESTIC&&draftScope==='home'){
     const name=inputDrafts.get('nickname')??inputDrafts.get('join-nickname');
     if(typeof name==='string'){
@@ -953,7 +959,7 @@ function applyDrafts(activeElement){
     }
   }
 }
-function saveDrafts(){const selector=draftScope==='home'?'#home-dock [data-persist],#create-form [data-persist],#join-form [data-persist],#practice-form [data-persist]':'#left-panel [data-persist],#stage-dialog-content [data-persist],#room-chat [data-persist]';for(const el of document.querySelectorAll(selector))inputDrafts.set(el.id,['checkbox','radio'].includes(el.type)?el.checked:el.value);try{sessionStorage.setItem(`catan:drafts:${draftScope}`,JSON.stringify([...inputDrafts]));}catch{}}
+function saveDrafts(){const selector=draftScope==='home'?'#home-dock [data-persist],#create-form [data-persist],#join-form [data-persist],#practice-form [data-persist]':'#left-panel [data-persist],#stage-dialog-content [data-persist]'+(DOMESTIC?'':',#room-chat [data-persist]');for(const el of document.querySelectorAll(selector))inputDrafts.set(el.id,['checkbox','radio'].includes(el.type)?el.checked:el.value);try{sessionStorage.setItem(`catan:drafts:${draftScope}`,JSON.stringify([...inputDrafts]));}catch{}}
 function openStagePanel(sheet, context) {
   if (session.workspace.kind === 'mandatoryTask' || pendingSubmission?.batch) return;
   session = reconcileWorkspace({...session, workspace:stageSheet(sheet, context)}, state, state, {domestic:DOMESTIC});
@@ -1008,7 +1014,7 @@ function syncStage(previousPanel,previousScroll){
 }
 const chatFollowsTail=log=>!log||log.scrollHeight-log.clientHeight-log.scrollTop<32;
 function render({restoredView}={}){
-  const oldChat=$('#chat-messages'),chatScroll=oldChat?.scrollTop||0,followChat=chatFollowsTail(oldChat);
+  const oldChat=DOMESTIC?null:$('#chat-messages'),chatScroll=oldChat?.scrollTop||0,followChat=chatFollowsTail(oldChat);
   const detailsState=new Map([...document.querySelectorAll('details[id]')].map(el=>[el.id,el.open]));
   const nextScope=state?.me&&code?`${backendId}:${code}:${state.me}`:'home';
   if(nextScope!==draftScope){saveDrafts();inputDrafts.clear();draftScope=nextScope;restoreDrafts();$('#stage-dialog-content').dataset.panel='';}else saveDrafts();
@@ -1040,7 +1046,7 @@ function render({restoredView}={}){
   syncToastQueue();feedbackQueue.pause(feedbackBlocked());updateAmbient({skipRender:true});paintActionFeedback();
   for(const el of document.querySelectorAll('.activity-log'))el.scrollTop=el.scrollHeight;
   if(stagePanel()==='log'){const scroller=$('#stage-dialog-content');if(scroller&&(previousPanel!=='log'||scroller.scrollHeight-scroller.clientHeight-previousScroll<48))scroller.scrollTop=scroller.scrollHeight;}
-  if($('#chat-messages'))$('#chat-messages').scrollTop=followChat?$('#chat-messages').scrollHeight:chatScroll;
+  if(!DOMESTIC&&$('#chat-messages'))$('#chat-messages').scrollTop=followChat?$('#chat-messages').scrollHeight:chatScroll;
   bindForms();
   document.querySelector('[data-action="confirmRoomDialog"]').disabled=confirmation?.type==='safeReturn'
     ? Boolean(pendingSubmission) : !canSubmit(['leaveRoom','close','chooseTransfer','transferHost'].includes(confirmation?.type));
@@ -1058,7 +1064,7 @@ function updateAmbient({skipRender=false}={}){
 
 function bindForms(){
   $('#practice-form').onsubmit=e=>{e.preventDefault();if(!creating)create(true);};
-  if($('#room-settings-form'))$('#room-settings-form').onsubmit=e=>{e.preventDefault();const options=readOptions('room');send({type:'configure',visibility:$('#room-visibility').value,options});};
+  if($('#room-settings-form'))$('#room-settings-form').onsubmit=e=>{e.preventDefault();const options=readOptions('room');send({type:'configure',turnSeconds:readTurnSeconds('room'),visibility:$('#room-visibility').value,options});};
   $('#create-form').onsubmit=e=>{e.preventDefault();if(!creating)create();};
   $('#join-form').onsubmit=e=>{e.preventDefault();if(!creating)join();};
   if($('#discard-form'))$('#discard-form').onsubmit=e=>{
@@ -1116,7 +1122,7 @@ document.addEventListener('keydown',event=>{
     }
     return;
   }
-  if (!event.target.closest('.stage-utilities') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  if (!event.target.closest('#stage-menu, #stage-menu-toggle') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
   if (!stageMenuOpen && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
   event.preventDefault();
   if(chatOpen)closeChat();
@@ -1126,9 +1132,9 @@ document.addEventListener('keydown',event=>{
     event.key === 'ArrowDown' ? (current + 1) % items.length : (current <= 0 ? items.length - 1 : current - 1);
   items[index]?.focus();
 });
-document.addEventListener('pointerdown',event=>{
+if(!DOMESTIC)document.addEventListener('pointerdown',event=>{
   if(!chatOpen||$('#report-dialog')?.open)return;
-  if(!event.target.closest('#room-chat, #stage-menu-toggle, [data-action="openChat"]'))closeChat();
+  if(!event.target.closest('#room-chat, #stage-chat-toggle'))closeChat();
 },true);
 document.addEventListener('click', event => {
   if (stageMenuOpen && !event.target.closest('.stage-utilities')) setStageMenu(false);
@@ -1210,7 +1216,7 @@ document.addEventListener('click',async e=>{
   }
   const action=b.dataset.action;
   if(action==='toggleStageMenu'){
-    if(chatOpen)return closeChat(true);
+    if(chatOpen)closeChat();
     setStageMenu(!stageMenuOpen);
     if(stageMenuOpen&&e.detail===0)stageMenuItems()[0]?.focus();
     return;
@@ -1227,7 +1233,7 @@ document.addEventListener('click',async e=>{
   if(action==='closeCopy')return $('#copy-dialog').close();
   if(action==='toggleSound')return setSoundEnabled(!soundEnabled);
   if(action==='report')return openReport();
-  if(action==='openReport'){
+  if(!DOMESTIC&&action==='openReport'){
     const message=state?.chat.find(message=>message.id===b.dataset.reportMessage);
     if(message)return openReport(message);
     return;
@@ -1249,8 +1255,8 @@ document.addEventListener('click',async e=>{
     saveBoardView();
     return render();
   }
-  if(action==='openChat')return openChat();
-  if(action==='closeChat')return closeChat(true);
+  if(!DOMESTIC && action==='openChat')return chatOpen ? closeChat(true) : openChat();
+  if(!DOMESTIC&&action==='closeChat')return closeChat(true);
   if(action==='openRename'&&!DOMESTIC&&state?.phase!=='lobby'&&state?.renameRemaining===1){
     const me=mine();
     if(me&&!me.bot){renameError='';return openStagePanel('rename');}
@@ -1279,6 +1285,8 @@ document.addEventListener('click',async e=>{
   if(action==='loadMoreRooms')return refreshRooms(true);
   if(action==='transferMenu')return openConfirmation({type:'chooseTransfer'},'转交房主','转交后你的座位保留，房主权限与房间离线保留期归新房主管理。','确认转交');
   if(action==='pauseGame')return openConfirmation({type:'pause'},'暂停对局',state.room?.practice?'暂停后电脑和对局操作停止，原局面保留。练习房离线后仍保留 10 分钟。':'暂停后电脑和对局操作停止。本次暂停首次离线起固定保留最多 4 小时，短暂重连不延长期限。','确认暂停');
+  if(action==='resolveDisconnected' && isHost() && state?.room?.disconnectIntervention?.length)
+    return send({type:'resolveDisconnected'});
   if(action==='resumeGame')return send({type:'resume'});
   if(action==='dissolve')return openConfirmation({type:'close'},'解散房间','解散会结束所有成员的房间，旧邀请、存档与重连都不能恢复。此操作与暂离不同。','确认解散');
   if(action==='cancelRoomDialog'){confirmation=null;$('#room-dialog').close();return render();}
@@ -1393,7 +1401,7 @@ function roomDeparture(){
 function openSafeReturn(destination){
   if(!code)return exitView(destination);
   const task={type:'safeReturn',destination};
-  if(destination==='lobby')return openConfirmation(task,'返回游戏大厅？',safeReturnDescription({target:'游戏大厅'}),'暂离并返回');
+  if(destination==='lobby')return openConfirmation(task,'返回游戏大厅？',state?safeReturnDescription({...roomDeparture(),target:'游戏大厅'}):'取消连接并返回游戏大厅。','暂离并返回');
   const description=state?safeReturnDescription(roomDeparture()):'取消连接并返回首页。';
   openConfirmation(task,'返回首页',description,'暂离并返回');
 }
@@ -1404,7 +1412,7 @@ function openLeaveRoom(){
     const onlinePlayers=state.players.some(p=>p.id!==state.me&&!p.bot&&p.online);
     return stageFeedback(onlinePlayers?'请先转交房主，或使用「解散房间」。':'如需结束整间房，请使用「解散房间」。仅暂离请点左上返回按钮。');
   }
-  openConfirmation({type:'leaveRoom'},'退出房间',leaveDescription(departure),'确认退出');
+  openConfirmation({type:'leaveRoom',lobby:departure.lobby},'退出房间',leaveDescription(departure),departure.lobby?'确认退出':'暂离并返回');
 }
 async function confirmRoomDialog(){
   let task=confirmation;
@@ -1414,9 +1422,10 @@ async function confirmRoomDialog(){
   confirmation=null;
   if(task.type==='safeReturn')return exitView(task.destination);
   if(task.type==='leaveRoom'){
+    if(task.lobby!==(state?.phase==='lobby'))return openLeaveRoom();
     const current=code,owner=connection;
     if(await send({type:'leave'}) && owner===connection){
-      forgetIdentity(current);
+      if(task.lobby)forgetIdentity(current);
       exitView('home');
     }
     return;
@@ -1462,7 +1471,7 @@ function syncViewport(){
     if(hintBottom)padding.top=Math.max(padding.top,hintBottom);
     $('#board').dataset.homePadding=JSON.stringify(padding);board?.setViewportPadding?.(padding);
   }
-  if(chatOpen){
+  if(!DOMESTIC&&chatOpen){
     const log=$('#chat-messages'),follow=chatFollowsTail(log);
     anchorChatPanel($('#room-chat'),chatTrigger());
     if(log&&follow)log.scrollTop=log.scrollHeight;

@@ -1,10 +1,26 @@
 import { siteEdition, rejectCommunication } from '../shared/site-policy.js';
-import { Room, roomCode, fingerprint, ROOM_PATTERN } from '../shared/room.js';
+import { activeRoomLimit, admitRequest, ROOM_FULL, RATE_LIMITED, Room, roomCode, fingerprint, ROOM_PATTERN } from '../shared/room.js';
 import { createRoomFromInput } from '../shared/room-create.js';
 import { UserError,publicError } from '../shared/errors.js';
 import { securityConfig,adminAuthorized,emptyModeration,pruneModeration,applyModeration,disposition,inspectRoom,closedModeration } from '../shared/moderation.js';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const directory=env=>env.ROOMS.get(env.ROOMS.idFromName('__public_rooms_v1__'));
+const directoryPost=(env,path,data)=>directory(env).fetch(new Request('https://internal/'+path,{
+  method:'POST',body:JSON.stringify(data),
+}));
+
+async function limitRequest(request,env,url,staleRooms) {
+  const ip=request.headers.get('CF-Connecting-IP') || 'unknown';
+  if(!env.CATAN_RATE_LIMITER && env.BACKEND_ID==='cloudflare')return json({error:'请求限流配置尚未就绪。'},503);
+  try {
+    if(env.CATAN_RATE_LIMITER && !(await env.CATAN_RATE_LIMITER.limit({key:ip})).success)return json({error:RATE_LIMITED},429);
+    const create=url.pathname==='/api/rooms' && request.method==='POST';
+    const response=await directoryPost(env,'rate',{ip,create});
+    if(!response.ok)return response;
+    if(create)staleRooms.push(...((await response.json()).recheck || []));
+  } catch {return json({error:'限流服务暂不可用。'},503);}
+}
+
 export default {
   async fetch(request,env) {
     const url=new URL(request.url),origin=request.headers.get('Origin');
@@ -17,13 +33,14 @@ export default {
     const revision=env.BUILD_SHA||null;
     if(revision&&!/^[a-f0-9]{40}$/.test(revision))return json({error:'发布版本配置无效。'},503);
     const marker={ok:true,game:'catan-friends',backendId,siteEdition:edition,revision};
+    const staleRooms=[];
+    if(url.pathname.startsWith('/api/')){
+      const denied=await limitRequest(request,env,url,staleRooms);
+      if(denied)return denied;
+    }
     if(url.pathname==='/api/health')return json(marker);
     if(url.pathname==='/api/deployment')return json({...marker,publicOrigin:publicOrigin||null});
     if(url.pathname==='/api/security/contact')return edition==='cn'?json({error:'接口不存在。'},404):json(securityConfig(env));
-    if(url.pathname.startsWith('/api/')){
-      if(!env.CATAN_RATE_LIMITER && backendId==='cloudflare')return json({error:'请求限流配置尚未就绪。'},503);
-      if(env.CATAN_RATE_LIMITER){try{const result=await env.CATAN_RATE_LIMITER.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});if(!result.success)return json({error:'请求过于频繁，请稍后重试。'},429);}catch{return json({error:'限流服务暂不可用。'},503);}}
-    }
     if(url.pathname==='/api/connectivity/ws'){
       if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return json({error:'需要 WebSocket 连接。'},426);
       const [client,server]=Object.values(new WebSocketPair());server.accept();server.send(JSON.stringify(marker));server.close(1000,'Connectivity checked');return new Response(null,{status:101,webSocket:client});
@@ -48,6 +65,18 @@ export default {
     }
     if(url.pathname==='/api/rooms' && request.method==='POST'){
       const input=await request.text();if(input.length>8192)return json({error:'请求过大。'},400);
+      // Consult owning rooms outside the directory queue: persist() calls back
+      // into the directory. Practice does not depend on multiplayer availability.
+      if(staleRooms.length){
+        let practice;
+        try{practice=JSON.parse(input)?.practice===true;}catch{return json({error:'房间设置无效。'},400);}
+        if(!practice)try{
+          await Promise.all(staleRooms.map(async code=>{
+            const result=await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(new Request(url.origin+'/reconcile?code='+code));
+            if(!result.ok)throw Error('Directory reconciliation failed');
+          }));
+        }catch{return json({error:'房间列表暂不可用，请稍后重试。'},503);}
+      }
       for(let n=0;n<8;n++){
         const code=roomCode(),response=await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(new Request(url.origin+'/create?code='+code,{method:'POST',body:input}));if(response.status!==409)return response;
       }
@@ -72,7 +101,13 @@ export class CatanRoom {
       try{
       const record=await ctx.storage.get('room');this.code=await ctx.storage.get('code');this.room=record?new Room(record,Date.now(),this.siteEdition):null;
       this.moderation=this.siteEdition==='cn'?null:pruneModeration(await ctx.storage.get('moderation')||emptyModeration());
-      if(this.room){if(this.siteEdition!=='cn')applyModeration(this.room,this.moderation);this.room.presence(this.online(),Date.now(),true);await this.persist();}
+      if(this.room){
+        if(this.siteEdition!=='cn')applyModeration(this.room,this.moderation);
+        const now=Date.now(), due=(this.room.nextWake()??Infinity)<=now;
+        this.room.presence(this.online(),now,true);
+        await this.persist();
+        if(due)this.broadcast();
+      }
       }catch{throw Error('ROOM_RECOVERY_FAILED');}
     });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}','{"type":"pong"}'));
@@ -86,7 +121,7 @@ export class CatanRoom {
   async persist(){
     if(!this.room)return;
     const moderation=this.siteEdition==='cn'?null:this.room.record.closed?closedModeration(this.moderation||emptyModeration()):this.moderation;
-    let next=this.room.deadline();
+    let next=this.room.nextWake();
     const expiry=this.moderation?.audit.filter(event=>!event.held).reduce((min,event)=>Math.min(min,event.expiresAt),Infinity);
     if(Number.isFinite(expiry))next=Math.min(next??Infinity,expiry);
     if(!this.room.record.closed && this.peers().length){const wake=Date.now()+(this.room.nextBot()?900:30000);next=next===null?wake:Math.min(next,wake);}
@@ -105,7 +140,10 @@ export class CatanRoom {
     if(this.code){
       const summary=this.room.summary(this.code);
       // A directory outage must not roll back an already persisted authoritative command.
-      try{const response=await directory(this.env).fetch(new Request('https://internal/directory',{method:'POST',body:JSON.stringify({code:this.code,summary,revision:this.room.record.revision})}));if(!response.ok)throw Error('Directory unavailable');}catch{console.error('DIRECTORY_UPDATE_FAILED');try{await this.ctx.storage.setAlarm(Math.max(Date.now()+1,Math.min(this.room.deadline()??Infinity,Date.now()+30000)));}catch{console.error('DIRECTORY_RETRY_FAILED');}}
+      try{const response=await directoryPost(this.env,'directory',{
+        code:this.code,summary,revision:this.room.record.revision,
+        active:!this.room.record.closed && !this.room.record.practice,expiresAt:this.room.deadline(),
+      });if(!response.ok)throw Error('Directory unavailable');}catch{console.error('DIRECTORY_UPDATE_FAILED');try{await this.ctx.storage.setAlarm(Math.max(Date.now()+1,Math.min(next??Infinity,Date.now()+30000)));}catch{console.error('DIRECTORY_RETRY_FAILED');}}
     }
   }
   async check(){
@@ -114,26 +152,68 @@ export class CatanRoom {
       const before=structuredClone(this.room.record);
       // Reads also reconcile socket leases. Otherwise a delayed alarm followed
       // by a list refresh could cancel the only alarm while hostConnected stayed true.
-      this.room.presence(this.online(),Date.now(),true);
-      try{await this.persist();}catch(error){this.room.record=before;throw error;}
-      if(before.hostConnected!==this.room.record.hostConnected || this.room.record.closed)this.broadcast();
+      const now=Date.now(), due=(this.room.nextWake()??Infinity)<=now;
+      try{
+        this.room.presence(this.online(),now,true);
+        await this.persist();
+      }catch(error){this.room.record=before;throw error;}
+      if(due || before.revision!==this.room.record.revision || before.hostConnected!==this.room.record.hostConnected || this.room.record.closed)this.broadcast();
     }
     return this.room && !this.room.record.closed;
   }
   fetch(request){return this.serial(async()=>{
     try{
       const url=new URL(request.url);
-      if(url.pathname==='/directory'){
-        if(request.method==='POST'){
-          const {code,summary,revision}=await request.json();if(!ROOM_PATTERN.test(code))return json({error:'Invalid code'},400);
-          const key='entry:'+code,old=await this.ctx.storage.get(key);
-          if(!old || revision>=old.revision)await this.ctx.storage.put(key,{revision,summary});return json({ok:true});
+      if(url.pathname==='/rate'){
+        const {ip,create}=await request.json(), now=Date.now();
+        const key='rate:'+ip, storage=this.ctx.storage;
+        const {allowed,rate}=admitRequest(await storage.get(key),create,now);
+        await storage.put(key,rate);
+        if(!this.rateAlarm){
+          if(await storage.getAlarm?.()==null)await storage.setAlarm(now+60_000);
+          this.rateAlarm=true;
         }
-        const entries=await this.ctx.storage.list({prefix:'entry:'});
+        if(!allowed)return json({error:RATE_LIMITED},429);
+        if(!create)return json({ok:true});
+        const entries=await storage.list({prefix:'entry:'});
+        const recheck=[...entries].filter(([,v])=>v.active===undefined || (v.expiresAt??Infinity)<=now)
+          .map(([key])=>key.slice(6)).slice(0,32);
+        return json({recheck});
+      }
+      if(url.pathname==='/reserve'||url.pathname==='/release'||url.pathname==='/directory'){
+        const storage=this.ctx.storage;
+        if(request.method==='POST'){
+          const {code,summary,revision,active,expiresAt,reservation}=await request.json();
+          if(!ROOM_PATTERN.test(code))return json({error:'Invalid code'},400);
+          const key='entry:'+code,old=await storage.get(key);
+          // All directory mutations run under this singleton's serial queue.
+          // One durable entry represents either a reservation or a synced room.
+          if(url.pathname==='/reserve'){
+            if(old)return json({error:'房间码冲突，请重试。'},409);
+            const entries=await storage.list({prefix:'entry:'});
+            if(entries.size>=activeRoomLimit(this.env.MAX_ACTIVE_ROOMS))return json({error:ROOM_FULL},503);
+            await storage.put(key,{active:true,reservation,expiresAt:Date.now()+60_000,revision:-1,summary:null});
+          } else if(url.pathname==='/release'){
+            if(reservation && old?.reservation===reservation)await storage.delete(key);
+          } else if(!old || revision>=old.revision || (old.active===undefined && revision===-1 && !active)){
+            if(active)await storage.put(key,{revision,summary,active,expiresAt});
+            else if(old)await storage.delete(key);
+          }
+          return json({ok:true});
+        }
+        const entries=await storage.list({prefix:'entry:'});
         const cursor=url.searchParams.get('cursor'),visible=[...entries].filter(([key,v])=>v.summary && (!cursor || key.slice(6)>cursor)),page=visible.slice(0,40);
         return json({codes:page.map(([key])=>key.slice(6)),nextCursor:visible.length>40?page.at(-1)[0].slice(6):null});
       }
       this.code ||= url.searchParams.get('code') || /^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\//.exec(url.pathname)?.[1];
+      if(url.pathname==='/reconcile'){
+        if(!this.room){
+          // An interrupted create may have reserved a slot before committing.
+          return directoryPost(this.env,'directory',{code:this.code,active:false,revision:-1});
+        }
+        if(!await this.check())await this.persist();
+        return json({ok:true});
+      }
       if(url.pathname==='/stationmaster'){
         if(this.siteEdition==='cn')return json({error:'接口不存在。'},404);
         if(!await adminAuthorized(request.headers.get('Authorization'),this.env))return json({error:'无站长权限或尚未配置。'},403);
@@ -150,7 +230,19 @@ export class CatanRoom {
       if(url.pathname==='/create'){
         if(this.room)return json({error:'房间码冲突，请重试。'},409);
         const raw=await request.text();if(raw.length>8192)throw new UserError('请求过大。');const room=await createRoomFromInput(JSON.parse(raw),Date.now(),this.siteEdition);
-        this.room=room;try{await this.persist();}catch(error){this.room=null;throw error;}return json({code:this.code},201);
+        const slot={code:this.code,reservation:crypto.randomUUID()};
+        if(!room.record.practice){
+          const reserved=await directoryPost(this.env,'reserve',slot);
+          if(!reserved.ok)return reserved;
+        }
+        this.room=room;
+        try{await this.persist();}
+        catch(error){
+          this.room=null;
+          if(!room.record.practice)await directoryPost(this.env,'release',slot);
+          throw error;
+        }
+        return json({code:this.code},201);
       }
       if(!await this.check()){
         if(this.room?.record.closed && request.headers.get('Upgrade')?.toLowerCase()==='websocket'){
@@ -190,9 +282,19 @@ export class CatanRoom {
   webSocketClose(ws){return this.serial(async()=>{if(!this.room)return;const before=structuredClone(this.room.record);try{this.room.presence(this.online(ws));await this.persist();}catch{this.room.record=before;throw Error('ROOM_PRESENCE_COMMIT_FAILED');}this.broadcast();});}
   webSocketError(ws){ws.close(1011,'Connection error');return this.webSocketClose(ws);}
   alarm(){return this.serial(async()=>{
-    if(!this.room)return;
+    if(!this.room){
+      const storage=this.ctx.storage, now=Date.now();
+      this.rateAlarm=false;
+      const rates=await storage.list({prefix:'rate:'});
+      for(const [key,rate] of rates){
+        if(Math.max(rate.until,rate.createUntil||0)<=now)await storage.delete(key);
+        else this.rateAlarm=true;
+      }
+      if(this.rateAlarm)await storage.setAlarm(now+60_000);
+      return;
+    }
     if(this.siteEdition!=='cn')this.moderation=pruneModeration(this.moderation||emptyModeration());
     for(const ws of this.ctx.getWebSockets())if(ws.readyState===1){if(!ws.deserializeAttachment()?.id && Date.now()-(ws.deserializeAttachment()?.createdAt??0)>=10000)ws.close(1008,'Authentication required');else if(ws.deserializeAttachment()?.id && Date.now()-this.seen(ws)>=90000)ws.close(4000,'Heartbeat timeout');}
-    const before=structuredClone(this.room.record);try{this.room.presence(this.online(),Date.now(),true);if(!this.room.record.closed && this.peers().length && this.room.nextBot())this.room.tick();await this.persist();}catch{this.room.record=before;throw Error('ROOM_ALARM_COMMIT_FAILED');}this.broadcast();
+    const before=structuredClone(this.room.record);try{this.room.presence(this.online(),Date.now(),true);if(before.revision===this.room.record.revision && !this.room.record.closed && this.peers().length && this.room.nextBot())this.room.tick();await this.persist();}catch{this.room.record=before;throw Error('ROOM_ALARM_COMMIT_FAILED');}this.broadcast();
   });}
 }

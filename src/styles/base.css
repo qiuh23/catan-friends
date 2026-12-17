@@ -176,7 +176,7 @@
   :is(.brand-mark, .piece-stock, .resource-card, .game-goal, .development-hand, .port-detail) .icon {
     --icon-size: var(--icon-toolbar);
   }
-  :is(.chat-empty, .hand-empty, .exchange-empty) .icon { --icon-size: var(--icon-empty); }
+  .chat-empty .icon, :is(.hand-empty, .exchange-empty) .icon { --icon-size: var(--icon-empty); }
 
   @media (max-width: 950px) {
     .connection { font-size: 11px; }

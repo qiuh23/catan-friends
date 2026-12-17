@@ -356,6 +356,12 @@ export function act(source, actorId, action, fixtureRandom) {
     present(g,'robber',actorId,`${p.name} 移动了强盗。`,[{kind:'tile',id:action.tile}]);
     if (victims(g).length) g.phase = 'steal'; else finishRobber(g);
   } else if (type === 'steal') {
+    // A restored steal step may no longer have an eligible victim.
+    if (g.phase === 'steal' && !sites.victims.length) {
+      finishRobber(g);
+      victory(g);
+      return g;
+    }
     requireRule(sites.victims.includes(action.victim),'只能从相邻且有资源的对手处抽取一张牌。');
     const victim = g.players.find(v => v.id === action.victim), cards = RESOURCES.flatMap(r => Array(victim.hand[r]).fill(r));
     const r = cards[randomIndex(cards.length,random)]; victim.hand[r]--; p.hand[r]++; log(g,`${p.name} 从 ${victim.name} 手中抽取了一张资源牌。`); present(g,'steal',actorId,`${p.name} 从 ${victim.name} 手中抽取了一张资源牌。`,[{kind:'tile',id:g.robber}]); finishRobber(g);
@@ -516,4 +522,19 @@ export function botAction(g, id) {
   }
   if(g.deck.length && afford(p.hand,COSTS.development)) return {type:'buyDevelopment'};
   return {type:'endTurn'};
+}
+
+// Server-only choices. Run these through act() so costs, public events, awards,
+// private random draws and paired-turn handoff follow the usual rules.
+export function timeoutActions(game, actors) {
+  const commands = [];
+  for (const actor of new Set(actors)) {
+    if (game.phase === 'discard' ? !game.discards[actor] : actor !== game.players[game.turn]?.id) continue;
+    let action;
+    if (game.phase === 'action') action = { type: 'endTurn' };
+    else if (game.phase === 'robber') action = { type: 'moveRobber', tile: robberSites(game)[0] };
+    else action = botAction(game, actor);
+    if (action) commands.push({ actor, action });
+  }
+  return commands;
 }

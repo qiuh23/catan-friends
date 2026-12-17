@@ -1,6 +1,8 @@
 import {updateSceneClock, projectSceneClock} from './scene-clock.js';
 import { siteEdition, assignNickname, NICKNAMES, rejectCommunication, validateNicknameInput } from './site-policy.js';
-import { createGame, addPlayer, act, viewFor, botAction, afford, total, ruleProfile, optionsForPlayers, appendGameLog } from './game.js';
+import { turnSetting, syncTurnClock, turnWake, projectTurnClock } from './turn-clock.js';
+export { DISCONNECT_GRACE_MS, RECONNECT_MIN_MS } from './turn-clock.js';
+import { timeoutActions, createGame, addPlayer, act, viewFor, botAction, afford, total, ruleProfile, optionsForPlayers, appendGameLog } from './game.js';
 import { createRandomStream, validRandomStream } from './random.js';
 import { UserError } from './errors.js';
 import { CHAT_DAYS, CHAT_LIMIT, DAY } from './moderation.js';
@@ -8,8 +10,15 @@ export const ROOM_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
 export const HOST_RETENTION = 30 * 60 * 1000;
 export const PAUSE_RETENTION = 4 * 60 * 60 * 1000;
 export const PRACTICE_RETENTION = 10 * 60 * 1000;
-// Compatibility export only: activity age no longer determines room lifetime.
-export const ROOM_TTL = 48 * 60 * 60 * 1000;
+export const DEFAULT_MAX_ACTIVE_ROOMS = 20;
+export const CREATE_ROOM_RATE_LIMIT = 20;
+export const API_RATE_LIMIT = 120;
+export const ROOM_FULL = '当前房间已满，请稍后再试。';
+export const RATE_LIMITED = '请求过于频繁，请稍后再试。';
+export function activeRoomLimit(value) {
+  const limit = Number(value);
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_MAX_ACTIVE_ROOMS;
+}
 export function roomCode() {
   const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n%alphabet.length]).join('');
@@ -35,6 +44,8 @@ export class Room {
     for(let i=0;i<r.chat.length;i++){r.chat[i].sentAt ??= r.updatedAt ?? now;r.chat[i].seq ??= i+1;}
     r.chat=this.chatHistory(now);
     r.visibility ||= 'private';r.practice=!!r.practice;r.paused=!!r.paused;
+    r.turnSeconds=turnSetting(r.turnSeconds,r.practice);
+    if(!r.turnTimer)syncTurnClock(r,undefined,now);
     r.createdAt ??= r.updatedAt ?? now;r.hostSeenAt ??= r.updatedAt ?? now;
     r.hostConnected=!!r.hostConnected;r.hostOfflineAt ??= r.hostConnected ? null : (r.updatedAt ?? now);
     r.pauseOfflineAt ??= null;r.revoked ||= [];
@@ -79,7 +90,29 @@ export class Room {
       if(r.paused && !r.practice && r.pauseOfflineAt===null)r.pauseOfflineAt=r.hostOfflineAt;
     }
     updateSceneClock(r,recover&&!online.length?Math.min(now,r.hostSeenAt??now):now,online);
-    this.expire(now);
+    if(!this.expire(now))this.advanceTimers(now);
+  }
+  nextWake() {
+    const times=[this.deadline(),turnWake(this.record)].filter(Number.isFinite);
+    return times.length ? Math.min(...times) : null;
+  }
+  runDefaults(actors) {
+    const r=this.record;
+    const commands=timeoutActions(r.game,actors);
+    if(!commands.length)throw new UserError('当前没有可代为执行的操作。');
+    for(const {actor,action} of commands)r.game=this.gameAction(r.game,actor,action);
+  }
+  advanceTimers(now=Date.now()) {
+    const r=this.record;
+    if(r.closed)return false;
+    syncTurnClock(r,this.online,now);
+    const due=r.turnTimer?.actors.filter(c=>c.deadlineAt!==null && c.deadlineAt<=now);
+    if(!due?.length)return false;
+    this.runDefaults(due.map(c=>c.id));
+    r.revision++;r.updatedAt=now;
+    syncTurnClock(r,this.online,now);
+    updateSceneClock(r,now,this.online);
+    return true;
   }
   expire(now=Date.now()) {
     const until=this.deadline();
@@ -161,10 +194,15 @@ export class Room {
     if(message.revision!==r.revision)throw new UserError('棋盘已更新，请按最新状态重试。');
     const host=r.hostId===id;
     if(a.type==='start' && this.online && g.players.some(p=>!p.bot && !this.online.includes(p.id)))throw new UserError('请等待所有真人玩家在线并准备后再开局。');
-    if(['addBot','removeBot','rematch','kick','transferHost','configure','setOptions','close','pause','resume'].includes(a.type) && !host)throw new UserError('只有房主可以执行此操作。');
+    if(['addBot','removeBot','rematch','kick','transferHost','configure','setOptions','close','pause','resume','resolveDisconnected'].includes(a.type) && !host)throw new UserError('只有房主可以执行此操作。');
     if(r.paused && !['chat','leave','close','resume','transferHost'].includes(a.type))throw new UserError('房主已暂停对局，请等待恢复。');
     if(a.type==='close'){this.close(undefined,now);return {type:'ack',id:message.id,ok:true};}
-    if(a.type==='pause'){
+    if(a.type==='resolveDisconnected'){
+      const actors=projectTurnClock(r,now).disconnectIntervention;
+      if(!actors || !this.online?.includes(id) || actors.some(actor=>this.online.includes(actor)))
+        throw new UserError('只能在不限时对局中为断线保护已结束的玩家执行默认动作。');
+      this.runDefaults(actors);
+    } else if(a.type==='pause'){
       if(['lobby','finished'].includes(g.phase))throw new UserError('只有进行中的对局可以暂停。');
       r.paused=true;r.pauseOfflineAt=null;
     } else if(a.type==='resume'){r.paused=false;r.pauseOfflineAt=null;
@@ -179,7 +217,9 @@ export class Room {
     } else if(a.type==='configure' || a.type==='setOptions'){
       if(g.phase!=='lobby')throw new UserError('只能在开局前修改房间设置。');
       if(a.visibility!==undefined && !['public','private'].includes(a.visibility))throw new UserError('房间可见性无效。');
+      const seconds=a.turnSeconds===undefined ? r.turnSeconds : turnSetting(a.turnSeconds,r.practice);
       r.game=a.options===undefined ? g : this.gameAction(g,id,{type:'setOptions',options:a.options});
+      r.turnSeconds=seconds;
       if(a.visibility!==undefined)r.visibility=a.visibility;r.game.players.forEach(p=>{p.ready=p.bot;});
     } else if(a.type==='addBot'){
       const nickname=this.siteEdition==='cn'?assignNickname(g.players):null;
@@ -188,6 +228,7 @@ export class Room {
       if(g.phase!=='finished')throw new UserError('本局结束后才能重新开局。');
       const next=createGame(g.options);for(const p of g.players){addPlayer(next,p.id,p.name,p.bot);if(p.nicknameId)Object.assign(next.players.at(-1),{nicknameId:p.nicknameId,...(p.nicknameBadge?{nicknameBadge:p.nicknameBadge}:{})});}next.hostId=r.hostId;r.random=next.random;delete next.random;r.game=next;
     } else r.game=this.gameAction(g,id,a);
+    syncTurnClock(r,this.online,now);
     updateSceneClock(r,now,this.online);
     r.revision++;r.updatedAt=now;r.receipts.push({actor:id,id:message.id});r.receipts=r.receipts.slice(-256);
     return {type:'ack',id:message.id,ok:true};
@@ -207,12 +248,12 @@ export class Room {
     const action=botAction(g,p.id);return action ? {actor:p.id,action} : null;
   }
   tick(now=Date.now()) {
-    this.assertOpen(now);const next=this.nextBot();if(!next)return false;
-    this.record.game=this.gameAction(this.record.game,next.actor,next.action);this.record.revision++;this.record.updatedAt=now;updateSceneClock(this.record,now,this.online);return true;
+    this.assertOpen(now);if(this.advanceTimers(now))return true;const next=this.nextBot();if(!next)return false;
+    this.record.game=this.gameAction(this.record.game,next.actor,next.action);this.record.revision++;this.record.updatedAt=now;syncTurnClock(this.record,this.online,now);updateSceneClock(this.record,now,this.online);return true;
   }
   metadata(now=Date.now()) {
     const r=this.record;if(r.closed)return {closed:true,closeReason:r.closeReason,serverNow:now};
-    return {siteEdition:this.siteEdition,hostId:r.hostId,visibility:r.visibility,practice:r.practice,paused:r.paused,sceneClock:projectSceneClock(r,now),closed:false,minPlayers:r.game.phase==='lobby'?3:ruleProfile(r.game).minPlayers,maxPlayers:r.game.phase==='lobby'?6:ruleProfile(r.game).maxPlayers,expiresAt:this.deadline(),retentionReason:r.practice?'practice':r.paused?'paused':'host-offline',serverNow:now};
+    return {...projectTurnClock(r,now),siteEdition:this.siteEdition,hostId:r.hostId,visibility:r.visibility,practice:r.practice,paused:r.paused,sceneClock:projectSceneClock(r,now),closed:false,minPlayers:r.game.phase==='lobby'?3:ruleProfile(r.game).minPlayers,maxPlayers:r.game.phase==='lobby'?6:ruleProfile(r.game).maxPlayers,expiresAt:this.deadline(),retentionReason:r.practice?'practice':r.paused?'paused':'host-offline',serverNow:now};
   }
   summary(code,now=Date.now()) {
     const r=this.record;if(r.closed || r.practice || r.visibility!=='public')return null;
@@ -226,4 +267,17 @@ export class Room {
     const renameRemaining=this.siteEdition==='cn' || this.moderation?.names?.[id] ? 0 : view.renameRemaining;
     return {type:'state',revision:this.record.revision,state:{...view,renameRemaining,room:this.metadata(now),players:view.players.map(p=>({...p,online:p.bot || online.includes(p.id)})),chat:this.chatHistory(now),chatSequence:this.record.chatSequence}};
   }
+}
+
+// Independent one-minute windows. Counting denied creates towards the API
+// budget also bounds a client repeatedly trying a full directory.
+export function admitRequest(previous, create, now) {
+  const rate = previous || {};
+  if (!(rate.until > now)) { rate.until = now + 60_000; rate.api = 0; }
+  if (++rate.api > API_RATE_LIMIT) return { rate, allowed: false };
+  if (create) {
+    if (!(rate.createUntil > now)) { rate.createUntil = now + 60_000; rate.creates = 0; }
+    if (++rate.creates > CREATE_ROOM_RATE_LIMIT) return { rate, allowed: false };
+  }
+  return { rate, allowed: true };
 }

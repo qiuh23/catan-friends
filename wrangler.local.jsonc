@@ -32,6 +32,7 @@
   },
   "vars": {
     "STATE_SCHEMA": "3",
+    "MAX_ACTIVE_ROOMS": "20",
     "REPORT_CONTACT": "qiutian0808@163.com",
     "MODERATION_RETENTION_DAYS": "90",
     "BACKEND_ID": "local",

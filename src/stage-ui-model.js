@@ -186,3 +186,24 @@ export function projectStage({state, workspace, status, pendingSubmission}) {
     selectedBuild: w.buildKind || '', placingInfo, placingMode: placingInfo?.mode || '',
   };
 }
+
+// Measure from the server sample, independent of the client's wall-clock offset.
+// During simultaneous discards, prioritize my own deadline, then the next due.
+export function stageCountdown(state, receivedAt, now = Date.now()) {
+  const room = state?.room, actors = room?.turnTimer?.actors;
+  if (!actors?.length) return null;
+  const at = room.serverNow + Math.max(0, now - receivedAt);
+  const clocks = actors.map(c => {
+    const grace = c.offline ? (c.graceDeadlineAt ?? at + c.graceRemainingMs) - at : 0;
+    const remaining = c.deadlineAt != null ? c.deadlineAt - at
+      : c.remainingMs == null ? null : c.remainingMs + Math.min(0, grace);
+    return {
+      id: c.id, name: state.players.find(p => p.id === c.id)?.name,
+      grace: Math.ceil(Math.max(0, grace) / 1000),
+      seconds: remaining == null ? null : Math.ceil(Math.max(0, remaining) / 1000),
+    };
+  });
+  const primary = clocks.find(c => c.id === state.me) ||
+    clocks.sort((a, b) => (a.seconds + a.grace) - (b.seconds + b.grace))[0];
+  return {primary, protectedPlayers: clocks.filter(c => c.grace > 0)};
+}

@@ -31,15 +31,16 @@ export function remainingTime(expiresAt,serverNow,receivedAt,now=Date.now()) {
 // Destinations are fixed, server-specific and never copy room queries or tokens.
 export function gameLobbyURL(backendId) {return lobbyOrigins[backendId]||null;}
 export function mergeRoomPages(current,next) {return [...new Map([...current,...next].map(room=>[room.code,room])).values()];}
-export function safeReturnDescription({lobby,host,practice=false,paused=false,target='首页'}) {
-  if(target==='游戏大厅')return '仅暂时返回游戏大厅，当前房间与座位保留，稍后可通过首页继续或原链接回来；若要放弃座位请使用「退出房间」。';
-  const retention=practice?'练习房离线后保留 10 分钟。':paused?'本次暂停首次离线起固定保留最多 4 小时，重连不延长截止时间。':host?'你是房主。最后一个连接离线后，房间保留 30 分钟。':'房主最后一个连接离线后，房间保留 30 分钟。';
-  const seatHint=lobby&&host?'若要放弃座位，请先转交房主，再使用「退出房间」。':'若要放弃座位，请使用「退出房间」。';
-  return `仅暂时返回${target}，当前房间与座位保留，稍后可通过首页「继续」或原链接回来。${seatHint}${retention}`;
+export const retentionRules = '普通房房主离线后保留 30 分钟，暂停房自首次离线起最多保留 4 小时，练习房离线后保留 10 分钟。';
+const retainedSeat = '房间与座位保留，本机恢复凭据在房间到期或解散前有效。可在本机通过首页「继续」或原链接返回。';
+export function safeReturnDescription({lobby,host,target='首页'}) {
+  const seatHint = lobby
+    ? host ? '如需释放席位，请先转交房主，再点「退出房间」。' : '等待开局时，只有点「退出房间」才会释放席位。'
+    : '开局后点「退出房间」也只会暂离。';
+  return `暂时返回${target}。${retainedSeat}${seatHint}${retentionRules}暂停期间重连不延长保留期限。`;
 }
-export function leaveDescription({lobby,host,practice=false,paused=false}) {
+export function leaveDescription({lobby,host}) {
   if(lobby&&host)return '请先转交房主，再退出房间。若要结束整间房，请使用「解散房间」。';
-  if(lobby)return '退出将释放席位并清除本机恢复记录，原身份将失效。';
-  const retention=practice?'练习房离线后保留 10 分钟。':paused?'本次暂停首次离线起固定保留最多 4 小时。':'';
-  return `退出将离桌并清除本机快捷恢复记录。${retention}`;
+  if(lobby)return '等待开局时退出将释放席位并清除本机恢复凭据，原身份将失效。';
+  return `已开局，退出仅暂离并返回首页。${retainedSeat}${retentionRules}`;
 }

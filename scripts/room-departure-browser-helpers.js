@@ -24,7 +24,7 @@ export async function returnFromRoom(page) {
   await link.click();
   await confirm.getByRole('heading', {name:goesToLobby ? '返回游戏大厅？' : '返回首页', exact:true}).waitFor();
   if (goesToLobby) {
-    await confirm.getByText('仅暂时返回游戏大厅，当前房间与座位保留，稍后可通过首页继续或原链接回来；若要放弃座位请使用「退出房间」。', {exact:true}).waitFor();
+    await confirm.getByText(/暂时返回游戏大厅.*房间与座位保留.*本机恢复凭据/).waitFor();
   } else {
     await confirm.getByText(/房间与座位保留/).waitFor();
   }

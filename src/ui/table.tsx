@@ -1,9 +1,9 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import { QualityChoice } from "./quality";
 import { RESOURCES, LABELS, total } from "../../shared/board.js";
 import { COSTS, DEV_NAMES, SHORT_LABELS, tradeRatio } from "../../shared/game.js";
 import { buildAvailability, buildNames, tradeRestriction } from "../commerce.js";
-import { playableDevelopment } from "../stage-ui-model.js";
+import { playableDevelopment, stageCountdown } from "../stage-ui-model.js";
 import { portOwners } from "../ports.js";
 import { rulesLabel, remainingTime } from "../room-ui.js";
 import { Icon, Button, ResourceArt, Die, initial, playerStyle, LobbyReturnChip, RoomCodeChip } from "./primitives";
@@ -53,22 +53,23 @@ export function StageTools({ model: m }: { model: RoomModel }) {
       <div className="stage-utilities">
         <Button id="stage-menu-toggle" action="toggleStageMenu" className="stage-icon-btn"
           aria-haspopup="menu" aria-expanded={m.stageMenuOpen} aria-controls="stage-menu"
-          aria-label={unread ? `更多对局工具，${unread} 条未读消息` : "更多对局工具"}
+          aria-label="更多对局工具"
           title="更多对局工具">
           <Icon name="menu" />
-          {unread > 0 && <span className="chat-unread" aria-hidden="true">{unreadBadge}</span>}
           {paused && <span className="paused-dot" role="img" aria-label="对局已暂停" title="对局已暂停" />}
         </Button>
+        {!DOMESTIC && !m.domestic && (
+          <Button id="stage-chat-toggle" action="openChat" className="stage-icon-btn"
+            aria-label={unread ? `围桌聊聊，${unread} 条未读消息` : "围桌聊聊"} title="围桌聊聊"
+            aria-haspopup="dialog" aria-expanded={m.chatOpen} aria-controls={m.chatOpen ? "room-chat" : undefined}>
+            <Icon name="chat" />
+            {unread > 0 && <span className="chat-unread" aria-hidden="true">{unreadBadge}</span>}
+          </Button>
+        )}
         <div id="stage-menu" className="stage-menu" role="menu" aria-label="更多对局工具" hidden={!m.stageMenuOpen}>
           {s.phase !== "lobby" && showCode && (
             <Button action="copyRoomCode" className="menu-room-code" role="menuitem">
               <span>房间码 {m.publicCode}</span><Icon name={m.codeCopied ? "check" : "copy"} />
-            </Button>
-          )}
-          {!DOMESTIC && !m.domestic && (
-            <Button action="openChat" role="menuitem" aria-haspopup="dialog" aria-controls={m.chatOpen ? "room-chat" : undefined}>
-              <Icon name="chat" /><span>围桌聊聊</span>
-              {unread > 0 && <span className="menu-badge">{unreadBadge}</span>}
             </Button>
           )}
           {!DOMESTIC && !m.domestic && s.phase !== "lobby" && me && !me.bot && (
@@ -298,6 +299,43 @@ export function lobbyBlockerSummary(state: GameView, isHost: boolean) {
   return parts.join(" · ") || (isHost ? "全部就绪 · 可开始游戏" : "全部就绪 · 等待房主开始");
 }
 
+function Countdown({ model: m, protection = false }: { model: RoomModel; protection?: boolean }) {
+  const { room } = m.state;
+  const [now, setNow] = useState(Date.now);
+  const running = Boolean(room?.turnTimer && !room.paused && (
+    protection ? room.turnTimer.actors.some(c => c.graceDeadlineAt != null) : room.turnSeconds
+  ));
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [running]);
+  const clock = stageCountdown(m.state, m.receivedAt, now);
+  if (!clock) return null;
+  if (!protection) {
+    const { seconds } = clock.primary;
+    return <span role="timer" aria-live="off" className="turn-time" data-urgent={!room?.paused && seconds != null && seconds <= 10}>
+      {seconds == null ? "不限时" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
+    </span>;
+  }
+  const pending = room?.disconnectIntervention;
+  if (!clock.protectedPlayers.length && !pending?.length) return null;
+  return (
+    <div className="disconnect-bar">
+      {clock.protectedPlayers.length > 0 && <span role="timer" aria-live="off">
+        断线保护{room?.paused && "已暂停"} · {clock.protectedPlayers.map((c: {name: string; grace: number}) => `${c.name} ${c.grace}秒`).join("、")}
+      </span>}
+      {pending?.length && <>
+        <span>{m.state.players.filter(p => pending.includes(p.id)).map(p => p.name).join("、")} 仍离线</span>
+        {m.isHost && <div>
+          <Button action="resolveDisconnected" disabled={!m.canSubmit} className="primary">代为执行默认动作</Button>
+          <Button action="pauseGame" disabled={!m.canSubmit}>暂停等待</Button>
+        </div>}
+      </>}
+    </div>
+  );
+}
+
 export function Banner({ model: m }: { model: RoomModel }) {
   const s = m.state;
   if (s.phase === "lobby") {
@@ -358,12 +396,14 @@ export function Banner({ model: m }: { model: RoomModel }) {
             <span className="hub-score">{me.points}分<Icon name="chevronDown" /></span>
           )}
         </Button>
+        {!finished && <Countdown model={m} />}
         {paused && m.isHost ? (
           <Button action="resumeGame" className="task-shortcut" disabled={!m.canSubmitWhilePaused}>继续</Button>
         ) : !paused && task ? (
           <Button action="focusTask" className="task-shortcut" disabled={!m.canSubmit} title={m.submissionHint || task.title}>{s.phase === "discard" ? "去弃牌" : "去选择"}</Button>
         ) : finished && <Button action="openResult" className="task-shortcut">结算</Button>}
       </div>
+      {!finished && <Countdown model={m} protection />}
       {m.modelStatus && !m.modelStatus.hidden && (
         <div className="board-model-status" role="status" aria-live="polite">
           <span>{m.modelStatus.text}</span>
@@ -1016,7 +1056,7 @@ export function StageContent({ model: m }: { model: RoomModel }) {
         </fieldset>
         <div className="settings-grid">
           <Button action="invite"><Icon name="link" />邀请朋友</Button>
-          {!m.domestic && (
+          {!DOMESTIC && !m.domestic && (
             <Button action="report" className="text-button">
               <Icon name="shield" />隐私 / 举报
             </Button>
@@ -1030,6 +1070,7 @@ export function StageContent({ model: m }: { model: RoomModel }) {
   if (m.stagePanel === "result") return <ResultPanel model={m} />;
   return (
     <section id="decision-panel" tabIndex={-1} aria-label="当前操作">
+      {m.task && <Countdown model={m} />}
       <ActionPanel model={m} />
     </section>
   );

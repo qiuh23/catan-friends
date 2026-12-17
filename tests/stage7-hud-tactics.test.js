@@ -19,7 +19,7 @@ const compiled = buildSync({
     contents: `
       export { Banner, Hand, StageTools, lobbyBlockerSummary } from './src/ui/table.tsx';
       export { AwardPanel, awardGapText } from './src/ui/commerce.tsx';
-      export { EntryDialogs, GamePanel, ResultPanel, victoryBreakdown } from './src/ui/entry.tsx';
+      export { EntryDialogs, GamePanel, ResultPanel, victoryBreakdown, OptionsFields } from './src/ui/entry.tsx';
     `,
     resolveDir: process.cwd(),
   },
@@ -103,13 +103,13 @@ test('map notice fallback covers offscreen targets, absent placements and blocke
   assert.deepEqual(resolveBubbleFallback(blocked,true),{mode:'summary'});
 });
 
-test('chat preview anchors to a rendered chat action or the persistent overflow trigger', () => {
+test('chat preview uses only the visible chat trigger, never the overflow button', () => {
   const menu = {};
   const visible = {getClientRects: () => [{width:100}]};
   const hidden = {getClientRects: () => []};
   assert.equal(resolveChatTrigger(visible,menu),visible);
-  assert.equal(resolveChatTrigger(hidden,menu),menu);
-  assert.equal(resolveChatTrigger(null,menu),menu);
+  assert.equal(resolveChatTrigger(hidden,menu),null);
+  assert.equal(resolveChatTrigger(null,menu),null);
 });
 
 test('overflow is closed by default and separates host controls, badges and edition content', () => {
@@ -118,15 +118,16 @@ test('overflow is closed by default and separates host controls, badges and edit
   let html = render(StageTools,model);
   assert.match(html,/aria-haspopup="menu" aria-expanded="false" aria-controls="stage-menu"/);
   assert.match(html,/<div id="stage-menu"[^>]* hidden=""/);
-  assert.match(html,/aria-label="更多对局工具，3 条未读消息"/);
+  assert.match(html,/aria-label="围桌聊聊，3 条未读消息"/);
   assert.match(html,/<span class="chat-unread" aria-hidden="true">3<\/span>/);
   const utilities = html.slice(html.indexOf('class="stage-utilities"'),html.indexOf('id="stage-menu"'));
-  assert.deepEqual([...utilities.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]),['toggleStageMenu']);
+  assert.deepEqual([...utilities.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]),['toggleStageMenu','openChat']);
   const menu = html.slice(html.indexOf('id="stage-menu"'));
   assert.deepEqual([...menu.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]),[
-    'copyRoomCode','openChat','openLog','pauseGame','toggleSound','toggleFlat','openSettings','rules',
+    'copyRoomCode','openLog','pauseGame','toggleSound','toggleFlat','openSettings','rules',
   ]);
-  assert.match(menu,/围桌聊聊<\/span><span class="menu-badge">3/);
+  assert.match(utilities,/id="stage-chat-toggle"/);
+  assert.doesNotMatch(menu,/openChat|围桌聊聊/);
   assert.match(menu,/音效：开/);
   model.stageMenuOpen = true;
   model.state.room.paused = true;
@@ -143,6 +144,25 @@ test('overflow is closed by default and separates host controls, badges and edit
   assert.doesNotMatch(render(StageTools,model),/copyRoomCode/);
   assert.match(render(StageTools,{...model,flat:true}),/aria-label="当前 2D，视角：切至 3D"/);
   assert.match(render(StageTools,model),/aria-label="当前 3D，视角：切至 2D"/);
+});
+
+test('turn presets, paused time, offline protection and intervention render for the right seats', () => {
+  for (const [prefix,turnSeconds] of [['create',120],['room',90],['practice',0]]) {
+    const fields = renderToStaticMarkup(createElement(ui.exports.OptionsFields,{prefix,turnSeconds}));
+    assert.ok(fields.includes('id="'+prefix+'-turn-seconds"'));
+    assert.deepEqual([...fields.matchAll(/<option value="(\d+)"/g)].map(m=>Number(m[1])),[0,60,90,120,180]);
+    assert.ok(fields.includes('value="'+turnSeconds+'" selected=""'));
+  }
+  const model = roomModel({receivedAt: Date.now()});
+  const actor = {id:'p1',offline:true,remainingMs:61400,deadlineAt:null,graceRemainingMs:12400,graceDeadlineAt:null};
+  Object.assign(model.state.room,{paused:true,serverNow:5000,turnSeconds:120,turnTimer:{actors:[actor]}});
+  const frozen = render(Banner,model);
+  assert.match(frozen,/1:02/);
+  assert.match(frozen,/断线保护已暂停.*13秒/);
+  Object.assign(actor,{remainingMs:null,graceRemainingMs:0});
+  Object.assign(model.state.room,{paused:false,turnSeconds:0,disconnectIntervention:['p1']});
+  assert.match(render(Banner,model),/不限时.*代为执行默认动作.*暂停等待/);
+  assert.doesNotMatch(render(Banner,{...model,isHost:false}),/代为执行默认动作|暂停等待/);
 });
 
 test('the player panel presents public counters and all enabled awards together', () => {
@@ -370,6 +390,16 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
   $('#rules-dialog').close();
 
   const rect = (left,top,width,height) => ({left,top,width,height,right:left+width,bottom:top+height});
+  const chatTrigger = $('#stage-chat-toggle');
+  chatTrigger.getClientRects = () => [rect(650,12,38,38)];
+  chatTrigger.getBoundingClientRect = () => rect(650,12,38,38);
+  click(chatTrigger);
+  assert.equal(menu.hidden,true);
+  assert.equal($('#room-chat').style.top,'58px');
+  dispatch('keydown',$('#chat-input'),{key:'Escape'});
+  assert.equal($('#room-chat'),null);
+  assert.equal(document.activeElement,chatTrigger);
+
   for(const [selector,bounds] of [
     ['#board',rect(0,0,800,600)],['#play-dock',rect(240,546,400,48)],['.hand-tray',rect(240,500,400,40)],
   ]) $(selector).getBoundingClientRect = () => bounds;
