@@ -4,7 +4,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {readableHeight} from '../src/visuals/terrain-readability.js';
 
-const root=new URL('../public/assets/v10/catan/variants/',import.meta.url);
+const root=new URL('../public/assets/v11/catan/variants/',import.meta.url);
 const loader=configureGLTFLoader(new GLTFLoader());
 const targets={forest:1.18,wheat:1.20,sheep:1.55,ore:1.50,clay:1.50,desert:1.30};
 const normals=Array.from({length:6},(_,i)=>[Math.cos(i*Math.PI/3),Math.sin(i*Math.PI/3)]);

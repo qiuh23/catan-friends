@@ -110,7 +110,7 @@ export class ProgressiveTerrain {
       if(part.status==='ready')tiles+=part.tiles?.length||0;
       else if(part.status==='failed')failed++;else pending++;
     }
-    return {version:10,tier:this.models.terrainTier,tiles,total:this.board?.tiles.length||0,ports:this.parts.get(PIER_URL)?.status==='ready',pending,failed};
+    return {version:11,tier:this.models.terrainTier,tiles,total:this.board?.tiles.length||0,ports:this.parts.get(PIER_URL)?.status==='ready',pending,failed};
   }
   dispose(){
     for(const fade of [...this.fades])this.finish(fade);

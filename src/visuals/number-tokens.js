@@ -30,6 +30,18 @@ function diskGeometry(){
   return geometry;
 }
 
+// Keep reflected highlights on the porcelain below the HDR bloom threshold.
+// A low, texture-matched fill on the printed face retains ink contrast at night.
+function porcelain(parameters){
+  const material=new THREE.MeshPhysicalMaterial(parameters);
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight/=max(1.,max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b));
+      #include <opaque_fragment>`);
+  };
+  return material;
+}
+
 function sharedTokenAssets(assets){
   const {geometries,materials}=assets;
   if(geometries['number-disk'])return;
@@ -42,9 +54,9 @@ function sharedTokenAssets(assets){
   geometries['number-rim']=new THREE.RingGeometry(.274,.296,segments).rotateX(-Math.PI/2);
   geometries['number-shadow']=new THREE.PlaneGeometry(.76,.76).rotateX(-Math.PI/2);
   geometries['number-face']=new THREE.CircleGeometry(.272,segments).rotateX(-Math.PI/2);
-  materials.set('number-disk',new THREE.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.04}));
-  materials.set('number-brass',new THREE.MeshStandardMaterial({color:'#c9a24e',roughness:.34,metalness:.42}));
-  materials.set('number-rim',new THREE.MeshStandardMaterial({color:'#b52a1b',roughness:.24,metalness:.04}));
+  materials.set('number-disk',porcelain({vertexColors:true,clearcoat:.58,clearcoatRoughness:.16,roughness:.34,metalness:.02}));
+  materials.set('number-brass',new THREE.MeshStandardMaterial({color:'#cfa552',roughness:.26,metalness:.78}));
+  materials.set('number-rim',porcelain({color:'#b52a1b',clearcoat:.65,clearcoatRoughness:.16,roughness:.22}));
   const map=canvasTexture(assets,'number-shadow',128,c=>{
     const gradient=c.createRadialGradient(64,64,39,64,64,64);
     gradient.addColorStop(0,'rgba(26, 20, 14, 0.30)');
@@ -82,9 +94,24 @@ function faceMaterial(assets,number,anisotropy){
         c.beginPath();c.arc(128+(i-(dots-1)/2)*28,194,9.5,0,Math.PI*2);c.fill();
       }
     });
-    map.anisotropy=Math.min(8,anisotropy);
-    assets.materials.set(key,new THREE.MeshBasicMaterial({
-      map,toneMapped:false,depthTest:true,depthWrite:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+    const bumpMap=canvasTexture(assets,`number-deboss:${number}`,256,c=>{
+      c.fillStyle='#eeeeee';c.fillRect(0,0,256,256);
+      c.textAlign='center';c.textBaseline='middle';
+      c.font='800 124px "Noto Serif SC","Songti SC",Georgia,serif';
+      c.lineJoin='round';c.strokeStyle='#a6a6a6';c.lineWidth=4;
+      c.strokeText(String(number),128,108);
+      c.fillStyle='#484848';c.fillText(String(number),128,108);
+      const dots=6-Math.abs(7-number);
+      for(let i=0;i<dots;i++){
+        c.beginPath();c.arc(128+(i-(dots-1)/2)*28,194,9.5,0,Math.PI*2);c.stroke();c.fill();
+      }
+    });
+    bumpMap.colorSpace=THREE.NoColorSpace;
+    map.anisotropy=bumpMap.anisotropy=Math.min(8,anisotropy);
+    assets.materials.set(key,porcelain({
+      map,bumpMap,bumpScale:.008,roughness:.92,metalness:0,specularIntensity:.14,envMapIntensity:.22,
+      color:0xd2d2d2,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.52,
+      depthTest:true,depthWrite:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     }));
   }
   return assets.materials.get(key);
@@ -121,6 +148,7 @@ function faceThroughMaterial(assets,number,anisotropy){
 
 function markToken(mesh,part){
   mesh.name=part;
+  if(part==='number-shadow'||part==='number-face-through')mesh.userData.gtaoIgnore=true;
   mesh.userData.ignoreOcclusion=true;mesh.raycast=skipRaycast;
   return mesh;
 }

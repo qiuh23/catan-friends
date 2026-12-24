@@ -1,0 +1,331 @@
+{
+  "schema": 2,
+  "version": "v11",
+  "format": "glTF 2.0 binary",
+  "units": "board world units",
+  "up_axis": "Y",
+  "blender": "5.3.0",
+  "source_generator": "scripts/build-ports-robber-v11.py",
+  "pbr": true,
+  "textures": [
+    "albedo",
+    "orm",
+    "normal"
+  ],
+  "assets": [
+    {
+      "id": "port_any",
+      "file": "models/port_any.glb",
+      "triangles": 1306,
+      "primitives": 2,
+      "nodes": [
+        "port_any_static",
+        "port_any_windows"
+      ],
+      "bounds_min_xyz": [
+        -0.26899999380111694,
+        0.0,
+        -0.4259999990463257
+      ],
+      "bounds_max_xyz": [
+        0.286550372838974,
+        0.4000000059604645,
+        0.4259999990463257
+      ],
+      "dimensions_xyz": [
+        0.5555503368377686,
+        0.4000000059604645,
+        0.8519999980926514
+      ],
+      "bytes": 123572,
+      "sha256": "a833462644138c7ae51099f4f0d82368a3473d599cbccccbaed778b52f48bd0d",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "forward": [
+        1,
+        0,
+        0
+      ],
+      "placement_y": 0.02
+    },
+    {
+      "id": "port_wood",
+      "file": "models/port_wood.glb",
+      "triangles": 1536,
+      "primitives": 1,
+      "nodes": [
+        "port_wood_static"
+      ],
+      "bounds_min_xyz": [
+        -0.2585600018501282,
+        0.0,
+        -0.4259999990463257
+      ],
+      "bounds_max_xyz": [
+        0.26361000537872314,
+        0.36399999260902405,
+        0.4259999990463257
+      ],
+      "dimensions_xyz": [
+        0.5221700072288513,
+        0.36399999260902405,
+        0.8519999980926514
+      ],
+      "bytes": 114128,
+      "sha256": "bb7a048b17edf74895a5ddfa90683f78cd211a4fb697a8b79a1f9dc558a21660",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "forward": [
+        1,
+        0,
+        0
+      ],
+      "placement_y": 0.02
+    },
+    {
+      "id": "port_brick",
+      "file": "models/port_brick.glb",
+      "triangles": 1162,
+      "primitives": 1,
+      "nodes": [
+        "port_brick_static"
+      ],
+      "bounds_min_xyz": [
+        -0.2585600018501282,
+        0.0,
+        -0.4259999990463257
+      ],
+      "bounds_max_xyz": [
+        0.26361000537872314,
+        0.328000009059906,
+        0.4259999990463257
+      ],
+      "dimensions_xyz": [
+        0.5221700072288513,
+        0.328000009059906,
+        0.8519999980926514
+      ],
+      "bytes": 101648,
+      "sha256": "88b556e4414ce4d92fc45d73ff6b53f0b49b0af2a2c2a1ea73db44199a9d5361",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "forward": [
+        1,
+        0,
+        0
+      ],
+      "placement_y": 0.02
+    },
+    {
+      "id": "port_sheep",
+      "file": "models/port_sheep.glb",
+      "triangles": 1541,
+      "primitives": 1,
+      "nodes": [
+        "port_sheep_static"
+      ],
+      "bounds_min_xyz": [
+        -0.2676500082015991,
+        0.0,
+        -0.4259999990463257
+      ],
+      "bounds_max_xyz": [
+        0.2676500082015991,
+        0.32499998807907104,
+        0.4259999990463257
+      ],
+      "dimensions_xyz": [
+        0.5353000164031982,
+        0.32499998807907104,
+        0.8519999980926514
+      ],
+      "bytes": 122096,
+      "sha256": "7efc5f0e05537a2e0316e25a3af8a10ca2f20a090210fda277a87b3f87402dd0",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "forward": [
+        1,
+        0,
+        0
+      ],
+      "placement_y": 0.02
+    },
+    {
+      "id": "port_wheat",
+      "file": "models/port_wheat.glb",
+      "triangles": 1472,
+      "primitives": 1,
+      "nodes": [
+        "port_wheat_static"
+      ],
+      "bounds_min_xyz": [
+        -0.2585600018501282,
+        0.0,
+        -0.4259999990463257
+      ],
+      "bounds_max_xyz": [
+        0.26361000537872314,
+        0.3529999852180481,
+        0.4259999990463257
+      ],
+      "dimensions_xyz": [
+        0.5221700072288513,
+        0.3529999852180481,
+        0.8519999980926514
+      ],
+      "bytes": 120652,
+      "sha256": "2b84956ee3e586e1269557be6c728370e3c32262fcd0723f89b6dd60bc967a9f",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "forward": [
+        1,
+        0,
+        0
+      ],
+      "placement_y": 0.02
+    },
+    {
+      "id": "port_ore",
+      "file": "models/port_ore.glb",
+      "triangles": 1488,
+      "primitives": 1,
+      "nodes": [
+        "port_ore_static"
+      ],
+      "bounds_min_xyz": [
+        -0.2585600018501282,
+        0.0,
+        -0.4259999990463257
+      ],
+      "bounds_max_xyz": [
+        0.26361000537872314,
+        0.36399999260902405,
+        0.4259999990463257
+      ],
+      "dimensions_xyz": [
+        0.5221700072288513,
+        0.36399999260902405,
+        0.8519999980926514
+      ],
+      "bytes": 121500,
+      "sha256": "4add88c090acce92142c862a07c0e449cc6553a7f0034a4063401dd33e7acfd9",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "forward": [
+        1,
+        0,
+        0
+      ],
+      "placement_y": 0.02
+    },
+    {
+      "id": "merchant_ship",
+      "file": "models/merchant_ship.glb",
+      "triangles": 826,
+      "primitives": 2,
+      "nodes": [
+        "merchant_ship_static",
+        "merchant_ship_windows"
+      ],
+      "bounds_min_xyz": [
+        -0.27710020542144775,
+        0.0,
+        -0.12177371233701706
+      ],
+      "bounds_max_xyz": [
+        0.27710020542144775,
+        0.39899998903274536,
+        0.12177371233701706
+      ],
+      "dimensions_xyz": [
+        0.5542004108428955,
+        0.39899998903274536,
+        0.24354742467403412
+      ],
+      "bytes": 106716,
+      "sha256": "84f8b2e17837f554e02220f746dd389107baecee36bda72207919dd563c8e67b",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "forward": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "windmill_blades",
+      "file": "models/windmill_blades.glb",
+      "triangles": 330,
+      "primitives": 1,
+      "nodes": [
+        "windmill_blades_static"
+      ],
+      "bounds_min_xyz": [
+        -0.2029999941587448,
+        -0.2029999941587448,
+        -0.014000000432133675
+      ],
+      "bounds_max_xyz": [
+        0.2029999941587448,
+        0.2029999941587448,
+        0.020999999716877937
+      ],
+      "dimensions_xyz": [
+        0.4059999883174896,
+        0.4059999883174896,
+        0.03500000014901161
+      ],
+      "bytes": 40816,
+      "sha256": "493d94ab26f3420d9d4893182f3009c062c99ef105476beed790b79b0b6c9113",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "radius": 0.20883007446246815,
+      "placement": "Translate to the readableHeight-adjusted windmill anchor. Apply yaw about +Y, spin about local +Z."
+    }
+  ]
+}

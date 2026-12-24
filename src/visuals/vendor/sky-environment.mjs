@@ -5,7 +5,7 @@
  * See SKY_INTEGRATION.md for the shared state/light/surface integration contract.
  */
 export const SKY_SOURCE_DIRECTIONS = Object.freeze({
-  catan: Object.freeze({ day: Object.freeze([-6, 10, -7]), dusk: Object.freeze([-8, 4, -6]), night: Object.freeze([5, 9, -10]) }),
+  catan: Object.freeze({ day: Object.freeze([-8, 8, -7]), dusk: Object.freeze([-8, 4, -6]), night: Object.freeze([5, 9, -10]) }),
   athlete: Object.freeze({ day: Object.freeze([-8, 20, 12]), dusk: Object.freeze([-16, 7, -18]), night: Object.freeze([8, 16, 10]) }),
 });
 /** Normalized viewport-height radii, matched to each approved mobile preview. */
@@ -315,7 +315,7 @@ export function createSkyEnvironment({
   mesh.name='V8AtmosphericBackground'; mesh.frustumCulled=false; mesh.renderOrder=-1000000;
   mesh.castShadow=false; mesh.receiveShadow=false;
   mesh.raycast=()=>{}; // Cannot intercept board hit tests, including recursive ones.
-  mesh.userData.skyEnvironment=true;
+  mesh.userData.skyEnvironment=true;mesh.userData.gtaoIgnore=true;
   scene.add(mesh);
   let disposed=false, currentState=null, currentCamera=camera, explicitAspect=aspect;
   let sourceAlignment='world';

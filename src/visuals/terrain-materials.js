@@ -1,3 +1,4 @@
+import {NoColorSpace,SRGBColorSpace} from 'three';
 import {TERRAIN_SURFACE} from './terrain-readability.js';
 
 // Ground and decoration each own their PBR response. Heights are in board units
@@ -53,11 +54,20 @@ export function enhanceTerrainSurface(scene,resource){
   if(!spec||scene.userData.terrainSurface)return [];
   const meshes=[],materials=[];
   scene.traverse(o=>{if(o.isMesh&&/_(ground|decoration)$/.test(o.name))meshes.push(o);});
-  const footprint=sampleFootprints(meshes);
+  const legacyMeshes=meshes.filter(mesh=>!mesh.material.map);
+  const footprint=legacyMeshes.length?sampleFootprints(legacyMeshes):null;
   for(const mesh of meshes){
     const ground=mesh.name.endsWith('_ground'),material=mesh.material.clone();
-    [material.roughness,material.metalness]=ground?spec.ground:spec.decoration;
     mesh.material=material;materials.push(material);
+    if(material.map){
+      material.map.colorSpace=SRGBColorSpace;
+      for(const key of ['normalMap','roughnessMap','metalnessMap','aoMap']){
+        if(material[key])material[key].colorSpace=NoColorSpace;
+      }
+      material.aoMapIntensity=.85;
+      continue;
+    }
+    [material.roughness,material.metalness]=ground?spec.ground:spec.decoration;
     const geometry=mesh.geometry,{position,normal,color}=geometry.attributes;
     if(!color)continue;
     if(!geometry.boundingBox)geometry.computeBoundingBox();

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {normalizeQuality} from '../graphics-quality.js';
+import {createSeaSkyPMREM} from './sea-sky-pmrem.js';
 import {dayNightAt,PHASE_WARMTH} from './day-night.js';
 import {installCatanDaylight} from './vendor/catan-daylight.mjs';
 import {createCatanSeaMaterial} from './vendor/catan-sea.mjs';
@@ -10,13 +12,16 @@ export function createBoardEnvironment({scene,camera,renderer,seaMesh,invalidate
   const lighting=installCatanDaylight(THREE,{scene,renderer,invalidate});
   const sky=createSkyEnvironment({THREE,scene,camera,profile:'catan',style:'artistic',horizonPitchOffset:34,starMode:'physical'});
   const sea=createCatanSeaMaterial(THREE,{radius:5.8,phase:'day'});
+  sea.material.uniforms.uHorizon=sky.uniforms.uHorizon;
+  sea.material.uniforms.uZenith=sky.uniforms.uZenith;
   const previousSea=seaMesh.material;seaMesh.material=sea.material;
   let phase='day',weather='clear',transition=null,disposed=false,cycle=null,night=0,warmth=0,frozen=false;
-  let low=false;
+  const dome=createSeaSkyPMREM({renderer,scene});
+  let tier='cinematic';
   function apply(state) {
     night=state.night??((state.from==='night'?1:0)*(1-state.mix)+(state.to==='night'?1:0)*state.mix);
     warmth=state.warmth??THREE.MathUtils.lerp(PHASE_WARMTH[state.from],PHASE_WARMTH[state.to],state.mix);
-    lighting.setState({...state,weather});sky.setState(state);sea.setState(state);
+    lighting.setState({...state,weather});sky.setState(state);sea.setState(state);dome.setState(state);
     const direction=lighting.getLightingState().direction;
     sky.setSourceDirection(direction);sea.setLightDirection(direction);
   }
@@ -57,10 +62,12 @@ export function createBoardEnvironment({scene,camera,renderer,seaMesh,invalidate
       apply({from:transition.from,to:transition.to,mix});
       if(t===1){phase=transition.to;transition=null;}return Boolean(transition);
     },
-    setQuality({lowPower=false,reducedMotion=false,paused=false}={}){
+    setNightLights(points){if(!disposed)sea.setNightLights(points);},
+    setQuality({quality,lowPower=false,reducedMotion=false,paused=false}={}){
       if(disposed)return;
-      frozen=Boolean(lowPower||reducedMotion||paused);sea.setFrozen(frozen);
-      if(low!==lowPower){low=lowPower;lighting.setQuality({lowPower});sky.setQuality(lowPower);}
+      const next=lowPower?'smooth':normalizeQuality(quality);
+      frozen=Boolean(next==='smooth'||reducedMotion||paused);sea.setFrozen(frozen);
+      if(tier!==next){tier=next;lighting.setQuality({quality:tier});sky.setQuality(tier==='smooth');}
     },
     setBoard(board,scale=1){
       if(disposed)return;
@@ -68,7 +75,7 @@ export function createBoardEnvironment({scene,camera,renderer,seaMesh,invalidate
     },
     setRadius(scale){if(disposed)return;lighting.setBoardRadius(6.6*scale);sea.setRadius(5.8*scale);},
     getState(){return {phase,weather,cycle,night,warmth,transitionActive:Boolean(transition),target:transition?.to??phase};},
-    dispose(){if(disposed)return;disposed=true;transition=null;seaMesh.material=previousSea;sea.dispose();sky.dispose();lighting.dispose();},
+    dispose(){if(disposed)return;disposed=true;transition=null;seaMesh.material=previousSea;sea.dispose();dome.dispose();sky.dispose();lighting.dispose();},
   };
 }
 

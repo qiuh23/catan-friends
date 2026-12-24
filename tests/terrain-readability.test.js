@@ -14,14 +14,14 @@ const parse=async file=>{const b=await readFile(new URL('../public'+file,import.
 test('34 High and LOD variants grow by resource while preserving ground, number, edge and corner clearances',async()=>{
   for(const [tier,base]of [['high',TERRAIN_URL],['lod',TERRAIN_LOD_URL]])for(const file of await readdir(new URL('../public'+base,import.meta.url))){
     const {scene}=await parse(base+file),resource=file.match(/catan_terrain_([a-z]+)_/)[1],before=[];
-    scene.traverse(m=>{if(m.isMesh)before.push({m,p:m.geometry.attributes.position.array.slice(),count:m.geometry.index.count,colors:m.geometry.attributes.color.array.slice()});});
+    scene.traverse(m=>{if(m.isMesh)before.push({m,p:m.geometry.attributes.position.array.slice(),indices:m.geometry.index.array.slice(),uvs:m.geometry.attributes.uv.array.slice()});});
     enhanceTerrainReadability(scene,resource,tier);
     scene.updateMatrixWorld(true);
     const ground=before.find(({m})=>m.name.endsWith('_ground')).m;
     const center=new THREE.Raycaster(new THREE.Vector3(0,4,0),new THREE.Vector3(0,-1,0)).intersectObject(ground)[0];
     assert.ok(Math.abs(center.point.y-TERRAIN_SURFACE)<1e-6,`${tier} ${file} token ground contact`);
-    for(const {m,p,count,colors}of before){
-      const now=m.geometry.attributes.position.array;assert.equal(m.geometry.index.count,count);assert.deepEqual(m.geometry.attributes.color.array,colors);
+    for(const {m,p,indices,uvs}of before){
+      const now=m.geometry.attributes.position.array;assert.deepEqual(m.geometry.index.array,indices);assert.deepEqual(m.geometry.attributes.uv.array,uvs);
       let raised=0,widened=0;
       for(let i=0;i<now.length;i+=3){
         if(m.name.endsWith('_ground')){assert.equal(now[i],p[i]);assert.equal(now[i+2],p[i+2]);}

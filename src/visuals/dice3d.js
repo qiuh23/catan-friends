@@ -46,30 +46,60 @@ function canvasTexture(assets,size,paint) {
   return texture;
 }
 
-function faceTexture(assets,value) {
-  return canvasTexture(assets,128,ctx=>{
-    const ivory=ctx.createRadialGradient(64,56,24,64,64,84);
-    ivory.addColorStop(0,'#f6efe0');
-    ivory.addColorStop(.68,'#f6efe0');
-    ivory.addColorStop(1,'#e5d9c0');
-    ctx.fillStyle=ivory;
-    ctx.fillRect(0,0,128,128);
-    for(const [col,row] of pipPositions[value-1]){
-      const x=64+col*26,y=64+row*26,radius=value===1?18:11.5;
-      const dimple=ctx.createRadialGradient(x,y+radius*.34,1,x,y-radius*.12,radius*1.12);
-      dimple.addColorStop(0,value===1?'#b65c35':'#25484a');
-      dimple.addColorStop(.77,value===1?'#b65c35':'#173b3d');
-      dimple.addColorStop(1,value===1?'#7f3a1c':'#0f2a2d');
-      ctx.beginPath();
-      ctx.arc(x,y,radius,0,Math.PI*2);
-      ctx.fillStyle=dimple;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x,y,radius-.65,.26,Math.PI-.26);
-      ctx.strokeStyle=value===1?'#f6efe0':'#607d75';
-      ctx.lineWidth=.85;
-      ctx.stroke();
+const faceSize=128;
+
+// Generate the grain once per die, then stamp only the small pip footprints.
+function dieBlank(walnut){
+  const albedo=new Uint8Array(faceSize*faceSize*4),surface=new Uint8Array(albedo.length);
+  const base=walnut?[133,75,42]:[248,238,216];
+  for(let y=0;y<faceSize;y++)for(let x=0;x<faceSize;x++){
+    const offset=4*(y*faceSize+x);
+    const grain=y+.022*x+2.2*Math.sin(x*.037+y*.042)+.72*Math.cos(x*.085-y*.15);
+    const fibre=Math.sin(grain*1.54)+.38*Math.cos(grain*2.7);
+    const edge=clamp((Math.max(Math.abs(x-64),Math.abs(y-64))-44)/20);
+    const shade=1-edge*.074+(walnut?.072:.005)*fibre;
+    for(let c=0;c<3;c++)albedo[offset+c]=Math.min(255,base[c]*shade);
+    albedo[offset+3]=255;
+    surface[offset]=214+(walnut?5:1)*fibre;
+    surface[offset+1]=(walnut?178:141)+9*fibre;
+    surface[offset+3]=255;
+  }
+  return {albedo,surface,walnut};
+}
+
+// Red carries relief, green carries roughness. Both slots sample the same
+// linear texture. The coloured inlay has a separate sRGB texture.
+function dieFace(value,blank){
+  const {walnut}=blank,albedo=blank.albedo.slice(),surface=blank.surface.slice();
+  const radius=value===1?18:11.5,bound=Math.ceil(radius);
+  const ink=walnut?[250,235,198]:value===1?[181,42,27]:[18,48,50];
+  const rim=walnut?[211,162,72]:value===1?[112,27,18]:[10,28,31];
+  for(const [col,row] of pipPositions[value-1]){
+    for(let y=-bound;y<bound;y++)for(let x=-bound;x<bound;x++){
+      const distance=Math.hypot(x+.5,y+.5);
+      if(distance>radius+.5)continue;
+      const offset=4*((y+64+row*26)*faceSize+x+64+col*26);
+      const pip=clamp(radius+.5-distance),inlay=clamp(radius-(walnut?1.6:.8)-distance);
+      for(let c=0;c<3;c++){
+        const paint=THREE.MathUtils.lerp(rim[c],ink[c],inlay);
+        albedo[offset+c]=THREE.MathUtils.lerp(albedo[offset+c],paint,pip);
+      }
+      surface[offset]-=158*clamp(1-(distance/radius)**2);
+      surface[offset+1]=THREE.MathUtils.lerp(surface[offset+1],105,pip);
     }
+  }
+  function texture(data,colorSpace){
+    const map=new THREE.DataTexture(data,faceSize,faceSize);
+    map.colorSpace=colorSpace;map.anisotropy=4;
+    map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;
+    map.needsUpdate=true;
+    return map;
+  }
+  const relief=texture(surface,THREE.NoColorSpace);
+  return new THREE.MeshPhysicalMaterial({
+    name:(walnut?'Walnut':'BonePorcelain')+'Die:'+value,map:texture(albedo,THREE.SRGBColorSpace),
+    bumpMap:relief,bumpScale:.019,roughnessMap:relief,roughness:.61,
+    clearcoat:.48,clearcoatRoughness:.16,transparent:true,
   });
 }
 
@@ -216,18 +246,17 @@ export class DiceTray3D {
   createMeshes() {
     const geometry=new RoundedBoxGeometry(1,1,1,2,.14);
     const shadowGeometry=new THREE.CircleGeometry(.46,24);
-    this.faceMaterials=faces.map(value=>{
-      const map=faceTexture(this.assets,value);
-      return new THREE.MeshStandardMaterial({
-        map,color:map?0xffffff:0xf6efe0,roughness:.34,metalness:.04,transparent:true,opacity:1,
-      });
-    });
+    this.faceMaterials=[];
     const map=shadowTexture(this.assets);
-    return [0,1].map(()=>{
-      const mesh=nonBlocking(new THREE.Mesh(geometry,this.faceMaterials));
+    return [false,true].map(walnut=>{
+      const blank=dieBlank(walnut);
+      const materials=faces.map(value=>dieFace(value,blank));
+      this.faceMaterials.push(...materials);
+      const mesh=nonBlocking(new THREE.Mesh(geometry,materials));
       const shadow=nonBlocking(new THREE.Mesh(shadowGeometry,new THREE.MeshBasicMaterial({
         color:map?0xffffff:0x173b3d,map,transparent:true,depthWrite:false,toneMapped:false,
       })));
+      shadow.userData.gtaoIgnore=true;
       shadow.rotation.x=-Math.PI/2;
       shadow.position.y=.036;
       this.group.add(shadow,mesh);
@@ -282,6 +311,7 @@ export class DiceTray3D {
     const travel=(1-Math.min(1,t/.94))**2;
     for(const material of this.faceMaterials)material.opacity=1-fade;
     for(const {mesh,shadow,x,z,dx,dz,final,turns} of this.dice){
+      mesh.userData.gtaoIgnore=fade>0;
       mesh.scale.setScalar(size);
       if(blend>=1)mesh.quaternion.copy(final);
       else {
@@ -332,7 +362,8 @@ export class DiceTray3D {
     this.dice[0].shadow.material.map?.dispose();
     for(const {shadow} of this.dice)shadow.material.dispose();
     for(const material of this.faceMaterials){
-      material.map?.dispose();
+      material.map.dispose();
+      material.bumpMap.dispose(); // shared with roughnessMap
       material.dispose();
     }
     this.group.clear();

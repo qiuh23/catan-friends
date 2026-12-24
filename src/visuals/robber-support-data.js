@@ -1,7 +1,7 @@
 // Baked from paired High and LOD terrain tiers after runtime readability mapping.
 export const ROBBER_SUPPORT={
   "catan_terrain_clay_01": {
-    "sha256": "4a8e6b6565e7e62047aa471e9f017d3d3a3f3cf337f1de6b0df677f480a7f4b8",
+    "sha256": "8e21a3e80e06c90a4b337d0bae3b13aa0ff84bdf051be4d1a4fef6596be1c56f",
     "poses": [
       {
         "x": 0.37239092362730863,
@@ -59,7 +59,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "00266f022739cb40d5cfe78a710c594b2326c7e9150439999d78e330fdddf54b",
+      "sha256": "c861c6a769daf9b9f3ac885b25e1655496d22d015774d85f416b63901c557584",
       "poses": [
         {
           "x": 0.37239092362730863,
@@ -119,7 +119,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_clay_02": {
-    "sha256": "2220484b17447434a5d21beb80757e3f00179856847e29ab32687be972764f94",
+    "sha256": "69b84233ce2021108d1c29d8b61d01cf9aa6bc51d5bd09d413ae0f86cd089dcc",
     "poses": [
       {
         "x": 0,
@@ -177,7 +177,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "5aa7445ac723c72ede757b2ef1193695ac438cf4db724a1da0ba6e38f1ac66fc",
+      "sha256": "215aab92c04c41cf55192df953f05e6752a753c2e7dd8aed8235027c80fb67b6",
       "poses": [
         {
           "x": 0,
@@ -237,7 +237,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_clay_03": {
-    "sha256": "153575e0680f0dd03a40fcaa2ec06f1b59536e33de687761f0e402c4827a9481",
+    "sha256": "70ab4fc73fbdd9d6fc936139857fd9cd17b9ffb4172626992480c846d84ccbcf",
     "poses": [
       {
         "x": 0.4539851383558621,
@@ -295,7 +295,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "295a28523ebe21967339fee6904119b1858060903cff35af0f66fccf0a4a2695",
+      "sha256": "269b382cc96f761838bd71e0411de64f20ffbd7e3fed44286c10414e8b1fa8d8",
       "poses": [
         {
           "x": 0.4539851383558621,
@@ -355,7 +355,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_desert_01": {
-    "sha256": "5829cc2d301edca4b84fe7ec5feca37b00005ccd7d411767b621122bc31c73b4",
+    "sha256": "5d2d54a29b7faac5ecedc929203b426b6603a4727ce165beb0368c8d8ff8d018",
     "poses": [
       {
         "x": 0.4153481053042994,
@@ -413,7 +413,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "7ecf4603ead5fa962a3de395fe6d4b23c225d4d4c0fda18b607309d1af25c9f7",
+      "sha256": "4460d536790225c9e6c93914d73455bfd1ba1d14a788bf9728dec011f1c8aa33",
       "poses": [
         {
           "x": 0.4153481053042994,
@@ -473,7 +473,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_desert_02": {
-    "sha256": "f6511c8174214129b5f25743a553ec15faf60e9696fd7d1f2e46ad736da2e1c4",
+    "sha256": "25a142ef31a60169608e0163f062749becc56cacfc43b10eb74339c715f6701e",
     "poses": [
       {
         "x": 0.12164495119818487,
@@ -531,7 +531,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "bf97c6344cfbceefb8aaaa5e1f03d8e5de244b6ea3b86a1255c465ec5802d290",
+      "sha256": "9f6d5c4cd97fb518fa0963e79c731322c0fac6641fd73c7a8defbbaa16f4a04a",
       "poses": [
         {
           "x": 0.12164495119818487,
@@ -591,7 +591,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_forest_01": {
-    "sha256": "f75b53a1d99e2ab3d7e0981de206aa036255bd6b2db74bb27654ffe74e947a8e",
+    "sha256": "5add036e7c8fb647777ab92bd11f841c48ec5ec3ba91f5c159c1b9326ca5e5fe",
     "poses": [
       {
         "x": 0,
@@ -649,7 +649,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "61e394e2bed81a2cfe00902b92d8289f7161b7fe05fdc3eb14ccb65091a36074",
+      "sha256": "3c46eeedffe0ef02298c44bbf83c6d5a21adab8adb6629332239687f4197faa0",
       "poses": [
         {
           "x": 0,
@@ -709,7 +709,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_forest_02": {
-    "sha256": "737effa90400b07de69121b5b29eb8352d7f2c1ec38d6725d61645a4ce4a7ea2",
+    "sha256": "d926f2d77605aeeac6d7d978462a5561e56a1726e397663aa7f2d6d80ac6f00e",
     "poses": [
       {
         "x": 0.25499999999999995,
@@ -767,7 +767,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "53a0977b6249f3a8aaa9c0f614f022c0a8ad42745311e5c4a36280fda91cc665",
+      "sha256": "204bbe272ef28f9e30fe6b1dbaeac229ee230c7eb00687fd5fa009b3286b5d06",
       "poses": [
         {
           "x": 0.25499999999999995,
@@ -827,7 +827,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_forest_03": {
-    "sha256": "78b615bf685b71cf137fc22607f877f4f769870d87959d557bada1a79acb58de",
+    "sha256": "6f79efeb7d96af4ae6a81350607c7a492716a55b3e5e614d7e5f39fe13871bf6",
     "poses": [
       {
         "x": 5.75583995599256e-17,
@@ -885,7 +885,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "450c63522819fd50c6421ff23095d2d82cc8292f24f07921e47b5df71e6d181f",
+      "sha256": "e8492cb919544310bb1590321ade2127cf7775032de189a4d2413120286ad770",
       "poses": [
         {
           "x": 5.75583995599256e-17,
@@ -945,7 +945,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_ore_01": {
-    "sha256": "8799e9152779d66ff78f52825ec1556a4e82928dedd24b8e00f8d73fde06c29c",
+    "sha256": "2b00c2215da0ee13734e542dd510e2d05a8e8838f00ca4d4fb52323b64161471",
     "poses": [
       {
         "x": 0,
@@ -1003,7 +1003,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "81495fd2231eddc2d442d53d39a22f7af6c3566e32b1ee6158c092ef4be10695",
+      "sha256": "e14e8f16e7896dc83514743c8c84b72305931773ee2d895053b396574580f163",
       "poses": [
         {
           "x": 0,
@@ -1063,7 +1063,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_ore_02": {
-    "sha256": "96fe1c1a1149ac2f3f7aa09b32866ad593aea876cea29d121ab1cc34d95c2089",
+    "sha256": "e7c64a1a588c33a61f259cd877f70d874e37cffc75f9589a15bbb00c894d6c37",
     "poses": [
       {
         "x": 0.12164495119818475,
@@ -1121,7 +1121,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "a69e4f46fad8c53bc4db26597e245d172b81a94a9ca8190f682d51bd9e5b4b67",
+      "sha256": "1c683a69e10e2eadcafa64c52ba7e42803f59e43b1bbba97f85ddf9f4a85eab8",
       "poses": [
         {
           "x": 0.12164495119818475,
@@ -1181,7 +1181,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_ore_03": {
-    "sha256": "7eb6949ba2a4dadf2d85a16f19b2c2b267060f756afbf0bc351eb0aa99484788",
+    "sha256": "bc5ea2332abbd27f5ceddf6c8d460399adb3b23b692b5410f33927cecca8a134",
     "poses": [
       {
         "x": 0.33234018715767727,
@@ -1239,7 +1239,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "16c7fa48c543eeccba8e3b69274b90aecdac3dd027bf9b1f98ecc3a68d421712",
+      "sha256": "838c774afd29c06004cce3c886db1c20d62fcc72ceac5330809448e5650684cc",
       "poses": [
         {
           "x": 0.33234018715767727,
@@ -1299,7 +1299,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_sheep_01": {
-    "sha256": "26bf4f839311d57711341d156aac8f5b6180e31f2e7a2cacd12e3f6ca89dfd81",
+    "sha256": "9b5ec173591d3703ce5594bff264641140cf366126f4e123279d76da415302fe",
     "poses": [
       {
         "x": -0.2550000000000002,
@@ -1357,7 +1357,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "314ff70865b6b3c692829d2f7cdda54523c09cd74357f2efd401a1331b548600",
+      "sha256": "6628f4ca8dc505591198bc7931d75feae1acffdd890978a0a6156d5fb7bd3ecd",
       "poses": [
         {
           "x": -0.2550000000000002,
@@ -1417,7 +1417,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_sheep_02": {
-    "sha256": "89574b83cf3e83e44ee7f0568a3e01fc6b4414a2c83e16cc438532247c8e36a9",
+    "sha256": "0a36c93cbedd74f53204a2a9c62ca9ed0e04ff5291f9cfea5829d3797e873379",
     "poses": [
       {
         "x": 0.13199771300228558,
@@ -1475,7 +1475,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "da9d86d3f23b219b3e286ab80a567ec9318ddf8e683cd02aaa13e4d780e4e84c",
+      "sha256": "89f09f6b54e4f5d855e888ec41704ac1f3a6f1852b56d8d260fa06fc532d79b1",
       "poses": [
         {
           "x": 0.13199771300228558,
@@ -1535,7 +1535,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_sheep_03": {
-    "sha256": "7f9391f444e23deb96d974e19c8ac2ea41f0e2009ffe3743f3321903ea08c1e0",
+    "sha256": "89c45304c1fbfdea5e8aa998903f29f255943b184dbbc83f20626d151e05fe87",
     "poses": [
       {
         "x": -0.1319977130022856,
@@ -1593,7 +1593,7 @@ export const ROBBER_SUPPORT={
       }
     ],
     "lod": {
-      "sha256": "e26a5ea92ac0773b22b3b423334649c45856e8afd2d595ef05ce59b7c81169ac",
+      "sha256": "0c65c492d41cb5ebe9a72c6571f1cae646f365791575b97d8f89f95517a18476",
       "poses": [
         {
           "x": -0.1319977130022856,
@@ -1653,7 +1653,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_wheat_01": {
-    "sha256": "3acb60f7ed96187eb80351733c7c3b6e968fead2af3bae3d4975ba3d28587adc",
+    "sha256": "2edd254627f7b0942af73ebcede253ea8d433c8ad286551e72b448a07fde6a62",
     "poses": [
       {
         "x": 0.25499999999999995,
@@ -1676,10 +1676,10 @@ export const ROBBER_SUPPORT={
       {
         "x": 0.25499999999999995,
         "z": -0.4416729559300637,
-        "y": 0.2834017244109104,
+        "y": 0.2834017244109108,
         "rotationY": 2.6179938779914944,
-        "score": 0.3520234875016237,
-        "spread": 0.006262176309071332,
+        "score": 0.3520234875016286,
+        "spread": 0.006262176309071776,
         "obstruction": 0
       },
       {
@@ -1703,15 +1703,15 @@ export const ROBBER_SUPPORT={
       {
         "x": -0.2550000000000002,
         "z": 0.44167295593006356,
-        "y": 0.2834017244109108,
+        "y": 0.28340172441091127,
         "rotationY": 5.759586531581287,
-        "score": 0.3640234875016286,
-        "spread": 0.006262176309071776,
+        "score": 0.3640234875016335,
+        "spread": 0.0062621763090722204,
         "obstruction": 0
       }
     ],
     "lod": {
-      "sha256": "56c9df09de096cd359bff541a0c5ea18df44946fb86439de50d013ad7f6a8fb5",
+      "sha256": "8ce5320a3f10e9f7af3a8a462570054bffb754cd04da7b2f55f41febc510a76b",
       "poses": [
         {
           "x": 0.25499999999999995,
@@ -1771,7 +1771,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_wheat_02": {
-    "sha256": "9a5053958250b39308b30496e6f784ac77bf63c52f700436a018acef241bb5eb",
+    "sha256": "57b7d044448a47d902a2409527f8437e4a65dd0bab2600f0cb95a53bb456427e",
     "poses": [
       {
         "x": 0.25499999999999995,
@@ -1794,10 +1794,10 @@ export const ROBBER_SUPPORT={
       {
         "x": 0.25499999999999995,
         "z": -0.4416729559300637,
-        "y": 0.2834017244109104,
+        "y": 0.2834017244109108,
         "rotationY": 2.6179938779914944,
-        "score": 0.3520234875016237,
-        "spread": 0.006262176309071332,
+        "score": 0.3520234875016286,
+        "spread": 0.006262176309071776,
         "obstruction": 0
       },
       {
@@ -1821,15 +1821,15 @@ export const ROBBER_SUPPORT={
       {
         "x": -0.2550000000000002,
         "z": 0.44167295593006356,
-        "y": 0.2834017244109108,
+        "y": 0.28340172441091127,
         "rotationY": 5.759586531581287,
-        "score": 0.3640234875016286,
-        "spread": 0.006262176309071776,
+        "score": 0.3640234875016335,
+        "spread": 0.0062621763090722204,
         "obstruction": 0
       }
     ],
     "lod": {
-      "sha256": "b15e9ed05c8fa69030df62866007bd6b6611cbc0f7c3124a504a500a1271d629",
+      "sha256": "b56c16f24b78d5827dd962b7e3f17db538ffea322e5f499e7fe3a765b9b650f7",
       "poses": [
         {
           "x": 0.25499999999999995,
@@ -1889,7 +1889,7 @@ export const ROBBER_SUPPORT={
     }
   },
   "catan_terrain_wheat_03": {
-    "sha256": "9da752bd28c2d4ed1e62ad2baf6cebdf65a5472d4b6cab83cd7e5de23127144a",
+    "sha256": "585a038a56d22bd6e18449b38d43e11c9c83047d3c09bed33537e9bc7937f73d",
     "poses": [
       {
         "x": 0.25499999999999995,
@@ -1912,10 +1912,10 @@ export const ROBBER_SUPPORT={
       {
         "x": 0.25499999999999995,
         "z": -0.4416729559300637,
-        "y": 0.2834017244109104,
+        "y": 0.2834017244109108,
         "rotationY": 2.6179938779914944,
-        "score": 0.3520234875016237,
-        "spread": 0.006262176309071332,
+        "score": 0.3520234875016286,
+        "spread": 0.006262176309071776,
         "obstruction": 0
       },
       {
@@ -1939,15 +1939,15 @@ export const ROBBER_SUPPORT={
       {
         "x": -0.2550000000000002,
         "z": 0.44167295593006356,
-        "y": 0.2834017244109108,
+        "y": 0.28340172441091127,
         "rotationY": 5.759586531581287,
-        "score": 0.3640234875016286,
-        "spread": 0.006262176309071776,
+        "score": 0.3640234875016335,
+        "spread": 0.0062621763090722204,
         "obstruction": 0
       }
     ],
     "lod": {
-      "sha256": "438d3de84823369691165beaa836e7004ff0f1aa4c87412f0c7e827166618c35",
+      "sha256": "19368075b694fe2c4cb1a3b29294845c51f2b60163427df4ce5e6bddc4e7832a",
       "poses": [
         {
           "x": 0.25499999999999995,

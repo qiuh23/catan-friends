@@ -48,11 +48,13 @@ test('client anchors ignore UI rerenders and local wall-clock differences; pause
   a.receive(sample,100);b.receive(sample,10000);assert.equal(a.elapsed(500),b.elapsed(10400));a.receive(sample,500);assert.equal(a.elapsed(600),100500);
   a.receive({...sample,elapsedMs:101000,running:false},600);assert.equal(a.elapsed(600000),101000);
 });
-test('absolute cycle keeps sky and light aligned each frame and redraws shadows at the texel threshold',()=>{
+for(const [quality,mapSize] of [['cinematic',2048],['standard',1024]])test(quality+' keeps sky and light aligned each frame and redraws shadows at the texel threshold',()=>{
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),renderer={shadowMap:{}},seaMesh=new THREE.Mesh(new THREE.CylinderGeometry(),new THREE.MeshBasicMaterial());
   const environment=createBoardEnvironment({scene,camera,renderer,seaMesh});const originalChildren=scene.children.length;
   let snapshot,previous,frames=0,updates=0;
-  const threshold=2*6.6/1024/1.5;
+  environment.setQuality({quality});
+  assert.deepEqual(environment.lighting.sun.shadow.mapSize.toArray(),[mapSize,mapSize]);
+  const threshold=2*6.6/environment.lighting.sun.shadow.mapSize.x/1.5;
   for(let t=0;t<GAME_DAY_MS;t+=33){
     renderer.shadowMap.needsUpdate=false;environment.setCycle(t);
     const expected=new THREE.Vector3(...dayNightAt(t).direction).normalize(),sun=environment.lighting.sun;
@@ -64,7 +66,7 @@ test('absolute cycle keeps sky and light aligned each frame and redraws shadows 
     previous=expected;frames++;
     assert.equal(sun.castShadow,true);
   }
-  assert.ok(updates>1&&updates<frames*.05,`shadow updates ${updates}/${frames}`);
+  assert.ok(updates>1&&updates<frames*.05*(mapSize/1024),`shadow updates ${updates}/${frames}`);
   console.log(`Daylight shadow updates ${updates}/${frames}`);
   renderer.shadowMap.needsUpdate=false;environment.lighting.markDirty();assert.equal(renderer.shadowMap.needsUpdate,true);
   environment.setQuality({mobile:true});environment.setCycle(200000);assert.equal(renderer.shadowMap.enabled,true);
@@ -138,7 +140,7 @@ test('explicit dirty, quality and radius changes reset the directional shadow sn
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),renderer={shadowMap:{}},sea=new THREE.Mesh();
   let invalidations=0;
   const env=createBoardEnvironment({scene,camera,renderer,seaMesh:sea,invalidate:()=>invalidations++});
-  const light=env.lighting,threshold=2*6.6/1024/1.5;
+  const light=env.lighting,threshold=2*6.6/light.sun.shadow.mapSize.x/1.5;
   const move=texels=>{
     const angle=texels*threshold;renderer.shadowMap.needsUpdate=false;
     light.setState({phase:'day',direction:new THREE.Vector3(Math.sin(angle),Math.cos(angle),0)});
@@ -153,4 +155,34 @@ test('explicit dirty, quality and radius changes reset the directional shadow sn
     light.setQuality({lowPower:false});assert.equal(renderer.shadowMap.needsUpdate,true);
     assert.equal(move(20),false);
   }finally{env.dispose();sea.geometry.dispose();sea.material.dispose();}
+});
+
+test('AgX, shadowless rim and actual shadow allocations track the requested tier',()=>{
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),renderer={shadowMap:{}},seaMesh=new THREE.Mesh();
+  const env=createBoardEnvironment({scene,camera,renderer,seaMesh});
+  const {sun,rim,sky}=env.lighting;
+  try{
+    assert.equal(renderer.toneMapping,THREE.AgXToneMapping);
+    assert.equal(renderer.toneMappingExposure,1.04);
+    assert.equal(sun.color.getHex(),0xffe2b6);
+    assert.equal(sun.intensity,4.05);
+    assert.equal(rim.name,'CatanRim');assert.equal(rim.castShadow,false);
+    for(const [phase,fill] of [['day',.68],['dusk',.52],['night',.46]]){
+      env.setEnvironment({phase});assert.equal(sky.intensity,fill);
+      assert.ok(rim.position.x*sun.position.x+rim.position.z*sun.position.z<0);
+    }
+    let released=0;
+    for(const [quality,size] of [['standard',1024],['smooth',0],['cinematic',2048]]){
+      if(sun.castShadow){
+        sun.shadow.map=new THREE.WebGLRenderTarget(16,16);
+        sun.shadow.map.addEventListener('dispose',()=>released++);
+      }
+      env.setQuality({quality});
+      assert.equal(sun.shadow.map,null);
+      assert.equal(sun.castShadow,Boolean(size));
+      assert.equal(renderer.shadowMap.enabled,Boolean(size));
+      if(size)assert.deepEqual(sun.shadow.mapSize.toArray(),[size,size]);
+    }
+    assert.equal(released,2);
+  }finally{env.dispose();seaMesh.geometry.dispose();seaMesh.material.dispose();}
 });

@@ -184,7 +184,13 @@ test('in-game road stretch, building elastic drop, robber parabolic hop and bloc
     // Harvest tile highlight pulses and cleans up completely
     assert.equal(b.animateHarvestTiles([1, 2]), true);
     assert.equal(b.harvestFxLayer.children.length, 2);
-    assert.equal(b.tickGameFeel(b.harvestGlow.start + 600), false);
+    const {start,sweep,disc}=b.harvestGlow;
+    let released=0;
+    for(const resource of [sweep,disc])resource.addEventListener('dispose',()=>released++);
+    assert.equal(b.tickGameFeel(start + 325), true);
+    assert.ok(Math.abs(sweep.uniforms.progress.value-.5)<1e-9);
+    assert.equal(b.tickGameFeel(start + 650), false);
+    assert.equal(released,2);
     assert.equal(b.harvestFxLayer.children.length, 0);
     assert.equal(b.hasActiveGameFeel(), false);
   } finally {

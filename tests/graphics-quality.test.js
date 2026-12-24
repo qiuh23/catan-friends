@@ -2,25 +2,56 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createBoard} from '../shared/board.js';
-import {AnimationStutterMonitor,createQualityPreference,QUALITY_KEY,QUALITY_HINT_KEY} from '../src/graphics-quality.js';
+import {normalizeQuality,stepDownQuality,boardPixelRatio,AnimationStutterMonitor,createQualityPreference,QUALITY_KEY,QUALITY_HINT_KEY} from '../src/graphics-quality.js';
 import {createBoardEnvironment} from '../src/visuals/board-environment.js';
 import {createNightLights} from '../src/visuals/night-lights.js';
 import {Board} from '../src/board3d.js';
 const storage=()=>{const data=new Map();return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};};
-test('high is the default; only valid explicit choices persist and suppress suggestions',()=>{
-  const s=storage(),p=createQualityPreference(s);assert.equal(p.value,'high');assert.equal(p.canSuggest,true);
-  p.choose('low');assert.equal(s.getItem(QUALITY_KEY),'low');assert.equal(createQualityPreference(s).value,'low');assert.equal(p.canSuggest,false);
-  p.choose('high');assert.equal(createQualityPreference(s).value,'high');assert.equal(createQualityPreference(s).canSuggest,false);
-  s.setItem(QUALITY_KEY,'automatic');assert.equal(createQualityPreference(s).value,'high');assert.equal(createQualityPreference(s).canSuggest,true);
+test('cinematic is the default; only valid explicit choices persist and suppress suggestions',()=>{
+  const s=storage(),p=createQualityPreference(s);assert.equal(p.value,'cinematic');assert.equal(p.canSuggest,true);
+  p.choose('smooth');assert.equal(s.getItem(QUALITY_KEY),'smooth');assert.equal(createQualityPreference(s).value,'smooth');assert.equal(p.canSuggest,false);
+  p.choose('cinematic');assert.equal(createQualityPreference(s).value,'cinematic');assert.equal(createQualityPreference(s).canSuggest,false);
+  s.setItem(QUALITY_KEY,'automatic');assert.equal(createQualityPreference(s).value,'cinematic');assert.equal(createQualityPreference(s).canSuggest,true);
 });
-test('showing once is durable across reloads and does not change high quality',()=>{
-  const s=storage(),p=createQualityPreference(s);p.markShown();assert.equal(p.value,'high');assert.equal(p.canSuggest,false);assert.equal(s.getItem(QUALITY_HINT_KEY),'1');
-  const reloaded=createQualityPreference(s);assert.equal(reloaded.canSuggest,false);assert.equal(reloaded.value,'high');assert.equal(s.getItem(QUALITY_KEY),null);
+test('showing once is durable across reloads and does not change cinematic quality',()=>{
+  const s=storage(),p=createQualityPreference(s);p.markShown();assert.equal(p.value,'cinematic');assert.equal(p.canSuggest,false);assert.equal(s.getItem(QUALITY_HINT_KEY),'1');
+  const reloaded=createQualityPreference(s);assert.equal(reloaded.canSuggest,false);assert.equal(reloaded.value,'cinematic');assert.equal(s.getItem(QUALITY_KEY),null);
 });
 test('unavailable storage keeps choices and once-only status in this page without throwing',()=>{
   const p=createQualityPreference({getItem(){throw Error('blocked');},setItem(){throw Error('quota');}});
-  p.markShown();assert.equal(p.canSuggest,false);assert.equal(p.value,'high');p.choose('low');assert.equal(p.value,'low');
-  assert.equal(createQualityPreference().value,'high');
+  p.markShown();assert.equal(p.canSuggest,false);assert.equal(p.value,'cinematic');p.choose('smooth');assert.equal(p.value,'smooth');
+  assert.equal(createQualityPreference().value,'cinematic');
+});
+test('legacy preferences migrate on the next choice and automatic fallback stays session-local',()=>{
+  const s=storage();
+  for(const [value,tier] of [['high','cinematic'],['low','smooth'],['standard','standard']]){
+    s.setItem(QUALITY_KEY,value);
+    const pref=createQualityPreference(s);
+    assert.equal(pref.value,tier);assert.equal(pref.canSuggest,false);
+    pref.choose(value);assert.equal(s.getItem(QUALITY_KEY),tier);
+  }
+  assert.equal(normalizeQuality(undefined),'cinematic');
+  assert.deepEqual(['cinematic','standard','smooth','high','low'].map(stepDownQuality),
+    ['standard','smooth','smooth','standard','smooth']);
+  const pref=createQualityPreference(s);
+  assert.ok(pref.stepDown());assert.equal(pref.value,'smooth');
+  assert.equal(pref.stepDown(),false);
+  assert.equal(createQualityPreference(s).value,'standard');
+  const active=createQualityPreference();
+  assert.ok(active.stepDown());assert.equal(active.value,'standard');
+  active.keep();assert.equal(active.stepDown(),false);assert.equal(active.value,'standard');
+});
+test('all tiers cap both native DPR and physical pixels, with legacy lowPower forcing smooth',()=>{
+  for(const [quality,cap,budget] of [['cinematic',2,2400000],['standard',1.5,1800000],['smooth',1.25,1200000]]){
+    for(const mobile of [false,true]){
+      const options={quality,mobile};
+      assert.equal(boardPixelRatio(300,400,4,options),cap);
+      assert.equal(boardPixelRatio(300,400,1,options),1);
+      const expected=mobile&&quality==='cinematic'?1800000:budget;
+      assert.equal(boardPixelRatio(3840,2160,3,options),Math.sqrt(expected/(3840*2160)));
+      assert.equal(boardPixelRatio(300,400,4,{...options,lowPower:true}),1.25);
+    }
+  }
 });
 function frames(m,{start=3000,duration=7500,step=120,...sample}={}){let hints=0;for(let now=start;now<=start+duration;now+=step)if(m.sample(now,{active:true,targetMs:1000/60,...sample}))hints++;return hints;}
 test('intentional 20/24/30/60Hz animation is never mistaken for slow animation',()=>{
@@ -37,7 +68,7 @@ test('idle, loading, blur/background, resize cooldown and suspension gaps never 
   const m=new AnimationStutterMonitor();frames(m,{duration:4400});assert.equal(m.sample(20000,{active:true}),false);assert.equal(frames(m,{start:22500,duration:4400}),0);
   m.suspend(30000);assert.equal(frames(m,{start:30000,duration:2000}),0);
 });
-test('mobile keeps full sky, shadows and harbour lights until the player selects low',()=>{
+test('mobile keeps full sky, shadows and harbour lights until smooth mode',()=>{
   const scene=new THREE.Scene(),renderer={shadowMap:{}},seaMesh=new THREE.Mesh(new THREE.CylinderGeometry(),new THREE.MeshBasicMaterial());
   const env=createBoardEnvironment({scene,camera:new THREE.PerspectiveCamera(),renderer,seaMesh});
   env.setQuality({mobile:true});assert.equal(renderer.shadowMap.enabled,true);assert.equal(env.sky.getState().lowQuality,false);
@@ -48,15 +79,16 @@ test('mobile keeps full sky, shadows and harbour lights until the player selects
   lanterns.dispose();env.dispose();seaMesh.geometry.dispose();seaMesh.material.dispose();
 });
 test('quality switching reuses the board and does not mutate the player camera',()=>{
-  const b={quality:'high',lowPower:false,stutter:new AnimationStutterMonitor(),camera:{view:'manual'},resize(){this.resized=(this.resized||0)+1;}};
-  Board.prototype.setQuality.call(b,{quality:'low'});assert.equal(b.lowPower,true);assert.equal(b.quality,'low');
-  Board.prototype.setQuality.call(b,{quality:'high'});assert.equal(b.lowPower,false);assert.equal(b.camera.view,'manual');assert.equal(b.resized,2);
+  const b={quality:'cinematic',lowPower:false,stutter:new AnimationStutterMonitor(),camera:{view:'manual'},resize(){this.resized=(this.resized||0)+1;}};
+  Board.prototype.setQuality.call(b,{quality:'standard'});assert.equal(b.lowPower,false);assert.equal(b.quality,'standard');
+  Board.prototype.setQuality.call(b,{quality:'low'});assert.equal(b.lowPower,true);assert.equal(b.quality,'smooth');
+  Board.prototype.setQuality.call(b,{quality:'cinematic'});assert.equal(b.lowPower,false);assert.equal(b.camera.view,'manual');assert.equal(b.resized,3);
 });
 
 test('an already open tab respects a choice or shown marker written by another tab',()=>{
   const s=storage(),first=createQualityPreference(s),second=createQualityPreference(s);
   first.markShown();assert.equal(second.canSuggest,false);
-  const other=storage(),a=createQualityPreference(other),b=createQualityPreference(other);a.choose('high');assert.equal(b.canSuggest,false);
+  const other=storage(),a=createQualityPreference(other),b=createQualityPreference(other);a.choose('cinematic');assert.equal(b.canSuggest,false);
 });
 
 test('changing intended cadence starts fresh evidence rather than joining unrelated windows',()=>{

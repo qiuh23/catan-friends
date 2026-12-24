@@ -1,12 +1,12 @@
-/** Catan V7: explicitly driven artistic daylight/weather presets, not a clock or weather system.
- * Pass existing THREE/scene/renderer. No renderer, textures, network or RAF is created.
- */
-export const CATAN_DAYLIGHT=Object.freeze({sunColor:0xfff0d6,sunIntensity:3.9,skyColor:0xdff0ff,groundColor:0x6f8470,skyIntensity:1.25,sunDirection:[-6,10,-7],exposure:1,shadowMapSize:1024,shadowRadius:1.05,shadowNormalBias:.018,shadowBias:-.00012,suggestedSeaColor:0x397f82});
+import {normalizeQuality} from '../../graphics-quality.js';
+
 export const CATAN_PHASES=Object.freeze({
- day:{sunColor:0xfff0d6,sunIntensity:3.9,skyColor:0xdff0ff,groundColor:0x6f8470,skyIntensity:1.25,direction:[-6,10,-7]},
- dusk:{sunColor:0xffb36b,sunIntensity:2.35,skyColor:0x8ea9d8,groundColor:0x54505c,skyIntensity:.92,direction:[-8,4,-6]},
- night:{sunColor:0xaad0ff,sunIntensity:1.65,skyColor:0x5882ba,groundColor:0x25384f,skyIntensity:.88,direction:[5,9,-10]},
+ day:{sunColor:0xffe2b6,sunIntensity:4.05,skyColor:0xdff0ff,groundColor:0x6f8470,skyIntensity:.68,rimIntensity:.84,direction:[-8,8,-7]},
+ dusk:{sunColor:0xffb36b,sunIntensity:2.35,skyColor:0x8ea9d8,groundColor:0x54505c,skyIntensity:.52,rimIntensity:.65,direction:[-8,4,-6]},
+ night:{sunColor:0xaad0ff,sunIntensity:1.65,skyColor:0x5882ba,groundColor:0x25384f,skyIntensity:.46,rimIntensity:.56,direction:[5,9,-10]},
 });
+export const CATAN_DAYLIGHT=Object.freeze({...CATAN_PHASES.day,sunDirection:CATAN_PHASES.day.direction,
+ exposure:1.04,shadowMapSize:2048,shadowRadius:1.05,shadowNormalBias:.018,shadowBias:-.00012,suggestedSeaColor:0x397f82});
 export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=false,lowPower=false,previousLights=[],invalidate=()=>{}}={}){
  if(!scene?.add||!renderer?.shadowMap)throw new TypeError('scene and renderer are required');
  if(!(radius>0)||!Number.isFinite(radius))throw new RangeError('radius must be positive');
@@ -17,15 +17,16 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
  const group=new THREE.Group();group.name='CatanDaylightV7';
  const sky=new THREE.HemisphereLight();sky.name='CatanSkyFill';
  const sun=new THREE.DirectionalLight();sun.name='CatanSun';sun.target.position.set(0,.25,0);
- sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.018;sun.shadow.bias=-.00012;
- group.add(sky,sun,sun.target);scene.add(group);
- renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
+ const rim=new THREE.DirectionalLight(0x9fdaff);rim.name='CatanRim';rim.castShadow=false;rim.target=sun.target;
+ sun.shadow.mapSize.setScalar(CATAN_DAYLIGHT.shadowMapSize);sun.shadow.normalBias=.018;sun.shadow.bias=-.00012;
+ group.add(sky,sun,rim,sun.target);scene.add(group);
+ renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.AgXToneMapping;renderer.toneMappingExposure=CATAN_DAYLIGHT.exposure;
  renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
  let disposed=false,boardRadius=Math.max(3,radius),phase='day',weather='clear',transition=null;
- const quality={mobile:Boolean(mobile),lowPower:Boolean(lowPower)};
+ const quality={quality:lowPower?'smooth':'cinematic',mobile:Boolean(mobile),lowPower:Boolean(lowPower)};
  function stateFor(p,w){
   const a=CATAN_PHASES[p],cloud=w==='overcast';
-  return {sunColor:new THREE.Color(a.sunColor).lerp(new THREE.Color(0xe3eaf2),cloud?.65:0),skyColor:new THREE.Color(a.skyColor),groundColor:new THREE.Color(a.groundColor),sunIntensity:a.sunIntensity*(cloud?.45:1),skyIntensity:a.skyIntensity*(cloud?1.18:1),direction:new THREE.Vector3(...a.direction).normalize(),shadowRadius:cloud?1.6:1.05};
+  return {sunColor:new THREE.Color(a.sunColor).lerp(new THREE.Color(0xe3eaf2),cloud?.65:0),skyColor:new THREE.Color(a.skyColor),groundColor:new THREE.Color(a.groundColor),sunIntensity:a.sunIntensity*(cloud?.45:1),rimIntensity:a.rimIntensity,skyIntensity:a.skyIntensity*(cloud?1.18:1),direction:new THREE.Vector3(...a.direction).normalize(),shadowRadius:cloud?1.6:1.05};
  }
  let current=stateFor(phase,weather);
  function copyState(s){return {...s,sunColor:s.sunColor.clone(),skyColor:s.skyColor.clone(),groundColor:s.groundColor.clone(),direction:s.direction.clone()};}
@@ -37,7 +38,9 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
   const shadows=!quality.lowPower;
   renderer.shadowMap.enabled=shadows;sun.castShadow=shadows;
   sun.color.copy(current.sunColor);sky.color.copy(current.skyColor);sky.groundColor.copy(current.groundColor);
-  sun.intensity=current.sunIntensity*(shadows?1:2.35/2.65);sky.intensity=current.skyIntensity*(shadows?1:1.30/1.22);
+  sun.intensity=current.sunIntensity;sky.intensity=current.skyIntensity;
+  rim.intensity=current.rimIntensity;
+  rim.position.set(-current.direction.x,.32,-current.direction.z).multiplyScalar(boardRadius*2.5).add(sun.target.position);
   sun.position.copy(current.direction).multiplyScalar(boardRadius*2.5).add(sun.target.position);sun.shadow.radius=current.shadowRadius;
   if(forceShadow||!hasShadowSnapshot||shadows!==lastShadowsEnabled||boardRadius!==lastBoardRadius||
     (shadows&&(Math.abs(current.shadowRadius-lastShadowRadius)>.05||lastShadowDirection.angleTo(current.direction)>=shadowAngleThreshold()))){
@@ -55,7 +58,17 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
  function setQuality(next={}){
   if(disposed)return;
   if(!next||typeof next!=='object')throw new TypeError('quality must be an object');
-  if('mobile'in next)quality.mobile=Boolean(next.mobile);if('lowPower'in next)quality.lowPower=Boolean(next.lowPower);apply({forceShadow:true});
+  if('mobile'in next)quality.mobile=Boolean(next.mobile);
+  if('quality'in next||'lowPower'in next){
+    quality.quality=next.lowPower?'smooth':normalizeQuality(next.quality);
+    quality.lowPower=quality.quality==='smooth';
+    const size=quality.quality==='cinematic'?CATAN_DAYLIGHT.shadowMapSize:1024;
+    if(quality.lowPower||sun.shadow.mapSize.x!==size){
+      sun.shadow.dispose();sun.shadow.map=null;sun.shadow.mapPass=null;
+    }
+    sun.shadow.mapSize.setScalar(size);
+  }
+  apply({forceShadow:true});
  }
  function setEnvironment(next={}){
   if(disposed)return;
@@ -76,7 +89,7 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
   for(const key of ['sunColor','skyColor','groundColor'])value[key].lerp(b[key],mix);
   if(next.direction!==undefined)copyDirection(value.direction,next.direction);
   else value.direction.lerp(b.direction,mix).normalize();
-  for(const key of ['sunIntensity','skyIntensity','shadowRadius'])value[key]=a[key]+(b[key]-a[key])*mix;
+  for(const key of ['sunIntensity','skyIntensity','rimIntensity','shadowRadius'])value[key]=a[key]+(b[key]-a[key])*mix;
   current=value;phase=mix===0?from:to;weather=w;transition=null;apply();
  }
  // Caller supplies elapsed seconds from its existing finite transition/render path.
@@ -87,7 +100,7 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
   transition.elapsed+=deltaSeconds;const t=Math.min(1,transition.elapsed/transition.duration),u=t*t*(3-2*t),a=transition.from,b=transition.to;
   for(const key of ['sunColor','skyColor','groundColor'])current[key].copy(a[key]).lerp(b[key],u);
   current.direction.copy(a.direction).lerp(b.direction,u).normalize();
-  for(const key of ['sunIntensity','skyIntensity','shadowRadius'])current[key]=a[key]+(b[key]-a[key])*u;
+  for(const key of ['sunIntensity','skyIntensity','rimIntensity','shadowRadius'])current[key]=a[key]+(b[key]-a[key])*u;
   if(t===1)transition=null;apply();return transition!==null;
  }
  // Match the visible sky source; call after update() if sky owns the direction.
@@ -111,6 +124,6 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
   if(restoreRenderer){renderer.toneMapping=saved.toneMapping;renderer.toneMappingExposure=saved.toneMappingExposure;renderer.outputColorSpace=saved.outputColorSpace;renderer.shadowMap.type=saved.shadowType;renderer.shadowMap.enabled=saved.shadowEnabled;renderer.shadowMap.autoUpdate=saved.shadowAutoUpdate;renderer.shadowMap.needsUpdate=true;}
  }
  setBoardRadius(radius);
- return {group,sky,sun,markDirty,setBoardRadius,setQuality,setEnvironment,setState,update,getState,getLightingState,setSourceDirection,dispose};
+ return {group,sky,sun,rim,markDirty,setBoardRadius,setQuality,setEnvironment,setState,update,getState,getLightingState,setSourceDirection,dispose};
 }
 

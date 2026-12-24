@@ -167,7 +167,7 @@ function dismissCost(){
 }
 function clearHandGains(){clearTimeout(handGainsTimer);handGainsTimer=0;handGains=null;}
 function clearDiceMotion(){clearTimeout(diceMotionTimer);clearTimeout(diceSettleTimer);diceMotionTimer=0;diceSettleTimer=0;diceMotion=null;}
-function canRunGameFeel(){return Boolean(state?.board&&status==='connected'&&!document.hidden&&!flat&&!reducedMotion()&&graphicsQuality.value!=='low'&&!state.room?.paused&&state.phase!=='lobby');}
+function canRunGameFeel(){return Boolean(state?.board&&status==='connected'&&!document.hidden&&!flat&&!reducedMotion()&&graphicsQuality.value!=='smooth'&&!state.room?.paused&&state.phase!=='lobby');}
 function clearGameFeel({rerender=false}={}){
   const hadDice=Boolean(diceMotion);
   clearDiceMotion();
@@ -305,11 +305,20 @@ function setPanning(active){
   $('#table')?.classList.toggle('is-panning',isPanning);
 }
 function dismissQualitySuggestion(){qualityHint=false;clearTimeout(qualityHintTimer);qualityHintTimer=0;render();}
-function chooseGraphicsQuality(value){graphicsQuality.choose(value);if(graphicsQuality.value==='low')clearGameFeel();board?.setQuality?.({quality:graphicsQuality.value});dismissQualitySuggestion();}
+function applyGraphicsQuality(){
+  if(graphicsQuality.value==='smooth')clearGameFeel();
+  board?.setQuality?.({quality:graphicsQuality.value});
+  dismissQualitySuggestion();
+}
+function chooseGraphicsQuality(value){graphicsQuality.choose(value);applyGraphicsQuality();}
+function lowerGraphicsQuality(){
+  if(graphicsQuality.stepDown())applyGraphicsQuality();
+}
 function showQualitySuggestion(){
-  if(!graphicsQuality.canSuggest||flat||document.hidden||!document.hasFocus()||document.querySelector('dialog[open]')||requiredTask(state)||pendingSubmission)return;
-  // Reserve a strip above the map, never cover resource counts or board numbers.
-  if(!layoutQualityHint())return;
+  if(qualityHint||flat||document.hidden||!document.hasFocus()||document.querySelector('dialog[open]')||requiredTask(state)||pendingSubmission)return;
+  // Give the player the first decision. Subsequent sustained windows can
+  // reduce the session tier without changing the saved device preference.
+  if(!graphicsQuality.canSuggest||!layoutQualityHint())return lowerGraphicsQuality();
   qualityHint=true;render();graphicsQuality.markShown();
   qualityHintTimer=setTimeout(dismissQualitySuggestion,15000);
 }
@@ -1266,8 +1275,8 @@ document.addEventListener('click',async e=>{
   if(action==='closeStagePanel')return closeStagePanel();
   if(action==='openQuality')return $('#quality-dialog').showModal();
   if(action==='closeQuality')return $('#quality-dialog').close();
-  if(action==='lowerQuality')return chooseGraphicsQuality('low');
-  if(action==='keepQuality')return chooseGraphicsQuality('high');
+  if(action==='lowerQuality')return lowerGraphicsQuality();
+  if(action==='keepQuality'){graphicsQuality.keep();return dismissQualitySuggestion();}
   if(action==='dismissQualityHint')return dismissQualitySuggestion();
   if(action==='overview'||action==='reset')return resetCamera();
   if(action==='retryModels')return board?.retryModels?.();

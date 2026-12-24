@@ -1,0 +1,40 @@
+{
+  "schema": 2,
+  "version": "v11",
+  "format": "glTF 2.0 binary",
+  "units": "board world units",
+  "up_axis": "Y",
+  "blender": "5.3.0",
+  "source_generator": "scripts/build-ports-robber-v11.py",
+  "pbr": true,
+  "textures": [
+    "albedo",
+    "orm",
+    "normal"
+  ],
+  "id": "hooded",
+  "file": "hooded.glb",
+  "triangles": 2321,
+  "primitives": 1,
+  "nodes": [
+    "robber_hooded"
+  ],
+  "bounds_min_xyz": [
+    -0.1679999977350235,
+    0.0,
+    -0.05000000074505806
+  ],
+  "bounds_max_xyz": [
+    0.09286099672317505,
+    0.518750011920929,
+    0.0989999994635582
+  ],
+  "dimensions_xyz": [
+    0.26086097955703735,
+    0.518750011920929,
+    0.14900000393390656
+  ],
+  "bytes": 163028,
+  "sha256": "1b08e947a6a37db65f0e1e737b328c2be207d24178552a86cf644d20fbf82cb3",
+  "compression": "EXT_meshopt_compression"
+}

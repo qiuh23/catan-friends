@@ -9,10 +9,12 @@ import {ProgressiveTerrain} from '../../src/visuals/progressive-terrain.js';
 import {createRandomStream} from '../../shared/random.js';
 import {createBoard} from '../../shared/board.js';
 
+// Configure the headless GLB loader before tests install a DOM shim.
+const gltfLoader=configureGLTFLoader(new GLTFLoader());
 class FileLoader {
   async loadAsync(url) {
     const bytes=await readFile(new URL('../../public'+url,import.meta.url));
-    return configureGLTFLoader(new GLTFLoader()).parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+    return gltfLoader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
   }
 }
 

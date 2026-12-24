@@ -1,10 +1,10 @@
-// node scripts/verify-phase2-assets.mjs (offline V10 asset audit)
+// node scripts/verify-phase2-assets.mjs (offline v11 asset audit)
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
-import {Box3, Raycaster, Vector3} from 'three';
+import {Box3, NoColorSpace, Raycaster, SRGBColorSpace, Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {configureGLTFLoader} from '../src/visuals/model-byte-cache.js';
 import {createBoard} from '../shared/board.js';
@@ -13,15 +13,18 @@ import {ROBBER_SUPPORT} from '../src/visuals/robber-support-data.js';
 import {enhanceTerrainReadability} from '../src/visuals/terrain-readability.js';
 
 import {PORT_LANDMARK_BOUNDS} from '../src/visuals/port-landmarks.js';
+import {collectModelAssets} from './asset-cache.mjs';
 
 const root = new URL('../', import.meta.url);
-const terrain = 'public/assets/v10/catan/variants/';
-const architecture = 'public/assets/v10/catan_architecture/';
-const ports = 'public/assets/v10/catan_ports/';
-const robber = 'public/assets/v10/catan_robber/';
-// The V10 sculptor uses this approved relief to define the protected loops.
+const terrain = 'public/assets/v11/catan/variants/';
+const architecture = 'public/assets/v11/catan_architecture/';
+const ports = 'public/assets/v11/catan_ports/';
+const robber = 'public/assets/v11/catan_robber/';
+// The approved v9 relief defines the protected ground loops and skirt.
 const reliefRevision='e7b83c8683875036491006ef223f70b3771dc84f';
 const extension = 'EXT_meshopt_compression';
+const mapSlots=['map','normalMap','roughnessMap','metalnessMap','aoMap'];
+const budgets={high:5_300_000,lod:2_000_000,architecture:750_000,ports:1_050_000,robber:200_000,total:9_000_000};
 const loader = configureGLTFLoader(new GLTFLoader());
 const normals = Array.from({length: 6}, (_, i) => [Math.cos(i*Math.PI/3), Math.sin(i*Math.PI/3)]);
 const corners = normals.map((_, i) => [Math.cos((i+.5)*Math.PI/3), Math.sin((i+.5)*Math.PI/3)]);
@@ -53,19 +56,83 @@ async function load(path, record) {
   assert.equal(bytes.readUInt32LE(4),2,path);
   assert.equal(bytes.readUInt32LE(8),bytes.length,path);
   assert.equal(bytes.toString('ascii',16,20),'JSON',path);
-  const doc=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+  const jsonEnd=20+bytes.readUInt32LE(12);
+  const doc=JSON.parse(bytes.toString('utf8',20,jsonEnd));
+  const binStart=jsonEnd+8;
+  const binLength=bytes.readUInt32LE(jsonEnd);
+  assert.equal(bytes.toString('ascii',jsonEnd+4,binStart),'BIN\0',path);
+  assert.equal(binStart+binLength,bytes.length,path);
   assert.ok(doc.extensionsRequired.includes(extension),path);
   assert.ok(doc.bufferViews.length>0,path);
-  for (const view of doc.bufferViews) assert.ok(view.extensions?.[extension],path);
+  const geometryViews=new Set();
+  for(const accessor of doc.accessors){
+    if(accessor.bufferView!==undefined)geometryViews.add(accessor.bufferView);
+    if(accessor.sparse){
+      geometryViews.add(accessor.sparse.indices.bufferView);
+      geometryViews.add(accessor.sparse.values.bufferView);
+    }
+  }
+  assert.ok(geometryViews.size>0,path);
+  for(const index of geometryViews)assert.ok(doc.bufferViews[index]?.extensions?.[extension],path+' geometry bufferView '+index);
+
+  assert.ok(doc.extensionsUsed.includes('EXT_texture_webp')&&doc.images?.length>0,path);
+  const imageViews=new Set();
+  for(const {bufferView,mimeType} of doc.images){
+    const view=doc.bufferViews[bufferView];
+    assert.ok(view&&!geometryViews.has(bufferView)&&!view.extensions?.[extension],path+' image bufferView '+bufferView);
+    imageViews.add(bufferView);
+    assert.equal(mimeType,'image/webp',path);
+    const offset=view.byteOffset??0;
+    assert.ok(view.buffer===0&&offset>=0&&view.byteLength>=12&&offset+view.byteLength<=binLength,path);
+    const start=binStart+offset;
+    assert.equal(bytes.toString('ascii',start,start+4),'RIFF',path);
+    assert.equal(bytes.toString('ascii',start+8,start+12),'WEBP',path);
+  }
+  assert.equal(geometryViews.size+imageViews.size,doc.bufferViews.length,path+' unclassified bufferViews');
   assert.ok(doc.buffers.length>0,path);
   for (const dependency of [...doc.buffers,...doc.images??[]]) assert.ok(!Object.hasOwn(dependency,'uri'),path);
   assert.equal(record.primitives,doc.meshes.flatMap(mesh=>mesh.primitives).length,path);
   for (const {primitives} of doc.meshes) for (const primitive of primitives) {
     assert.equal(primitive.mode??4,4,path);
+    const material=doc.materials[primitive.material];
+    if(material.name==='WindowGlow'){
+      assert.equal(material.pbrMetallicRoughness.baseColorTexture,undefined,path);
+      assert.ok(material.emissiveFactor?.[0]>material.emissiveFactor[1]&&
+        material.emissiveFactor[1]>material.emissiveFactor[2]&&material.emissiveFactor[2]>0,path);
+      assert.ok(material.extensions?.KHR_materials_emissive_strength?.emissiveStrength>1,path);
+    }else{
+      assert.ok(Number.isInteger(primitive.attributes.TEXCOORD_0),path);
+      const {baseColorTexture,metallicRoughnessTexture}=material.pbrMetallicRoughness;
+      assert.equal(metallicRoughnessTexture.index,material.occlusionTexture.index,path+' packed ORM');
+      for(const {index} of [baseColorTexture,metallicRoughnessTexture,material.normalTexture]){
+        const source=doc.textures[index]?.extensions?.EXT_texture_webp?.source;
+        assert.ok(doc.images[source],path+' WebP texture source');
+      }
+    }
   }
   const {scene}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
   const meshes=[];
-  scene.traverse(node=>{if(node.isMesh)meshes.push(node);});
+  scene.traverse(node=>{
+    if(!node.isMesh)return;
+    meshes.push(node);
+    const material=node.material, label=path+' '+node.name;
+    if(material.name==='WindowGlow'){
+      assert.ok(material.isMeshStandardMaterial&&material.emissiveIntensity>1,label);
+      for(const key of mapSlots)assert.equal(material[key],null,label);
+      assert.equal(node.geometry.attributes.color,undefined,label);
+      return;
+    }
+    assert.ok(material.isMeshStandardMaterial&&node.geometry.attributes.uv,label);
+    for(const key of mapSlots){
+      const texture=material[key];
+      assert.ok(texture?.isDataTexture&&texture.userData.nodeStub,label+' '+key);
+      assert.equal(texture.colorSpace,key==='map'?SRGBColorSpace:NoColorSpace,label+' '+key);
+    }
+    assert.equal(material.roughness,1,label);
+    assert.equal(material.metalness,1,label);
+    assert.equal(material.roughnessMap,material.metalnessMap,label);
+    assert.equal(material.roughnessMap,material.aoMap,label);
+  });
   const box=extent(meshes,scene);
   assert.equal(meshes.length,record.primitives,path);
   assert.equal(meshes.reduce((n,m)=>n+triCount(m),0),record.triangles,path);
@@ -110,27 +177,37 @@ function projectedClearance(mesh) {
   return {center,edge,corner,physicalCorner};
 }
 
-// Compare the oriented triangle multiset, including every normal, color and UV.
-// GPU cache reindexing and cyclic rotations of a triangle do not affect it.
-function triangleKeys(mesh, skirtOnly) {
-  const {attributes,index}=mesh.geometry;
-  const attrs=Object.entries(attributes).sort(([a],[b])=>a.localeCompare(b));
-  const vertices=Array.from({length:attributes.position.count},(_,i)=>
-    attrs.map(([key,a])=>key+'='+Array.from({length:a.itemSize},(_,k)=>a.getComponent(i,k)).join(',')).join('|'));
-  const keys=[];
-  for (let i=0;i<index.count;i+=3) {
-    const ids=[0,1,2].map(k=>index.getX(i+k));
-    if (skirtOnly && ids.every(id=>attributes.position.getY(id)>=.2665)) continue;
-    const v=ids.map(id=>vertices[id]);
-    keys.push([v.join('/'),[v[1],v[2],v[0]].join('/'),[v[2],v[0],v[1]].join('/')].sort()[0]);
-  }
-  return keys.sort();
-}
+// The v11 trim adds seven 12-triangle bands below the flat pad.
+const inlayProfile=[[.169,.981],[.173,.984],[.179,.984],[.181,.982],
+  [.198,.978],[.201,.978],[.205,.976],[.208,.970]];
 
-function identicalMesh(a,b,skirtOnly=false) {
-  const left=triangleKeys(a,skirtOnly), right=triangleKeys(b,skirtOnly);
-  assert.equal(left.length,right.length,a.name);
-  assert.ok(left.every((key,i)=>key===right[i]),'Changed triangle/corner attributes in '+a.name);
+function skirtTriangles(mesh) {
+  const {attributes:{position,normal},index}=mesh.geometry;
+  const vertices=Array.from({length:position.count},(_,i)=>
+    [position,normal].map(a=>[a.getX(i),a.getY(i),a.getZ(i)].join(',')).join('|'));
+  const skirt=[],inlay=[];
+  const bands=Array(inlayProfile.length-1).fill(0);
+  for(let i=0;i<index.count;i+=3){
+    const ids=[0,1,2].map(k=>index.getX(i+k)),ys=ids.map(id=>position.getY(id));
+    if(ys.every(y=>y>=.2665))continue;
+    const v=ids.map(id=>vertices[id]);
+    // Match oriented faces across cache reindexing and UV seam splits.
+    const key=[v.join('/'),[v[1],v[2],v[0]].join('/'),[v[2],v[0],v[1]].join('/')].sort()[0];
+    if(ys.every(y=>y>.168&&y<.209)){
+      const levels=ys.map(y=>inlayProfile.findIndex(([level])=>Math.abs(y-level)<1e-6));
+      const bottom=Math.min(...levels);
+      assert.ok(bottom>=0&&Math.max(...levels)===bottom+1,mesh.name+' inlay band');
+      for(const [j,id] of ids.entries()){
+        const radius=Math.hypot(position.getX(id),position.getZ(id));
+        approx(radius,inlayProfile[levels[j]][1]);
+      }
+      bands[bottom]++;
+      inlay.push(key);
+    }else{
+      skirt.push(key);
+    }
+  }
+  return {skirt:skirt.sort(),inlay:inlay.sort(),bands};
 }
 
 async function referenceGround(id) {
@@ -165,6 +242,15 @@ function lockedGround(source,high,lod) {
     }
   }
   assert.ok(locked.size>0,source.name);
+  const reference=skirtTriangles(source);
+  assert.equal(reference.inlay.length,0);
+  const highSkirt=skirtTriangles(high),lodSkirt=skirtTriangles(lod);
+  for(const {skirt,bands} of [highSkirt,lodSkirt]){
+    assert.equal(skirt.length,reference.skirt.length,source.name);
+    assert.ok(skirt.every((key,i)=>key===reference.skirt[i]),source.name+' changed base skirt triangles or normals');
+    assert.deepEqual(bands,[12,12,12,12,12,12,12],source.name);
+  }
+  assert.ok(highSkirt.inlay.every((key,i)=>key===lodSkirt.inlay[i]),source.name+' changed inlay across tiers');
   for(const mesh of [high,lod]){
     const actual=new Map();
     const {position}=mesh.geometry.attributes;
@@ -179,7 +265,6 @@ function lockedGround(source,high,lod) {
       // The export snaps flat points to the pad, within float32 tolerance.
       assert.ok(levels&&[...levels].some(level=>Math.abs(level-y)<1e-6),mesh.name+' displaced protected vertex '+point);
     }
-    identicalMesh(source,mesh,true);
   }
 }
 
@@ -243,7 +328,7 @@ let maxSpread=0,maxRawObstruction=0,maxRingDelta=0,maxFootDelta=0,rotationChecks
 let runtimePoseChecks=0,pairedPoseChecks=0,maxRuntimeObstruction=0,maxRuntimeSpread=0;
 const terrainRows=[],boardRows=[];
 const terrainManifest=await manifest(terrain+'manifest.json');
-assert.equal(terrainManifest.version,'v10');
+assert.equal(terrainManifest.version,'v11');
 assert.equal(terrainManifest.assets.length,17);
 assert.deepEqual(Object.keys(ROBBER_SUPPORT).sort(),terrainManifest.assets.map(a=>a.id).sort());
 await inventory(terrain+'models',terrainManifest.assets.map(a=>a.id+'.glb'));
@@ -261,16 +346,16 @@ for (const a of terrainManifest.assets) {
     const ground=lookup(asset,'ground'),deco=lookup(asset,'decoration');
     assert.ok(ground&&deco);
     assert.equal(ground.material,deco.material);
-    for (const mesh of asset.meshes) {
-      approx(mesh.material.roughness,.72);
-      assert.ok(mesh.material.vertexColors&&mesh.geometry.attributes.color);
+    for(const mesh of asset.meshes){
+      assert.equal(mesh.material.name,terrainManifest.static_material);
+      assert.equal(mesh.geometry.attributes.color,undefined);
     }
     const apothem=.985*Math.sqrt(3)/2;
     asset.box.min.toArray().forEach((v,i)=>approx(v,[-apothem,0,-.985][i]));
     approx(asset.box.max.x,apothem);approx(asset.box.max.z,.985);
     const {center,edge,corner,physicalCorner}=projectedClearance(deco);
     const physicalEdge=edge-(1-.985)*Math.sqrt(3)/2,cornerClearance=Math.min(corner,physicalCorner);
-    assert.ok(center>=.35&&physicalEdge>=.10&&cornerClearance>=.25,a.id+' clearance');
+    assert.ok(center>=.355&&physicalEdge>=.105&&cornerClearance>=.255,a.id+' clearance');
     approx(center,record.validation.minimum_center_clearance);
     approx(physicalEdge,record.validation.minimum_edge_margin);
     approx(cornerClearance,record.validation.minimum_corner_clearance);
@@ -307,6 +392,8 @@ for (const a of terrainManifest.assets) {
   assert.equal(baked.lod.poses.length,6);
   enhanceTerrainReadability(high.scene,a.resource,'high');
   enhanceTerrainReadability(lod.scene,a.resource,'lod');
+  approx(extent(high.meshes,high.scene).max.y,a.validation.peak_after_readability);
+  approx(extent(lod.meshes,lod.scene).max.y,a.lod.validation.peak_after_readability);
   const restoreRuntimeRays=cacheRays([...high.meshes,...lod.meshes]);
   for (let i=0;i<6;i++) {
     const angle=i*Math.PI/3;
@@ -333,7 +420,6 @@ for (const a of terrainManifest.assets) {
   terrainRows.push(row);
 }
 const terrainTotal={id:'TOTAL',...Object.fromEntries(Object.keys(terrainRows[0]).filter(k=>k!=='id').map(k=>[k,sum(terrainRows,k)]))};
-assert.ok(terrainTotal.highBytes<=3_950_000&&terrainTotal.lodBytes<=1_500_000);
 assert.ok(maxRingDelta<=.015&&maxFootDelta<=.015);
 assert.equal(pairedPoseChecks,102);
 assert.equal(runtimePoseChecks,204);
@@ -356,7 +442,7 @@ console.log({rotationChecks,maxSpread,maxRawObstruction,pairedPoseChecks,maxFoot
 const footprints={village_timber:[.33,.30],village_dormer:[.34,.31],
   city_citadel:[.46,.44],city_clockhall:[.46,.44],pier_detailed:[.42,.17]};
 const buildingRows=[],architectureManifest=await manifest(architecture+'manifest.json');
-assert.equal(architectureManifest.version,'v10');
+assert.equal(architectureManifest.version,'v11');
 assert.deepEqual(architectureManifest.assets.map(a=>a.id).sort(),Object.keys(footprints).sort());
 await inventory(architecture+'models',Object.keys(footprints).map(id=>id+'.glb'));
 for (const a of architectureManifest.assets) {
@@ -366,16 +452,17 @@ for (const a of architectureManifest.assets) {
   approx(size.x,width);approx(size.z,depth);
   approx(box.min.y,0);approx(box.min.x+box.max.x,0);approx(box.min.z+box.max.z,0);
   const staticMesh=meshes.find(m=>m.name===a.id+'_static');
-  assert.equal(staticMesh?.material.name,'Catan_Palette');
-  assert.ok(staticMesh.geometry.attributes.color&&staticMesh.material.vertexColors);
-  approx(staticMesh.material.roughness,.72);approx(staticMesh.material.metalness,0);
+  assert.equal(staticMesh?.material.name,terrainManifest.static_material);
+  assert.equal(staticMesh.geometry.attributes.color,undefined);
   if (a.id==='pier_detailed') assert.equal(meshes.length,1);
   else {
     assert.equal(meshes.length,3);
     const owner=meshes.find(m=>m.name===a.id+'_owner'),windows=meshes.find(m=>m.name===a.id+'_windows');
     assert.equal(owner?.material.name,'OwnerTint');
     assert.equal(windows?.material.name,'WindowGlow');
-    approx(owner.material.roughness,.56);approx(owner.material.metalness,.04);
+    assert.ok(owner.material.isMeshPhysicalMaterial);
+    approx(owner.material.clearcoat,.16);approx(owner.material.clearcoatRoughness,.24);
+    assert.equal(owner.material.clearcoatNormalMap,owner.material.normalMap);
     for (const mesh of [owner,windows]) {
       assert.equal(mesh.material.vertexColors,false);
       assert.equal(mesh.geometry.attributes.color,undefined);
@@ -387,12 +474,11 @@ for (const a of architectureManifest.assets) {
 const heights=prefix=>buildingRows.filter(row=>row.id.startsWith(prefix)).map(row=>row.height);
 assert.ok(Math.min(...heights('city'))>=1.9*Math.max(...heights('village')));
 const architectureBytes=sum(buildingRows,'bytes');
-assert.ok(architectureBytes<=310_000);
 console.table(buildingRows);
 
 const portIds=['port_any','port_wood','port_brick','port_sheep','port_wheat','port_ore','merchant_ship','windmill_blades'];
 const portRows=[],portManifest=await manifest(ports+'manifest.json');
-assert.equal(portManifest.version,'v10');
+assert.equal(portManifest.version,'v11');
 assert.deepEqual(portManifest.assets.map(a=>a.id).sort(),portIds.slice().sort());
 await inventory(ports+'models',portIds.map(id=>id+'.glb'));
 for (const a of portManifest.assets) {
@@ -402,7 +488,8 @@ for (const a of portManifest.assets) {
   assert.equal(meshes.length,1+windows);
   assert.equal(meshes.filter(m=>m.material.name==='WindowGlow').length,windows);
   const staticMesh=meshes.find(m=>m.name===a.id+'_static');
-  assert.ok(staticMesh?.geometry.attributes.color&&staticMesh.material.vertexColors);
+  assert.equal(staticMesh?.material.name,terrainManifest.static_material);
+  assert.equal(staticMesh.geometry.attributes.color,undefined);
   assert.equal(staticMesh.material.emissive.getHex(),0);
   if(windows)assert.equal(meshes.find(m=>m.name===a.id+'_windows')?.material.name,'WindowGlow');
   if (a.id.startsWith('port_')) {
@@ -413,18 +500,17 @@ for (const a of portManifest.assets) {
   portRows.push({id:a.id,primitives:meshes.length,triangles:a.triangles,bytes,windows});
 }
 const portBytes=sum(portRows,'bytes');
-assert.ok(portBytes<=480_000);
 console.table(portRows);
 
 const pawn=await manifest(robber+'manifest.json');
-assert.equal(pawn.version,'v10');
+assert.equal(pawn.version,'v11');
 assert.equal(pawn.file,'hooded.glb');
 await inventory(robber,['hooded.glb','manifest.json']);
 const {box,meshes,bytes}=await load(robber+pawn.file,pawn);
 const scaledHeight=box.getSize(new Vector3()).y*ROBBER_SCALE;
 assert.equal(meshes.length,1);
-assert.equal(pawn.triangles,2179);
-assert.ok(bytes<=85_000);
+assert.equal(pawn.triangles,2321);
+assert.equal(meshes[0].geometry.attributes.color.normalized,true);
 assert.equal(ROBBER_SCALE,1.28);
 approx(box.min.y,0);
 approx(scaledHeight,.664,.001);
@@ -448,12 +534,18 @@ assert.equal(clearancePoses,102);
 assert.ok(centerClearance>.34&&roadClearance>.14);
 console.table([{id:pawn.id,triangles:pawn.triangles,bytes,scaledHeight,clearancePoses,centerClearance,roadClearance}]);
 const summary=[
-  {group:'Terrain High',models:17,triangles:terrainTotal.highTris,bytes:terrainTotal.highBytes,budget:3_950_000},
-  {group:'Terrain LOD',models:17,triangles:terrainTotal.lodTris,bytes:terrainTotal.lodBytes,budget:1_500_000},
-  {group:'Architecture',models:buildingRows.length,triangles:sum(buildingRows,'triangles'),bytes:architectureBytes,budget:310_000},
-  {group:'Ports / ship / blades',models:portRows.length,triangles:sum(portRows,'triangles'),bytes:portBytes,budget:480_000},
-  {group:'Robber',models:1,triangles:pawn.triangles,bytes,budget:85_000},
+  {group:'Terrain High',models:17,triangles:terrainTotal.highTris,bytes:terrainTotal.highBytes,budget:budgets.high},
+  {group:'Terrain LOD',models:17,triangles:terrainTotal.lodTris,bytes:terrainTotal.lodBytes,budget:budgets.lod},
+  {group:'Architecture',models:buildingRows.length,triangles:sum(buildingRows,'triangles'),bytes:architectureBytes,budget:budgets.architecture},
+  {group:'Ports / ship / blades',models:portRows.length,triangles:sum(portRows,'triangles'),bytes:portBytes,budget:budgets.ports},
+  {group:'Robber',models:1,triangles:pawn.triangles,bytes,budget:budgets.robber},
 ];
-const total={group:'TOTAL',models:sum(summary,'models'),triangles:sum(summary,'triangles'),bytes:sum(summary,'bytes'),budget:sum(summary,'budget')};
+const total={group:'TOTAL',models:sum(summary,'models'),triangles:sum(summary,'triangles'),bytes:sum(summary,'bytes'),budget:budgets.total};
 assert.equal(total.models,48);
+for(const {group,bytes,budget} of [...summary,total]){
+  assert.ok(bytes<=budget,group+' exceeds its download budget');
+}
+const cached=await collectModelAssets(new URL('public/',root));
+assert.equal(cached.length,48);
+assert.ok(cached.every(asset=>asset.logical.startsWith('/assets/v11/')));
 console.table([...summary,total]);

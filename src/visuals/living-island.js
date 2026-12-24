@@ -31,8 +31,27 @@ function dynamic(mesh){
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 }
 
+function coastalGulls(){
+  // Two tapered, swept wings share a low centre. Scaling local Y changes
+  // both wing angles together while keeping the keel on the flight path.
+  const vertices=[];
+  for(const side of [-1,1]){
+    const root=[0,0,.023],tail=[0,0,-.021],elbow=[.052*side,.032,.019];
+    const trailing=[.057*side,.021,-.009],tip=[.123*side,.042,-.047];
+    vertices.push(...root,...tail,...elbow,...tail,...trailing,...elbow,...elbow,...trailing,...tip);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial({
+    color:0x304654,side:THREE.DoubleSide,
+  }),5);
+  mesh.name='CoastalGulls';mesh.visible=false;mesh.userData.gtaoIgnore=true;
+  dynamic(mesh);
+  return mesh;
+}
+
 // No clock of its own. Sources (including glowing glass) live in BoardModels.
-// Only instance buffers and the single smoke geometry/material belong here.
+// Only instance buffers and the smoke and gull assets belong here.
 export class LivingIsland {
   constructor(scene,models){
     this.scene=scene;this.models=models;this.pose=new THREE.Object3D();
@@ -40,7 +59,9 @@ export class LivingIsland {
     this.smoke=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
       new THREE.MeshBasicMaterial({color:'#f4efe4',opacity:.21,transparent:true,depthWrite:false}),MAX_PUFFS);
     this.smoke.name='ChimneySmoke';this.smoke.count=0;this.smoke.visible=false;
-    dynamic(this.smoke);scene.add(this.smoke);
+    this.smoke.userData.gtaoIgnore=true;
+    this.gulls=coastalGulls();
+    dynamic(this.smoke);scene.add(this.smoke,this.gulls);
   }
   setBoard(board,scale){
     this.blades?.dispose();this.ships?.dispose();
@@ -79,8 +100,9 @@ export class LivingIsland {
   }
   freeze(){this.last=null;}
   tick(now,{active,hideSmoke}){
+    this.gulls.visible=Boolean(this.scale&&!hideSmoke);
     this.smoke.visible=!hideSmoke&&this.smoke.count>0;
-    if(!active||!(this.ships||this.blades&&this.mills.length||this.smoke.visible)){
+    if(!active||!(this.ships||this.blades&&this.mills.length||this.smoke.visible||this.gulls.visible)){
       this.freeze();return false;
     }
     if(this.last===null)this.last=now;
@@ -116,6 +138,17 @@ export class LivingIsland {
       }
       for(const mesh of this.ships.meshes)mesh.instanceMatrix.needsUpdate=true;
     }
+    if(this.scale){
+      for(let i=0;i<this.gulls.count;i++){
+        const phase=t*(.115+.004*i)+i*2.48;
+        const radius=(5.12+.22*Math.cos(phase*3+i))*this.scale;
+        const beat=1+.58*Math.sin(5.3*t+i*1.9)*(.5+.5*Math.sin(t*.8+i));
+        p.position.set(radius*Math.cos(phase),.88+.12*i+.06*Math.sin(phase*5),radius*Math.sin(phase));
+        p.rotation.set(.04*Math.cos(t+i),-phase,.18*Math.sin(phase*2),'YXZ');
+        p.scale.set(.88,beat,.88);p.updateMatrix();this.gulls.setMatrixAt(i,p.matrix);
+      }
+      this.gulls.instanceMatrix.needsUpdate=true;
+    }
     for(let i=0;i<this.smoke.count;i++){
       const a=this.chimneys[Math.floor(i/3)],age=(t*.29+i/3+a.phase)%1;
       const r=.035*Math.sin(Math.PI*age)*(.75+.65*age);
@@ -129,7 +162,9 @@ export class LivingIsland {
     if(this.disposed)return;
     this.disposed=true;this.freeze();
     this.ships?.dispose();this.blades?.dispose();
-    this.smoke.removeFromParent();this.smoke.dispose();
-    this.smoke.geometry.dispose();this.smoke.material.dispose();
+    for(const mesh of [this.smoke,this.gulls]){
+      mesh.removeFromParent();mesh.dispose();
+      mesh.geometry.dispose();mesh.material.dispose();
+    }
   }
 }

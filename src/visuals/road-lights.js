@@ -56,6 +56,7 @@ export function createRoadLights(scene) {
       if(!rows.length)return;
       meshes=[new THREE.InstancedMesh(geometry.frame,bronze,rows.length),new THREE.InstancedMesh(geometry.glass,glass,rows.length),new THREE.InstancedMesh(geometry.pool,pool,rows.length)];
       meshes.forEach((mesh,i)=>{mesh.name=['RoadLampFrames','RoadLampGlass','RoadLampPools'][i];mesh.raycast=()=>{};mesh.castShadow=false;mesh.receiveShadow=false;group.add(mesh);});
+      meshes[2].userData.gtaoIgnore=true;
       meshes[2].visible=night.value>.001;
       rows.forEach((row,i)=>matrix(row,i));changed();
       for(const mesh of meshes){mesh.computeBoundingBox();mesh.computeBoundingSphere();}

@@ -154,7 +154,10 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
     assert.equal(body.count,numbered.length);assert.equal(rim.count,hot.length);assert.equal(shadow.count,numbered.length);
     assert.equal(body.geometry.parameters.segments,28);
     assert.ok(body.material.vertexColors&&body.castShadow&&body.receiveShadow);
-    assert.equal(body.material.roughness,.56);assert.equal(body.material.metalness,.04);
+    assert.ok(body.material.isMeshPhysicalMaterial&&rim.material.isMeshPhysicalMaterial);
+    assert.deepEqual([body.material.clearcoat,body.material.clearcoatRoughness,body.material.roughness,body.material.metalness],[.58,.16,.34,.02]);
+    assert.equal(rim.material.clearcoat,.65);assert.equal(rim.material.roughness,.22);
+    assert.ok(shadow.userData.gtaoIgnore);
     const positions=body.geometry.attributes.position,colors=body.geometry.attributes.color,tint=new THREE.Color();
     for(let i=0;i<positions.count;i++){
       const y=positions.getY(i),expected=y<=.02400001?0x8d6b46:y<=.06200001?0xf5ebd2:0xf6ebd1;
@@ -167,8 +170,8 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
     assert.equal(rim.material.color.getHex(),0xb52a1b);
     assert.equal(brass.count,numbered.length);
     assert.equal(brass.geometry.parameters.segments,28);
-    assert.equal(brass.material.color.getHex(),0xc9a24e);
-    assert.equal(brass.material.roughness,.34);assert.equal(brass.material.metalness,.42);
+    assert.equal(brass.material.color.getHex(),0xcfa552);
+    assert.equal(brass.material.roughness,.26);assert.equal(brass.material.metalness,.78);
     assert.ok(brass.material.depthTest&&brass.material.depthWrite&&brass.castShadow&&brass.receiveShadow);
     assert.deepEqual([shadow.geometry.parameters.width,shadow.geometry.parameters.height],[.76,.76]);
     assert.ok(shadow.material.transparent&&shadow.material.polygonOffset&&shadow.material.depthTest);
@@ -189,8 +192,12 @@ test('number chips match the ceramic profile and readable canvas art and reuse a
       const {number,x,z}=numbered[i],red=number===6||number===8,ink=red?'#b52a1b':'#173b3d',map=face.material.map;
       assert.deepEqual(face.position.toArray(),[x,.3485,z]);assert.equal(face.userData.number,number);
       assert.equal(face.geometry.parameters.radius,.272);assert.equal(face.geometry.parameters.segments,28);
-      assert.equal(face.material.toneMapped,false);
-      assert.ok(face.material.isMeshBasicMaterial&&face.material.depthWrite&&face.material.depthTest&&face.material.polygonOffset);
+      assert.equal(face.material.toneMapped,true);
+      assert.equal(face.material.bumpMap.colorSpace,THREE.NoColorSpace);
+      assert.equal(face.material.bumpScale,.008);
+      assert.ok(face.material.bumpMap.image.calls.some(c=>c.method==='fillText'&&c.args[0]===String(number)));
+      assert.ok(throughFaces[i].userData.gtaoIgnore);
+      assert.ok(face.material.isMeshPhysicalMaterial&&face.material.depthWrite&&face.material.depthTest&&face.material.polygonOffset);
       assert.equal(face.material.polygonOffsetFactor,-1);assert.equal(face.material.polygonOffsetUnits,-1);
       assert.deepEqual([map.image.width,map.image.height,map.anisotropy,map.colorSpace],[256,256,8,THREE.SRGBColorSpace]);
       assert.ok(map.image.calls.some(c=>c.method==='fillRect'&&c.fill==='#f5ebd2'));

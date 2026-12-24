@@ -12,6 +12,8 @@ import {PORT_LANDMARK_BOUNDS} from '../src/visuals/port-landmarks.js';
 import {ProgressiveTerrain} from '../src/visuals/progressive-terrain.js';
 import {LivingIsland} from '../src/visuals/living-island.js';
 import {Board} from '../src/board3d.js';
+import {DiceTray3D} from '../src/visuals/dice3d.js';
+import {createNightLights,coastalLights} from '../src/visuals/night-lights.js';
 import {boardScene} from './fixtures/board-scene.js';
 import {FlatBoard} from '../src/board.js';
 import {portGeometry} from '../src/ports.js';
@@ -23,7 +25,8 @@ import {createBoard} from '../shared/board.js';
 const readAsset=path=>readFile(new URL('../public'+path,import.meta.url));
 const [manifest,architecture,portsManifest,robberManifest]=await Promise.all(
   ['catan/variants','catan_architecture','catan_ports','catan_robber'].map(async path=>
-    JSON.parse(await readAsset(`/assets/v10/${path}/manifest.json`))));
+    JSON.parse(await readAsset(`/assets/v11/${path}/manifest.json`))));
+const pbrSlots=['map','normalMap','roughnessMap','metalnessMap','aoMap'];
 const arrayBuffer=bytes=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
 async function parse(url){return configureGLTFLoader(new GLTFLoader()).parseAsync(arrayBuffer(await readAsset(url)),'');}
 async function checkedAsset(url,record,primitives,loader=new CachedModelLoader()){
@@ -33,23 +36,45 @@ async function checkedAsset(url,record,primitives,loader=new CachedModelLoader()
   const {scene,parser}=await loader.parseAsync(arrayBuffer(bytes),'');
   assert.ok(parser.json.extensionsRequired.includes('EXT_meshopt_compression'),url);
   const meshes=[];
-  scene.traverse(mesh=>{if(mesh.isMesh)meshes.push(mesh);});
+  scene.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    meshes.push(mesh);
+    if(mesh.material.name==='WindowGlow')return;
+    assert.ok(mesh.geometry.attributes.uv,url);
+    for(const slot of pbrSlots){
+      const map=mesh.material[slot];
+      assert.ok(map?.isDataTexture&&map.name,url+' '+slot);
+      assert.equal(map.userData.nodeStub,true);
+      assert.equal(map.userData.mimeType,'image/webp');
+      assert.ok(map.userData.byteLength>12);
+      assert.deepEqual(Array.from(map.image.data),[255,255,255,255]);
+      assert.equal(map.colorSpace,slot==='map'?THREE.SRGBColorSpace:THREE.NoColorSpace);
+      assert.equal(map.wrapS,THREE.ClampToEdgeWrapping);
+      assert.equal(map.wrapT,THREE.ClampToEdgeWrapping);
+      assert.equal(map.flipY,false);
+    }
+  });
   assert.equal(meshes.length,primitives,url);
   assert.equal(meshes.length,record.primitives,url);
   assert.equal(meshes.reduce((sum,m)=>sum+m.geometry.index.count/3,0),record.triangles,url);
   return {scene,meshes,bytes:bytes.length};
 }
 function disposeMeshes(meshes){
-  for(const asset of new Set(meshes.flatMap(mesh=>[mesh.geometry,mesh.material])))asset.dispose();
+  const resources=new Set();
+  for(const {geometry,material} of meshes){
+    resources.add(geometry).add(material);
+    for(const value of Object.values(material))if(value?.isTexture)resources.add(value);
+  }
+  for(const resource of resources)resource.dispose();
 }
 class LocalLoader{loadAsync(url){return parse(url);}}
 const randomFor=initial=>{let seed=initial;return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};};
 
 // Parse the actual production GLBs, not a fixture that merely resembles them.
-test('all 34 Meshopt terrain assets match their manifests and retain vertex colors and PBR',async()=>{
+test('all 34 Meshopt terrain assets match their manifests and retain their WebP PBR maps',async()=>{
   assert.equal(manifest.assets.length,17);
   const loader=new CachedModelLoader();
-  for(const [base,budget] of [[TERRAIN_URL,3_950_000],[TERRAIN_LOD_URL,1_500_000]]){
+  for(const [base,budget] of [[TERRAIN_URL,5_300_000],[TERRAIN_LOD_URL,2_000_000]]){
     const lod=base===TERRAIN_LOD_URL;
     let total=0;
     assert.deepEqual(await readdir(new URL(`../public${base}`,import.meta.url)),manifest.assets.map(a=>a.id+'.glb').sort());
@@ -57,9 +82,10 @@ test('all 34 Meshopt terrain assets match their manifests and retain vertex colo
       const {meshes,bytes}=await checkedAsset(base+asset.id+'.glb',lod?asset.lod:asset,2,loader);
       assert.deepEqual(meshes.map(m=>m.name).sort(),['decoration','ground'].map(role=>asset.id+'_'+role));
       for(const mesh of meshes){
-        assert.ok(mesh.geometry.attributes.color);
-        assert.ok(Math.abs(mesh.material.roughness-.72)<1e-6);
-        assert.equal(mesh.material.vertexColors,true);
+        assert.equal(mesh.geometry.attributes.color,undefined);
+        assert.equal(mesh.material.roughness,1);
+        assert.equal(mesh.material.metalness,1);
+        assert.equal(mesh.material.vertexColors,false);
       }
       total+=bytes;
       disposeMeshes(meshes);
@@ -68,7 +94,7 @@ test('all 34 Meshopt terrain assets match their manifests and retain vertex colo
   }
 });
 const buildings=['village_timber','village_dormer','city_citadel','city_clockhall'];
-test('all five Meshopt architecture assets match their V10 manifests',async()=>{
+test('all five Meshopt architecture assets match their v11 manifests',async()=>{
   const ids=[...buildings,'pier_detailed'];
   assert.deepEqual(architecture.assets.map(a=>a.id).sort(),ids.sort());
   assert.deepEqual(await readdir(new URL(`../public${ARCHITECTURE_URL}`,import.meta.url)),ids.map(id=>id+'.glb'));
@@ -80,10 +106,10 @@ test('all five Meshopt architecture assets match their V10 manifests',async()=>{
     disposeMeshes(meshes);
     total+=bytes;
   }
-  assert.ok(total<=310_000);
+  assert.ok(total<=750_000);
 });
 
-test('all eight V10 Meshopt port, ship and blade assets match their manifests and fit their bounds',async()=>{
+test('all eight v11 Meshopt port, ship and blade assets match their manifests and fit their bounds',async()=>{
   const ids=['port_any','port_wood','port_brick','port_sheep','port_wheat','port_ore','merchant_ship','windmill_blades'].sort();
   assert.deepEqual(portsManifest.assets.map(a=>a.id).sort(),ids);
   assert.deepEqual(await readdir(new URL(`../public${PORTS_URL}`,import.meta.url)),ids.map(id=>id+'.glb'));
@@ -104,14 +130,22 @@ test('all eight V10 Meshopt port, ship and blade assets match their manifests an
     disposeMeshes(meshes);
     total+=bytes;
   }
-  assert.ok(total<=480_000);
+  assert.ok(total<=1_050_000);
 });
 
-test('the V10 robber matches the Meshopt manifest and download budget',async()=>{
+test('the v11 robber matches the Meshopt manifest and download budget',async()=>{
   const {meshes,bytes}=await checkedAsset(ROBBER_URL,robberManifest,1);
-  assert.equal(robberManifest.triangles,2179);
-  assert.ok(bytes<85_000);
+  assert.equal(robberManifest.triangles,2321);
+  assert.ok(bytes<200_000);
   disposeMeshes(meshes);
+});
+
+test('the Node adapter rejects a corrupt embedded WebP',async()=>{
+  const bytes=await readAsset(ROBBER_URL),jsonEnd=20+bytes.readUInt32LE(12);
+  const doc=JSON.parse(bytes.toString('utf8',20,jsonEnd));
+  const {byteOffset}=doc.bufferViews[doc.images[0].bufferView];
+  bytes[jsonEnd+8+byteOffset]=0;
+  await assert.rejects(new CachedModelLoader().parseAsync(arrayBuffer(bytes),''),/Invalid embedded WebP/);
 });
 
 test('19/30 tiles and shuffled tile order keep cosmetic choices stable without changing state',()=>{
@@ -254,7 +288,7 @@ test('one explicit day/dusk/night state drives lighting, sky and sea with finite
   const environment=createBoardEnvironment({scene,camera,renderer,seaMesh});
   for(const weather of ['clear','overcast'])for(const phase of ['day','dusk','night']){
     environment.setEnvironment({phase,weather});assert.equal(environment.getState().phase,phase);assert.equal(environment.lighting.getState().weather,weather);assert.equal(environment.sky.getState().to,phase);
-    assert.ok(environment.sky.getLightingState().direction.distanceTo(environment.lighting.getLightingState().direction)<1e-9);assert.equal(environment.sky.uniforms.uNight.value,phase==='night'?1:phase==='dusk'?.12:0);assert.equal(renderer.toneMappingExposure,1);
+    assert.ok(environment.sky.getLightingState().direction.distanceTo(environment.lighting.getLightingState().direction)<1e-9);assert.equal(environment.sky.uniforms.uNight.value,phase==='night'?1:phase==='dusk'?.12:0);assert.equal(renderer.toneMappingExposure,1.04);assert.equal(renderer.toneMapping,THREE.AgXToneMapping);
   }
   environment.setEnvironment({phase:'day'});environment.setEnvironment({phase:'night',transitionSeconds:1});assert.equal(environment.update(.5),true);assert.equal(environment.sky.uniforms.uNight.value,.5);assert.equal(environment.update(.5),false);assert.equal(environment.update(.5),false);
   environment.setEnvironment({phase:'day',transitionSeconds:2});environment.update(0,true);assert.equal(environment.getState().phase,'day');assert.equal(environment.getState().transitionActive,false);
@@ -266,6 +300,7 @@ test('one explicit day/dusk/night state drives lighting, sky and sea with finite
 test('all four real building GLBs expose warm windows without recolouring owners',async()=>{
   const models=new BoardModels({Loader:LocalLoader}),board=createBoard(randomFor(7));await models.prepare(board);
   await Promise.all(buildings.map(name=>models.load(ARCHITECTURE_URL+name+'.glb')));
+  for(const material of models.windowMaterials.values())assert.equal(material.emissiveIntensity,0);
   models.setNight(.75);
   const heights={};
   for(const name of buildings){
@@ -277,14 +312,17 @@ test('all four real building GLBs expose warm windows without recolouring owners
       if(!mesh.isMesh)return;const colors=mesh.geometry.attributes.color;
       const mat=mesh.material;
       if(mat.name==='OwnerTint'){
-        owners++;assert.equal(mesh.name,name+'_owner');assert.ok(Math.abs(mat.roughness-.56)<1e-6);assert.equal(mat.vertexColors,false);
-        assert.ok(Math.abs(mat.metalness-.04)<1e-6);assert.equal(colors,undefined);
+        owners++;assert.equal(mesh.name,name+'_owner');assert.equal(mat.vertexColors,false);
+        assert.ok(mat.isMeshPhysicalMaterial&&mat.clearcoat>0&&mat.clearcoatNormalMap===mat.normalMap);
+        assert.ok(pbrSlots.every(slot=>mat[slot]?.isTexture));assert.equal(colors,undefined);
       }else if(mat.name==='WindowGlow'){
         windows++;assert.equal(mesh.name,name+'_windows');assert.equal(colors,undefined);
         assert.equal(mat.isMeshStandardMaterial,true);assert.equal(mat.color.getHex(),0x1c3038);assert.equal(mat.roughness,.24);assert.equal(mat.metalness,.12);
         assert.equal(mat.emissiveIntensity,.75*3.6);assert.equal(mat.onBeforeCompile,THREE.Material.prototype.onBeforeCompile);
+        assert.ok(mat.emissive.r>mat.emissive.g&&mat.emissive.g>mat.emissive.b);
       }else{
-        wall++;assert.equal(mat.name,'Catan_Palette');assert.equal(mesh.name,name+'_static');assert.ok(colors&&mat.vertexColors);
+        wall++;assert.equal(mat.name,'Catan_V11_Static');assert.equal(mesh.name,name+'_static');
+        assert.equal(colors,undefined);assert.ok(pbrSlots.every(slot=>mat[slot]?.isTexture));
         assert.equal(mat.emissiveIntensity*mat.emissive.getHex(),0);
       }
     });
@@ -293,6 +331,8 @@ test('all four real building GLBs expose warm windows without recolouring owners
     assert.equal(record.primitives,3);assert.deepEqual(record.nodes.slice().sort(),['owner','static','windows'].map(s=>name+'_'+s));
   }
   assert.ok(Math.min(heights.city_citadel,heights.city_clockhall)>=1.9*Math.max(heights.village_timber,heights.village_dormer));
+  models.setNight(0);
+  for(const material of models.windowMaterials.values())assert.equal(material.emissiveIntensity,0);
   await models.dispose();assert.equal(models.windowMaterials.size,0);
 });
 
@@ -306,7 +346,7 @@ test('approved relief stays within the measured 19/30-hex geometry and download 
     const groups=groupTerrainVariants(board.tiles,{seed:deriveTerrainAppearanceSeed(board)});
     let triangles=0,bytes=0,parts=0;
     for(const group of groups){const asset=assets.get(group.url.split('/').at(-1).replace('.glb',''));triangles+=asset.triangles*group.instances.length;bytes+=asset.bytes;parts+=asset.primitives;}
-    assert.ok(triangles<=(expanded?220_000:140_000));assert.ok(bytes<=4_000_000);assert.ok(parts<=34);
+    assert.ok(triangles<=(expanded?220_000:140_000));assert.ok(bytes<=5_300_000);assert.ok(parts<=34);
     const worstLod=board.tiles.reduce((sum,tile)=>sum+maxLodByResource[resources[tile.resource]||tile.resource],0);
     assert.ok(worstLod<=95_000,`${board.tiles.length} tiles: ${worstLod} LOD triangles`);
   }
@@ -448,7 +488,9 @@ test('LivingIsland shares GLB resources, freezes for low power and reduced motio
       b.syncLivingIsland();
       assert.equal(island.mills.length,state.board.tiles.filter(tile=>tile.resource==='wheat').length);
       assert.ok(island.mills.length>1&&island.smoke.count>0&&island.smoke.count<=48);
-      const animated=[...island.blades.meshes,...island.ships.meshes];
+      const animated=[...island.blades.meshes,...island.ships.meshes,island.gulls];
+      assert.ok(island.gulls.isInstancedMesh&&island.gulls.userData.gtaoIgnore&&island.smoke.userData.gtaoIgnore);
+      assert.equal(island.gulls.count,5);
       assert.equal(island.blades.meshes.length,1);
       assert.equal(island.ships.meshes.length,2);
       for(const [handle,url,count]of [[island.blades,WINDMILL_BLADES_URL,island.mills.length],
@@ -466,7 +508,7 @@ test('LivingIsland shares GLB resources, freezes for low power and reduced motio
       const before=snapshot();
       assert.equal(island.tick(0,{active:true,hideSmoke:false}),true);
       assert.equal(island.tick(100,{active:true,hideSmoke:false}),true);
-      assert.equal(island.smoke.visible,true);
+      assert.equal(island.smoke.visible,true);assert.equal(island.gulls.visible,true);
       snapshot().forEach((after,i)=>assert.notDeepEqual(after,before[i]));
       b.visible=true;b.sceneOverride=true;
       for(const settings of [{lowPower:true,reducedMotion:false},{lowPower:false,reducedMotion:true}]){
@@ -475,15 +517,15 @@ test('LivingIsland shares GLB resources, freezes for low power and reduced motio
         Object.assign(b,settings);
         Board.prototype.syncScene.call(b,{render:false});
         assert.equal(b.sceneTimer,0);
-        assert.equal(island.smoke.visible,false);
+        assert.equal(island.smoke.visible,false);assert.equal(island.gulls.visible,false);
         assert.equal(island.last,null);
         Board.prototype.syncScene.call(b,{render:false});
         assert.equal(island.time,time);
         assert.deepEqual(snapshot(),frozen);
       }
 
-      const smoke=[island.smoke,island.smoke.geometry,island.smoke.material];
-      const borrowed=[...new Set(animated.flatMap(mesh=>[mesh.geometry,mesh.material]))];
+      const smoke=[island.smoke,island.smoke.geometry,island.smoke.material,island.gulls.geometry,island.gulls.material];
+      const borrowed=[...new Set(animated.filter(mesh=>mesh!==island.gulls).flatMap(mesh=>[mesh.geometry,mesh.material]))];
       const counts=new Map([...animated,...smoke,...borrowed].map(resource=>[resource,0]));
       for(const resource of counts.keys())resource.addEventListener('dispose',()=>counts.set(resource,counts.get(resource)+1));
       if(expanded){
@@ -514,4 +556,88 @@ test('LivingIsland shares GLB resources, freezes for low power and reduced motio
       if(!b.disposed)await dispose();
     }
   }
+});
+
+test('all v11 texture slots use the device limit up to eight without altering data color spaces',async()=>{
+  for(const maxAnisotropy of [4,16]){
+    const models=new BoardModels({Loader:LocalLoader,maxAnisotropy});
+    try{
+      for(const url of [ROBBER_URL,ARCHITECTURE_URL+'village_timber.glb',MERCHANT_SHIP_URL,
+        TERRAIN_URL+'catan_terrain_forest_01.glb',TERRAIN_LOD_URL+'catan_terrain_forest_01.glb']){
+        const {scene}=await models.load(url);
+        let textures=0;
+        scene.traverse(mesh=>{
+          if(!mesh.isMesh)return;
+          for(const [key,value] of Object.entries(mesh.material))if(value?.isTexture){
+            textures++;
+            assert.equal(value.anisotropy,Math.min(8,maxAnisotropy));
+            assert.equal(value.colorSpace,['map','emissiveMap','sheenColorMap'].includes(key)?THREE.SRGBColorSpace:THREE.NoColorSpace);
+          }
+        });
+        assert.ok(textures>=5);
+      }
+    }finally{await models.dispose();}
+  }
+});
+
+test('bone and walnut dice have separate inlay, linear relief and satin maps, released once',()=>{
+  const scene=new THREE.Scene(),tray=new DiceTray3D({assets:{},scene});
+  tray.dice=tray.createMeshes();
+  const resources=new Set();
+  for(const [index,{mesh,shadow}] of tray.dice.entries()){
+    assert.ok(shadow.userData.gtaoIgnore);
+    assert.equal(mesh.material.length,6);
+    resources.add(mesh.geometry).add(shadow.geometry).add(shadow.material);
+    for(const material of mesh.material){
+      assert.ok(material.isMeshPhysicalMaterial);
+      assert.deepEqual([material.clearcoat,material.clearcoatRoughness],[.48,.16]);
+      assert.equal(material.map.colorSpace,THREE.SRGBColorSpace);
+      assert.equal(material.bumpMap,material.roughnessMap);
+      assert.equal(material.bumpMap.colorSpace,THREE.NoColorSpace);
+      resources.add(material).add(material.map).add(material.bumpMap);
+    }
+    const one=mesh.material[2],center=4*(64*128+64);
+    assert.ok(one.bumpMap.image.data[center]<one.bumpMap.image.data[0]);
+    assert.ok(one.roughnessMap.image.data[center+1]<one.roughnessMap.image.data[1]);
+    assert.deepEqual([...one.map.image.data.slice(center,center+3)],index?[250,235,198]:[181,42,27]);
+  }
+  const counts=new Map();
+  for(const resource of resources)resource.addEventListener('dispose',()=>counts.set(resource,(counts.get(resource)||0)+1));
+  tray.dispose();tray.dispose();
+  assert.ok([...resources].every(resource=>counts.get(resource)===1));
+  assert.equal(scene.children.length,0);
+});
+
+test('water lights follow physical harbour glass and public coastal upgrades, excluding inland houses',async()=>{
+  const {b,state,dispose}=boardScene(17);
+  const {board}=state,coast=new Set(board.edges.filter(e=>e.tiles.length===1).flatMap(e=>[e.a,e.b]));
+  const coastal=board.vertices.find(v=>coast.has(v.id)),inland=board.vertices.find(v=>!coast.has(v.id));
+  const scene=new THREE.Scene(),seaMesh=new THREE.Mesh(),lamps=createNightLights(scene);
+  const env=createBoardEnvironment({scene,renderer:{shadowMap:{}},camera:b.camera,seaMesh});
+  b.environment.setNightLights=env.setNightLights;
+  try{
+    lamps.setBoard(board);
+    const glass=scene.getObjectByName('HarbourGlass'),pose=new THREE.Matrix4();
+    assert.ok(scene.getObjectByName('HarbourPools').userData.gtaoIgnore);
+    const u=env.sea.material.uniforms;
+    b.set(state,'');
+    assert.equal(u.uNightLightCount.value,board.ports.length);
+    for(let i=0;i<board.ports.length;i++){
+      glass.getMatrixAt(i,pose);
+      const centre=new THREE.Vector3(0,.309,0).applyMatrix4(pose);
+      assert.ok(centre.distanceTo(u.uNightLights.value[i])<1e-6);
+    }
+    for(const vertex of [coastal,inland])Object.assign(vertex,{owner:'p0',level:1});
+    b.set(state,'');
+    assert.equal(u.uNightLightCount.value,board.ports.length+1);
+    const light=u.uNightLights.value[board.ports.length],strength=light.w;
+    assert.deepEqual([light.x,light.z],[coastal.x,coastal.z]);
+    coastal.level=2;b.set(state,'');assert.ok(light.w>strength);
+    for(const [phase,warmth] of [['day',0],['dusk',.52],['night',1]]){
+      env.setEnvironment({phase});assert.equal(u.uWarmth.value,warmth);
+    }
+    const busy=coastalLights(board,board.vertices.map(v=>({...v,owner:'p0',level:2})));
+    assert.equal(busy.length,12);assert.ok(busy.every(p=>[p.x,p.y,p.z,p.strength].every(Number.isFinite)));
+    env.setNightLights([]);assert.equal(u.uNightLightCount.value,0);
+  }finally{lamps.dispose();env.dispose();seaMesh.geometry.dispose();seaMesh.material.dispose();await dispose();}
 });

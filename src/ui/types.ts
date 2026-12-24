@@ -247,7 +247,7 @@ export interface UIModel {
   codeCopied: boolean;
   turnPulse: boolean;
   manualCopy: { title: string; description: string; value: string } | null;
-  graphicsQuality: "high" | "low";
+  graphicsQuality: "cinematic" | "standard" | "smooth";
   qualityHint: boolean;
   autoFollow: boolean;
   followPaused: boolean;

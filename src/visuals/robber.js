@@ -2,7 +2,7 @@ import * as THREE from 'three';
 export const ROBBER_SCALE=1.28;
 export const ROBBER_HIGHLIGHT=Object.freeze({dayRim:1.6,nightRim:2.2,rimPower:4,outlineColor:0xffd56a});
 export const ROBBER_RADIUS=.47;
-export const ROBBER_URL='/assets/v10/catan_robber/hooded.glb';
+export const ROBBER_URL='/assets/v11/catan_robber/hooded.glb';
 const turn=(x,z,angle)=>({x:x*Math.cos(angle)+z*Math.sin(angle),z:z*Math.cos(angle)-x*Math.sin(angle)});
 
 function prepareSupport(source,terrainRotation=0){
@@ -60,7 +60,7 @@ export function createRobberHighlight(assets,pose,tile) {
   if(!assets.materials.has('robber-halo'))assets.materials.set('robber-halo',new THREE.MeshBasicMaterial({color:0x493e57,transparent:true,opacity:.95,depthTest:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide}));
   const mesh=new THREE.Mesh(assets.geometries['robber-halo'],assets.materials.get('robber-halo'));
   positionRobberHighlight(mesh,pose,tile);
-  mesh.raycast=()=>{};mesh.userData.robberHighlight=true;return mesh;
+  mesh.raycast=()=>{};mesh.userData.robberHighlight=true;mesh.userData.gtaoIgnore=true;return mesh;
 }
 
 export function positionRobberHighlight(mesh,pose,tile) {
@@ -75,6 +75,7 @@ function robberOutlineGeometry(source){
   const geometry=source.clone(),colors=geometry.attributes.color,index=geometry.index,triangles=[];
   // Outline only the cloak/hood, not thin facial features, belts or fingers.
   // Expanding those small details would cover the face instead of framing it.
+  // BufferAttribute getters normalize the uint8 cloak mask for these thresholds.
   const cloth=i=>{const r=colors.getX(i),g=colors.getY(i),b=colors.getZ(i);return g>.06&&g>r*1.4&&g>b*1.2;};
   for(let i=0;i<index.count;i+=3){const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);if(cloth(a)&&cloth(b)&&cloth(c))triangles.push(a,b,c);}
   geometry.setIndex(triangles);geometry.computeBoundingBox();const center=geometry.boundingBox.getCenter(new THREE.Vector3());
@@ -92,7 +93,7 @@ export function createRobberOutline(body,cache){
   if(cache)cache.material=material;
   const mesh=new THREE.InstancedMesh(geometry,material,body.count),matrix=new THREE.Matrix4();
   for(let i=0;i<body.count;i++){body.getMatrixAt(i,matrix);mesh.setMatrixAt(i,matrix);}
-  mesh.name='RobberGoldenOutline';Object.assign(mesh.userData,{robberOutline:true,ignoreOcclusion:true});mesh.raycast=()=>{};mesh.castShadow=mesh.receiveShadow=false;mesh.renderOrder=1;
+  mesh.name='RobberGoldenOutline';Object.assign(mesh.userData,{robberOutline:true,ignoreOcclusion:true,gtaoIgnore:true});mesh.raycast=()=>{};mesh.castShadow=mesh.receiveShadow=false;mesh.renderOrder=1;
   mesh.computeBoundingBox();mesh.computeBoundingSphere();
   return {mesh,dispose(){
     mesh.removeFromParent();mesh.dispose();

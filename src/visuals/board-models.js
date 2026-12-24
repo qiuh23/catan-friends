@@ -15,11 +15,11 @@ function warmGlass(material,w){
   material.emissiveIntensity=w*3.6;
 }
 
-export const TERRAIN_URL='/assets/v10/catan/variants/models/';
-export const TERRAIN_LOD_URL='/assets/v10/catan/variants/lod/';
-export const ARCHITECTURE_URL='/assets/v10/catan_architecture/models/';
+export const TERRAIN_URL='/assets/v11/catan/variants/models/';
+export const TERRAIN_LOD_URL='/assets/v11/catan/variants/lod/';
+export const ARCHITECTURE_URL='/assets/v11/catan_architecture/models/';
 export const PIER_URL=ARCHITECTURE_URL+'pier_detailed.glb';
-export const PORTS_URL='/assets/v10/catan_ports/models/';
+export const PORTS_URL='/assets/v11/catan_ports/models/';
 export const PORT_LANDMARK_URL=resource=>PORTS_URL+'port_'+resource+'.glb';
 export const MERCHANT_SHIP_URL=PORTS_URL+'merchant_ship.glb';
 export const WINDMILL_BLADES_URL=PORTS_URL+'windmill_blades.glb';
@@ -34,7 +34,8 @@ export function instanceMatrix({x=0,y=0,z=0,rotationY=0,scaleX=1,scaleY=1,scaleZ
 // Each Board owns a URL cache. A disposed board never frees another board's
 // geometry, and pending loads are released after they settle.
 export class BoardModels {
-  constructor({Loader=CachedModelLoader,terrainTier='high'}={}) {
+  constructor({Loader=CachedModelLoader,terrainTier='high',maxAnisotropy=1}={}) {
+    this.anisotropy=Math.min(8,Math.max(1,maxAnisotropy));
     this.library=createAssetLibrary({GLTFLoader:Loader});
     this.setTerrainTier(terrainTier);
     this.nightUniform={value:0};this.windowMaterials=new Map();this.terrainMaterials=new Set();this.warmth=0;this.robberMaterials=new Set();this.robberPlacements=new Map();
@@ -59,8 +60,7 @@ export class BoardModels {
           if(!this.windowMaterials.has(original)){
             const material=original.clone();
             material.roughness=.24;material.metalness=.12;
-            material.emissive.set('#ff9c3b');material.emissiveIntensity=0;
-            if(this.warmth)warmGlass(material,this.warmth);
+            warmGlass(material,this.warmth);
             this.windowMaterials.set(original,material);
           }
           object.material=this.windowMaterials.get(original);
@@ -78,6 +78,12 @@ export class BoardModels {
           };
           material.customProgramCacheKey=()=> 'catan-robber-rim-v3';
           object.material=material;this.robberMaterials.add(material);
+        });
+        gltf.scene.traverse(object=>{
+          if(!object.isMesh)return;
+          for(const material of [object.material].flat()){
+            for(const tex of Object.values(material))if(tex?.isTexture)tex.anisotropy=this.anisotropy;
+          }
         });
         this.ready.set(url,gltf.scene);
       }

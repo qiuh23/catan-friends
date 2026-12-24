@@ -6,12 +6,12 @@ import {openFixture} from './map-first-fixture.js';
 // Run against `npm run dev`, TEST_URL=http://127.0.0.1:5175. This instrumented
 // response is test-only: no debug globals are shipped in the production app.
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})});
-const out='test-results/v10',errors=[],results=[];await mkdir(out,{recursive:true});
+const out='test-results/v11',errors=[],results=[];await mkdir(out,{recursive:true});
 async function instrument({failure=false}={}) {
   return {async newContext(options){
     const context=await browser.newContext(options);
     await context.route('**/src/board3d.js*',async route=>{const response=await route.fetch(),source=await response.text();assert.ok(source.includes('export class Board {'));await route.fulfill({response,body:source.replace('export class Board {','class ActualBoard {')+'\nexport class Board extends ActualBoard { constructor(...args){ super(...args); window.__visualBoard=this; } }'});});
-    if(failure)await context.route('**/assets/v10/**/*.glb',route=>route.abort('failed'));
+    if(failure)await context.route('**/assets/v11/**/*.glb',route=>route.abort('failed'));
     const original=context.newPage.bind(context);context.newPage=async()=>{const page=await original();page.on('console',message=>{if(message.type()==='error'&&!failure)errors.push(message.text());});return page;};
     return context;
   }};
@@ -22,7 +22,7 @@ try {
     const {page}=client;
     await page.waitForFunction(()=>{
       const b=window.__visualBoard,models=JSON.parse(b?.renderer.domElement.dataset.models||'{}');
-      return models.version===10&&models.ports&&models.tiles===b.board.tiles.length&&models.pending===0
+      return models.version===11&&models.ports&&models.tiles===b.board.tiles.length&&models.pending===0
         &&b.livingIsland.blades&&b.livingIsland.ships;
     });
     const key=`${count}-${viewport.width}x${viewport.height}`;
@@ -74,7 +74,7 @@ try {
       loadedLandmarks:landmarks.filter(mesh=>mesh.userData.blender).length,children:b.land.children.length,ports:b.board.ports.length,landmarks:landmarks.reduce((total,mesh)=>total+mesh.count,0)};
   });
   assert.equal(fallbackStats.models.tiles,0);assert.ok(fallbackStats.load.failed.length>0);assert.ok(fallbackStats.children>0);
-  assert.equal(fallbackStats.models.version,10);assert.equal(fallbackStats.loadedLandmarks,0);
+  assert.equal(fallbackStats.models.version,11);assert.equal(fallbackStats.loadedLandmarks,0);
   assert.equal(fallbackStats.landmarks,fallbackStats.ports);
   await fallback.page.screenshot({path:`${out}/fallback.png`});await fallback.context.close();
   assert.deepEqual(errors,[]);await writeFile(`${out}/results.json`,JSON.stringify({results,fallbackStats,errors},null,2));console.log(JSON.stringify({results,fallbackStats,errors},null,2));

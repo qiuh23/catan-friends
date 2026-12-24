@@ -4,9 +4,10 @@ export function QualityChoice({model:m,id="graphics-quality"}:{model:UIModel,id?
     <legend>3D 画质</legend>
     <label htmlFor={id}>画面效果</label>
     <select id={id} data-graphics-quality="" key={m.graphicsQuality} defaultValue={m.graphicsQuality}>
-      <option value="high">高画质（默认）</option>
-      <option value="low">省电</option>
+      <option value="cinematic">电影级（默认）</option>
+      <option value="standard">标准</option>
+      <option value="smooth">流畅省电</option>
     </select>
-    <p>高画质保留完整光影；省电减少实时阴影、天空细节和局部灯光。仅影响这台设备，可随时改回。</p>
+    <p>电影级呈现细腻光影，标准兼顾清晰与流畅，流畅省电关闭实时阴影。持续卡顿时会临时降低画质，可随时调回。</p>
   </fieldset>;
 }

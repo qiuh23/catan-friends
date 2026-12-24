@@ -1,0 +1,227 @@
+{
+  "schema": 2,
+  "version": "v11",
+  "format": "glTF 2.0 binary",
+  "units": "board world units",
+  "up_axis": "Y",
+  "blender": "5.3.0",
+  "source_generator": "scripts/build-architecture-v11.py",
+  "pbr": true,
+  "textures": [
+    "albedo",
+    "orm",
+    "normal"
+  ],
+  "assets": [
+    {
+      "id": "village_timber",
+      "file": "models/village_timber.glb",
+      "triangles": 1293,
+      "primitives": 3,
+      "nodes": [
+        "village_timber_static",
+        "village_timber_windows",
+        "village_timber_owner"
+      ],
+      "bounds_min_xyz": [
+        -0.16500000655651093,
+        0.0,
+        -0.15000000596046448
+      ],
+      "bounds_max_xyz": [
+        0.16500000655651093,
+        0.39250001311302185,
+        0.15000000596046448
+      ],
+      "dimensions_xyz": [
+        0.33000001311302185,
+        0.39250001311302185,
+        0.30000001192092896
+      ],
+      "bytes": 122980,
+      "sha256": "d240e52665dcd8ead3c41a09af3ec4a932852921600f61dc71e3b863a00ad1b9",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "anchors": {
+        "chimneys": [
+          {
+            "x": -0.094,
+            "y": 0.36,
+            "z": -0.057
+          }
+        ]
+      }
+    },
+    {
+      "id": "village_dormer",
+      "file": "models/village_dormer.glb",
+      "triangles": 1497,
+      "primitives": 3,
+      "nodes": [
+        "village_dormer_static",
+        "village_dormer_windows",
+        "village_dormer_owner"
+      ],
+      "bounds_min_xyz": [
+        -0.17000000178813934,
+        0.0,
+        -0.1550000011920929
+      ],
+      "bounds_max_xyz": [
+        0.17000000178813934,
+        0.40149998664855957,
+        0.1550000011920929
+      ],
+      "dimensions_xyz": [
+        0.3400000035762787,
+        0.40149998664855957,
+        0.3100000023841858
+      ],
+      "bytes": 131544,
+      "sha256": "0b5a830026b41e6f2aab4a98e9a0c255b58f0f7b5388812d1c3f42deb6861cdf",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "anchors": {
+        "chimneys": [
+          {
+            "x": -0.094,
+            "y": 0.373,
+            "z": -0.057
+          }
+        ]
+      }
+    },
+    {
+      "id": "city_citadel",
+      "file": "models/city_citadel.glb",
+      "triangles": 2670,
+      "primitives": 3,
+      "nodes": [
+        "city_citadel_static",
+        "city_citadel_windows",
+        "city_citadel_owner"
+      ],
+      "bounds_min_xyz": [
+        -0.23000000417232513,
+        0.0,
+        -0.2199999988079071
+      ],
+      "bounds_max_xyz": [
+        0.23000000417232513,
+        0.8180000185966492,
+        0.2199999988079071
+      ],
+      "dimensions_xyz": [
+        0.46000000834465027,
+        0.8180000185966492,
+        0.4399999976158142
+      ],
+      "bytes": 154440,
+      "sha256": "473e68f85513d4bc7925990643354d35a3a194d1313b57df52520ed7092d634d",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "anchors": {
+        "chimneys": [
+          {
+            "x": 0.083,
+            "y": 0.478,
+            "z": -0.072
+          }
+        ]
+      }
+    },
+    {
+      "id": "city_clockhall",
+      "file": "models/city_clockhall.glb",
+      "triangles": 2774,
+      "primitives": 3,
+      "nodes": [
+        "city_clockhall_static",
+        "city_clockhall_windows",
+        "city_clockhall_owner"
+      ],
+      "bounds_min_xyz": [
+        -0.23000000417232513,
+        0.0,
+        -0.2199999988079071
+      ],
+      "bounds_max_xyz": [
+        0.23000000417232513,
+        0.8389999866485596,
+        0.2199999988079071
+      ],
+      "dimensions_xyz": [
+        0.46000000834465027,
+        0.8389999866485596,
+        0.4399999976158142
+      ],
+      "bytes": 163636,
+      "sha256": "b08f76008bf99e404e5573658d3af553b33e3e957810b0aa38b09076ba7aab07",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "anchors": {
+        "chimneys": [
+          {
+            "x": 0.083,
+            "y": 0.478,
+            "z": -0.072
+          }
+        ]
+      }
+    },
+    {
+      "id": "pier_detailed",
+      "file": "models/pier_detailed.glb",
+      "triangles": 1742,
+      "primitives": 1,
+      "nodes": [
+        "pier_detailed_static"
+      ],
+      "bounds_min_xyz": [
+        -0.20999999344348907,
+        0.0,
+        -0.08500000089406967
+      ],
+      "bounds_max_xyz": [
+        0.20999999344348907,
+        0.2370000034570694,
+        0.08500000089406967
+      ],
+      "dimensions_xyz": [
+        0.41999998688697815,
+        0.2370000034570694,
+        0.17000000178813934
+      ],
+      "bytes": 105428,
+      "sha256": "52757b4c1f88e48636e4912fcae2970e86c3a5938417e05e93b5ca17f33b5a96",
+      "compression": "EXT_meshopt_compression",
+      "pbr": true,
+      "textures": [
+        "albedo",
+        "orm",
+        "normal"
+      ],
+      "placement_y": -0.006
+    }
+  ]
+}

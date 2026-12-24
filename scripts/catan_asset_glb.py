@@ -17,7 +17,7 @@ ARCH = ROOT / 'public/assets/v10/catan_architecture'
 ARCH_MANIFEST = ROOT / 'docs/visuals/architecture-source-manifest.json'
 BASELINE = 'c1a8b46d1d5c16a41e5b1be3a8d655509a3d6575'
 EXT = 'EXT_meshopt_compression'
-TYPE = {5123: '<u2', 5125: '<u4', 5126: '<f4'}
+TYPE = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 
 
@@ -65,13 +65,20 @@ tencode = native('encodeIndexBuffer', S, P, S, P, S)
 cache_strip = native('optimizeVertexCacheStrip', None, P, P, S, S)
 
 
-def palette_order(attributes, indices, face_key):
+def palette_order(attributes, indices, face_key, *, paint_index=None):
     # Only coalesce identical full vertex tuples, including split normals.
     packed = np.column_stack(attributes)
     _, keep, remap = np.unique(packed, axis=0, return_index=True, return_inverse=True)
-    indices = remap[indices.reshape(-1, 3)].astype('I')
-    palette = attributes[-1][keep][indices[:, 0]]
-    _, group = np.unique(palette, axis=0, return_inverse=True)
+    indices = remap.ravel()[indices.reshape(-1, 3)].astype('I')
+    # UVs participate in the weld, never in the paint grouping. A textured
+    # stream without vertex colours can be reordered as one cache run.
+    if paint_index is None:
+        paint_index = next((i for i in range(len(attributes)-1, 1, -1)
+                            if attributes[i].shape[1] in (3, 4)), None)
+    group = np.zeros(len(indices), dtype=int)
+    if paint_index is not None:
+        palette = attributes[paint_index][keep][indices[:, 0]]
+        group = np.unique(palette, axis=0, return_inverse=True)[1].ravel()
     order = np.lexsort((face_key, group))
     tri = indices[order]
     for run in np.split(tri, np.flatnonzero(np.diff(group[order])) + 1):
@@ -85,13 +92,50 @@ def palette_order(attributes, indices, face_key):
     return [a[keep[fetch]] for a in attributes] + [remap[flat].reshape(-1, 1)]
 
 
-def compressed(doc, arrays, triangles=True):
+def decode_meshopt(data):
+    """Decode our unfiltered accessor streams. Plain image views are unrelated."""
+    doc, blob = unpack(data if isinstance(data, (bytes, bytearray)) else Path(data).read_bytes())
+    arrays = []
+    modes = {'ATTRIBUTES': 'VertexBuffer', 'INDICES': 'IndexSequence', 'TRIANGLES': 'IndexBuffer'}
+    for acc in doc['accessors']:
+        ext = doc['bufferViews'][acc['bufferView']]['extensions'][EXT]
+        arr = np.empty((acc['count'], WIDTH[acc['type']]), TYPE[acc['componentType']])
+        assert ext.get('filter', 'NONE') == 'NONE' and ext['buffer'] == 0
+        assert (ext['count'], ext['byteStride']) == (len(arr), arr.strides[0])
+        start = ext.get('byteOffset', 0)
+        source = bytes(blob[start:start+ext['byteLength']])
+        decode = native('decode'+modes[ext['mode']], ct.c_int, P, S, S, P, S)
+        if len(source) != ext['byteLength'] or decode(arr.ctypes.data, len(arr), arr.strides[0],
+                                                     source, len(source)) != 0:
+            raise ValueError(f"Invalid meshopt view {acc['bufferView']}")
+        arrays.append(arr)
+    return doc, arrays
+
+
+def embed_webp_images(doc, blob, images):
+    ext = 'EXT_texture_webp'
+    doc['extensionsUsed'] = sorted(set(doc.get('extensionsUsed', [])) | {ext})
+    doc['samplers'] = [dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071)]
+    doc['images'], doc['textures'] = [], []
+    for i, image in enumerate(images):
+        if image[:4] != b'RIFF' or image[8:12] != b'WEBP':
+            raise ValueError(f'Invalid WebP image {i}')
+        blob.extend(bytes(-len(blob) % 4))
+        doc['images'].append(dict(mimeType='image/webp', bufferView=len(doc['bufferViews'])))
+        doc['bufferViews'].append(dict(buffer=0, byteOffset=len(blob), byteLength=len(image)))
+        doc['textures'].append(dict(sampler=0, source=i, extensions={ext: dict(source=i)}))
+        blob.extend(image)
+    doc['buffers'][0]['byteLength'] = len(blob)
+
+
+def compressed(doc, arrays, triangles=True, images=None):
     doc = deepcopy(doc)
     blob = bytearray()
     total = 0
     views = []
     for i, (acc, arr) in enumerate(zip(doc['accessors'], arrays, strict=True)):
         arr = np.ascontiguousarray(arr, dtype=TYPE[acc['componentType']])
+        arr = arr.reshape(-1, WIDTH[acc['type']])
         count, stride = len(arr), arr.strides[0]
         if acc['type'] == 'SCALAR':
             # Triangle mode can cyclically rotate corners but always preserves winding.
@@ -105,6 +149,7 @@ def compressed(doc, arrays, triangles=True):
                 if 0 < size < length:
                     buf, length, mode = other, size, 'TRIANGLES'
         else:
+            assert stride % 4 == 0
             buf = ct.create_string_buffer(vbound(count, stride))
             length = vencode(buf, len(buf), arr.ctypes.data, count, stride, 3, 0)
             mode, target = 'ATTRIBUTES', 34962
@@ -126,6 +171,8 @@ def compressed(doc, arrays, triangles=True):
         byteLength=total, extensions={EXT: dict(fallback=True)})]
     for key in ('extensionsRequired', 'extensionsUsed'):
         doc[key] = sorted(set(doc.get(key, []) + [EXT]))
+    if images:
+        embed_webp_images(doc, blob, images)
     header = json.dumps(doc, separators=(',', ':')).encode()
     header += b' ' * (-len(header) % 4)
     blob.extend(bytes(-len(blob) % 4))

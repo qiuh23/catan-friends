@@ -1,8 +1,44 @@
+import {ClampToEdgeWrapping,DataTexture,MirroredRepeatWrapping,RepeatWrapping} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
+const wraps={33071:ClampToEdgeWrapping,33648:MirroredRepeatWrapping,10497:RepeatWrapping};
+function nodeWebPTextures(parser) {
+  return {
+    // Replace the built-in WebP plugin, which otherwise runs before custom plugins.
+    name:'EXT_texture_webp',
+    loadTexture(textureIndex) {
+      const def=parser.json.textures[textureIndex];
+      const webp=def.extensions?.EXT_texture_webp;
+      const source=parser.json.images?.[webp?.source??def.source];
+      if(source?.mimeType!=='image/webp'||source.bufferView===undefined)return null;
+
+      return parser.getDependency('bufferView',source.bufferView).then(buffer=>{
+        const bytes=new Uint8Array(buffer);
+        if(bytes.length<12||String.fromCharCode(...bytes.subarray(0,4))!=='RIFF'||
+          String.fromCharCode(...bytes.subarray(8,12))!=='WEBP'){
+          throw new Error(`Invalid embedded WebP in glTF texture ${textureIndex}`);
+        }
+        const sampler=parser.json.samplers?.[def.sampler];
+        const texture=new DataTexture(new Uint8Array([255,255,255,255]),1,1);
+        texture.name=def.name||source.name||`WebP texture ${textureIndex}`;
+        texture.userData={nodeStub:true,mimeType:'image/webp',byteLength:bytes.length};
+        texture.wrapS=wraps[sampler?.wrapS]??RepeatWrapping;
+        texture.wrapT=wraps[sampler?.wrapT]??RepeatWrapping;
+        texture.flipY=false;
+        texture.needsUpdate=true;
+        parser.associations.set(texture,{textures:textureIndex});
+        return texture;
+      });
+    }
+  };
+}
+
 export function configureGLTFLoader(loader) {
   loader.setMeshoptDecoder(MeshoptDecoder);
+  if(typeof document==='undefined'&&typeof createImageBitmap==='undefined'){
+    loader.register(nodeWebPTextures);
+  }
   return loader;
 }
 

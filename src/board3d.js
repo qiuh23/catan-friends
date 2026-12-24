@@ -3,7 +3,8 @@ import {portHitShape,spriteOpaqueAt} from './visuals/sprite-hit.js';
 import {roadSiteHeight} from './visuals/road-geometry.js';
 import {AnimationStutterMonitor,normalizeQuality,boardPixelRatio} from './graphics-quality.js';
 import {SceneClock, HOME_DAY_MS} from './visuals/day-night.js';
-import {createNightLights} from './visuals/night-lights.js';
+import {createPostprocessing} from './visuals/postprocessing.js';
+import {createNightLights,coastalLights} from './visuals/night-lights.js';
 import {createRoadLights} from './visuals/road-lights.js';
 import {portGeometry} from './ports.js';
 import {ROBBER_URL,createRobberHighlight} from './visuals/robber.js';
@@ -54,13 +55,13 @@ function gableRoof(){
 }
 
 export class Board {
-  constructor(container,onSelect,onHover,{quality='high'}={}) {
+  constructor(container,onSelect,onHover,{quality='cinematic'}={}) {
     this.container=container;this.onSelect=onSelect;this.onHover=onHover;
     this.diagnosticsEnabled=resolveDiagnosticsEnabled();
-    this.frame=0;this.visible=true;this.quality=normalizeQuality(quality);this.lowPower=this.quality==='low';this.stutter=new AnimationStutterMonitor();this.stutter.suspend(performance.now());
+    this.frame=0;this.visible=true;this.quality=normalizeQuality(quality);this.lowPower=this.quality==='smooth';this.stutter=new AnimationStutterMonitor();this.stutter.suspend(performance.now());
     this.metrics={renders:0,landBuilds:0,pieceBuilds:0,roadBuilds:0,buildingBuilds:0,robberBuilds:0,robberMoves:0,markerBuilds:0,shadowUpdates:0};
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'default'});
-    this.assets=new BoardAssets();this.models=new BoardModels({terrainTier:'lod'});
+    this.assets=new BoardAssets();this.models=new BoardModels({terrainTier:'lod',maxAnisotropy:this.renderer.capabilities.getMaxAnisotropy()});
     this.assets.geometries.roof.dispose();this.assets.geometries.roof=gableRoof();
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#b8d8d2');
     this.diceTray=new DiceTray3D({assets:this.assets,scene:this.scene,onWake:()=>this.invalidate()});
@@ -68,8 +69,6 @@ export class Board {
     this.pieceLocalMatrix=new THREE.Matrix4();this.pieceAnimationMatrix=new THREE.Matrix4();
     this.blockedFxLayer=new THREE.Group();this.harvestFxLayer=new THREE.Group();this.scene.add(this.blockedFxLayer,this.harvestFxLayer);
     this.camera=new THREE.PerspectiveCamera(34,1,.1,150);
-    this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
-    this.renderer.shadowMap.type=THREE.PCFShadowMap;this.renderer.shadowMap.autoUpdate=false;
     container.append(this.renderer.domElement);
     const canvas=this.renderer.domElement;
     canvas.setAttribute('aria-label','卡坦岛 3D 棋盘，拖动旋转，双指或滚轮缩放；加减键缩放，0 回到全局；也可切换二维棋盘用键盘落子');canvas.tabIndex=0;
@@ -88,6 +87,9 @@ export class Board {
     this.roadPieces=new THREE.Group();this.buildingPieces=new THREE.Group();this.robberPieces=new THREE.Group();
     this.pieces.add(this.roadPieces,this.buildingPieces,this.robberPieces);
     this.scene.add(this.land,this.pieces,this.markers,this.selectionLayer,this.feedbackLayer);
+    for(const layer of [this.markers,this.selectionLayer,this.feedbackLayer,this.blockedFxLayer,this.harvestFxLayer]){
+      layer.userData.gtaoIgnore=true;
+    }
     this.terrainPresentation=new ProgressiveTerrain(this.models,this.assets,this.land);
     this.livingIsland=new LivingIsland(this.scene,this.models);
     this.createSiteAssets();
@@ -162,7 +164,7 @@ export class Board {
   }
   stopScene(){clearTimeout(this.sceneTimer);this.sceneTimer=0;this.homeSceneLast=0;this.livingIsland?.freeze();}
   syncEnvironmentQuality(){
-    this.environment.setQuality({lowPower:this.lowPower,reducedMotion:this.reducedMotion,paused:this.environmentPaused});
+    this.environment.setQuality({quality:this.quality,lowPower:this.lowPower,reducedMotion:this.reducedMotion,paused:this.environmentPaused});
   }
   syncWarmLights({night,warmth}){
     const settings={lowPower:this.lowPower,warmth};
@@ -197,9 +199,9 @@ export class Board {
     if(running||living)this.sceneTimer=setTimeout(()=>this.syncScene(),interval);
   }
   syncLivingIsland(){
-    if(!this.livingIsland)return;
-    const vertices=this.homeShowcase?this.demoVertices:this.board.vertices;
-    this.livingIsland.sync(this.terrainPresentation.displayedGroups(),vertices||[]);
+    const vertices=this.homeShowcase?this.demoVertices||[]:this.board.vertices;
+    this.environment.setNightLights?.(coastalLights(this.board,vertices));
+    this.livingIsland?.sync(this.terrainPresentation.displayedGroups(),vertices);
   }
   stopAmbient(interrupted=false) {
     clearTimeout(this.ambientTimer);this.ambientTimer=0;
@@ -283,7 +285,9 @@ export class Board {
       if(this.siteHintsDirty||projectionChanged)this.refreshSiteHints();
       const renderStart=performance.now();
       if(this.renderer.shadowMap.enabled&&this.renderer.shadowMap.needsUpdate)this.metrics.shadowUpdates++;
-      this.renderer.render(this.scene,this.camera);this.metrics.renders++;
+      if(this.postprocessing)this.postprocessing.render(this.tiltShift(projectionChanged));
+      else this.renderer.render(this.scene,this.camera);
+      this.metrics.renders++;
       this.metrics.renderMs=Number((performance.now()-renderStart).toFixed(2));
       if(this.diagnosticsEnabled)this.flushDiagnostics();
       if(projectionChanged)this.onProjectionChange?.();
@@ -298,6 +302,27 @@ export class Board {
       if(slow)this.onQualitySuggestion?.();
       if(this.terrainPresentation.hasPendingSwaps?.()||terrainAnimating||environmentActive||fxActive||this.focusAnimation||(this.feedback&&!this.reducedMotion&&!this.lowPower&&feedbackAge<1250))this.invalidate();
     });
+  }
+  tiltShift(projectionChanged){
+    const grade=this.postprocessing.grade;
+    if(!grade||!this.board||!this.fitDistance)return 0;
+    // Expand the sharp band past the projected island, including the near
+    // edges of every printed token in an off-centre portrait or HUD view.
+    if(projectionChanged||this.sharpBandGrade!==grade){
+      const band=grade.uniforms.uSharpBand.value;
+      band.set(.12,.88);
+      const point=this.gradePoint??=new THREE.Vector3();
+      this.camera.updateMatrixWorld();
+      for(const vertex of this.board.vertices)for(const y of [0,.58]){
+        point.set(vertex.x,y,vertex.z).project(this.camera);
+        const v=point.y*.5+.5;
+        band.x=Math.min(band.x,v-.012);band.y=Math.max(band.y,v+.012);
+      }
+      this.sharpBandGrade=grade;
+    }
+    if(this.mode||this.pointers.size||this.focusAnimation||this.reducedMotion)return 0;
+    const ratio=this.camera.position.distanceTo(this.controls.target)/this.fitDistance;
+    return THREE.MathUtils.smoothstep(ratio,.83,1);
   }
   canAnimateGameFeel(){
     return Boolean(this.board&&!this.disposed&&!this.reducedMotion&&!this.lowPower&&!this.homeShowcase&&
@@ -431,32 +456,58 @@ export class Board {
     if(!layer.parent)this.scene.add(layer);
     const material=this.assets.materials.get('feedback').clone();
     material.transparent=true;material.opacity=0;
+    const sweep=new THREE.ShaderMaterial({
+      name:'HarvestSunbeam',transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
+      uniforms:{progress:{value:0}},
+      vertexShader:`varying vec2 local;
+        void main(){local=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 local;uniform float progress;
+        void main(){
+          float r=length(local);
+          float mask=smoothstep(.33,.43,r)*(1.-smoothstep(.70,.85,r));
+          float d=dot(local,vec2(.94,.342))-mix(-.94,.94,progress);
+          float pulse=sin(progress*3.14159265);
+          float light=.15*exp(-24.*d*d)+1.08*exp(-820.*d*d);
+          gl_FragColor=vec4(vec3(1.65,1.02,.32)*light,mask*pulse);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const disc=new THREE.CircleGeometry(.86,32);
+    layer.userData.gtaoIgnore=true;
     const rings=tiles.map(tile=>{
       const ring=new THREE.Group();ring.position.set(tile.x,0,tile.z);layer.add(ring);
       this.addTileFeedbackRing(ring,tile,material,false,{x:tile.x,z:tile.z,y:.301});
+      const beam=new THREE.Mesh(disc,sweep);
+      beam.rotation.x=-Math.PI/2;beam.position.y=.31;beam.raycast=()=>{};
+      ring.add(beam);
       return ring;
     });
     const start=performance.now();
-    this.harvestGlow={start,duration:540,material,rings};
+    this.harvestGlow={start,duration:650,material,rings,sweep,disc};
     this.tickHarvestGlow(start);
     this.invalidate();
     return true;
   }
   clearHarvestGlow(){
     if(!this.harvestGlow)return;
-    this.harvestGlow.material.dispose();
+    this.harvestGlow.material.dispose();this.harvestGlow.sweep.dispose();this.harvestGlow.disc.dispose();
     clearLayer(this.harvestFxLayer);
     this.harvestGlow=null;
   }
   tickHarvestGlow(now){
     const glow=this.harvestGlow;
     if(!glow)return false;
+    if(now>=glow.start+glow.duration){this.clearHarvestGlow();return false;}
     const t=THREE.MathUtils.clamp((now-glow.start)/glow.duration,0,1);
-    if(t>=1){this.clearHarvestGlow();return false;}
     const envelope=t<.24?t/.24:t<.52?1:(1-(t-.52)/.48)**1.6;
-    glow.material.opacity=.92*envelope;
+    glow.material.opacity=.86*envelope;
+    glow.sweep.uniforms.progress.value=t;
     const scale=1+.022*Math.sin(Math.PI*Math.min(1,t/.6));
-    for(const ring of glow.rings)ring.scale.set(scale,1,scale);
+    for(const ring of glow.rings){
+      ring.scale.set(scale,1,scale);
+      ring.children.at(-1).position.y=.31+.13*t;
+    }
     return true;
   }
   restoreRobberPose(){
@@ -569,20 +620,26 @@ export class Board {
     const mobile=this.mobile=matchMedia('(pointer:coarse)').matches||Math.min(innerWidth,innerHeight)<=600;
     this.syncTerrainTier();
     const w=this.container.clientWidth,h=this.container.clientHeight;if(!w||!h)return;
-    const dpr=boardPixelRatio(w,h,devicePixelRatio,{lowPower:this.lowPower,mobile});
+    const dpr=boardPixelRatio(w,h,devicePixelRatio,{quality:this.quality,lowPower:this.lowPower,mobile});
     const changed=w!==this.width||h!==this.height;
     this.width=w;this.height=h;
     // setPixelRatio also calls setSize: use the atomic API once, and avoid
     // resetting the drawing buffer for duplicate ResizeObserver notifications.
-    if(changed||dpr!==this.renderer.getPixelRatio())this.renderer.setDrawingBufferSize(w,h,dpr);
+    const bufferChanged=changed||dpr!==this.renderer.getPixelRatio();
+    if(bufferChanged)this.renderer.setDrawingBufferSize(w,h,dpr);
+    const width=Math.max(1,Math.floor(w*dpr)),height=Math.max(1,Math.floor(h*dpr));
     // Resizing does not change lighting. Only an actual quality choice should
     // invalidate the shadow map or reconfigure the shared sky and lanterns.
-    if(this.appliedLowPower!==this.lowPower){
+    if(this.appliedQuality!==this.quality){
+      this.postprocessing?.dispose();
+      this.sharpBandGrade=null;
+      this.postprocessing=createPostprocessing({renderer:this.renderer,scene:this.scene,camera:this.camera,
+        quality:this.quality,width,height});
       this.syncEnvironmentQuality();
       this.syncWarmLights(this.environment.getState());
-      this.appliedLowPower=this.lowPower;
+      this.appliedQuality=this.quality;
       if(this.latestState)this.syncScene();
-    }
+    }else if(bufferChanged)this.postprocessing.setSize(width,height);
     this.renderer.domElement.dataset.quality=this.quality;
     if(changed){
       this.stutter.suspend(performance.now());this.cancelFocus();this.updateProjection();
@@ -594,7 +651,13 @@ export class Board {
     }
     this.invalidate();
   }
-  setQuality({quality,lowPower=this.lowPower}={}) {this.quality=quality===undefined?(lowPower?'low':'high'):normalizeQuality(quality);const low=this.quality==='low';if(low&&!this.lowPower)this.clearTransientAnimations?.();this.lowPower=low;this.stutter.suspend(performance.now());this.resize();}
+  setQuality({quality,lowPower}={}){
+    this.quality=normalizeQuality(quality??(lowPower===undefined?this.quality:lowPower?'smooth':'cinematic'));
+    const low=this.quality==='smooth';
+    if(low&&!this.lowPower)this.clearTransientAnimations?.();
+    this.lowPower=low;
+    this.stutter.suspend(performance.now());this.resize();
+  }
   setEnvironment(next={}) {
     this.sceneOverride=true;this.stopScene();
     this.environment.setEnvironment(next,this.reducedMotion||this.environmentPaused||document.hidden);
@@ -1007,7 +1070,7 @@ export class Board {
       this.assets.textures.set(key,texture);draw(canvas.getContext('2d'),texture);
       this.assets.materials.set(key,new THREE.SpriteMaterial({map:texture,depthTest:false,depthWrite:false,toneMapped:false}));
     }
-    const sprite=new THREE.Sprite(this.assets.materials.get(key));sprite.renderOrder=30;return sprite;
+    const sprite=new THREE.Sprite(this.assets.materials.get(key));sprite.userData.gtaoIgnore=true;sprite.renderOrder=30;return sprite;
   }
   portToken(resource) {
     const sprite=this.label(`port:${resource}`,(c,texture)=>{
@@ -1239,6 +1302,7 @@ export class Board {
     this.loadGeneration=(this.loadGeneration||0)+1;this.livingIsland.dispose();this.terrainPresentation.dispose();this.models.dispose();this.interaction.dispose();
     for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer,this.blockedFxLayer,this.harvestFxLayer])clearLayer(group);
     this.numberFaces=[];
+    this.postprocessing?.dispose();this.postprocessing=this.sharpBandGrade=null;
     this.roadLights.dispose();this.nightLights.dispose();this.environment.dispose();this.scene.clear();this.assets.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();
   }
 }

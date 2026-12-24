@@ -1,14 +1,38 @@
-// Device hints control layout and scheduling only. Appearance is a player choice.
+// Keep automatic fallback local to this page. Only an explicit choice writes storage.
 export const QUALITY_KEY='catan:graphics-quality';
 export const QUALITY_HINT_KEY='catan:graphics-quality-hint-shown';
-export const normalizeQuality=value=>value==='low'?'low':'high';
+const validChoice=value=>['cinematic','standard','smooth','high','low'].includes(value);
+export function normalizeQuality(value){
+  if(value==='low'||value==='smooth')return 'smooth';
+  return value==='standard'?'standard':'cinematic';
+}
+export function stepDownQuality(value){
+  return normalizeQuality(value)==='cinematic'?'standard':'smooth';
+}
 export function createQualityPreference(storage){
-  let chosen=null,shown=false;
-  try{const value=storage?.getItem(QUALITY_KEY);if(value==='high'||value==='low')chosen=value;shown=storage?.getItem(QUALITY_HINT_KEY)==='1';}catch{}
+  let current='cinematic',shown=false,locked=false,chosen=false;
+  try{
+    current=normalizeQuality(storage?.getItem(QUALITY_KEY));
+    shown=storage?.getItem(QUALITY_HINT_KEY)==='1';
+  }catch{}
   return {
-    get value(){return normalizeQuality(chosen);},
-    get canSuggest(){try{const saved=storage?.getItem(QUALITY_KEY);if(saved==='high'||saved==='low'||storage?.getItem(QUALITY_HINT_KEY)==='1')return false;}catch{}return chosen===null&&!shown;},
-    choose(value){chosen=normalizeQuality(value);try{storage?.setItem(QUALITY_KEY,chosen);}catch{}return chosen;},
+    get value(){return current;},
+    get canSuggest(){
+      if(chosen||shown||current==='smooth')return false;
+      try{return !validChoice(storage?.getItem(QUALITY_KEY))&&storage?.getItem(QUALITY_HINT_KEY)!=='1';}
+      catch{return true;}
+    },
+    choose(value){
+      chosen=true;locked=false;current=normalizeQuality(value);
+      try{storage?.setItem(QUALITY_KEY,current);}catch{}
+      return current;
+    },
+    keep(){this.choose(current);locked=true;},
+    stepDown(){
+      if(locked||current==='smooth')return false;
+      current=stepDownQuality(current);
+      return true;
+    },
     markShown(){shown=true;try{storage?.setItem(QUALITY_HINT_KEY,'1');}catch{}},
   };
 }
@@ -37,13 +61,11 @@ export class AnimationStutterMonitor {
   }
 }
 
-// High quality uses the same sampling budget on phones and desktops. This is
-// a bounded drawing-buffer budget, not an automatic appearance downgrade.
-// Keep the player's explicit low setting's existing economical limits.
-export function boardPixelRatio(width,height,deviceRatio=1,{lowPower=false,mobile=false}={}){
+export function boardPixelRatio(width,height,deviceRatio=1,{quality,lowPower=false,mobile=false}={}){
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)return 1;
   const native=Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1;
-  const cap=lowPower?(mobile?1.35:1.75):2;
-  const pixels=lowPower&&mobile?1200000:2000000;
+  const tier=lowPower?'smooth':normalizeQuality(quality);
+  const cap=tier==='smooth'?1.25:tier==='standard'?1.5:2;
+  const pixels=tier==='smooth'?1_200_000:tier==='standard'||mobile?1_800_000:2_400_000;
   return Math.min(native,cap,Math.sqrt(pixels/(width*height)));
 }

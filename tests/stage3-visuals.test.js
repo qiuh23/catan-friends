@@ -211,7 +211,7 @@ test('world sun, moon, shadows and sea share direction while the camera orbits; 
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),seaMesh=new THREE.Mesh(),renderer={shadowMap:{}};
   const env=createBoardEnvironment({scene,camera,seaMesh,renderer});
   const u=env.sea.material.uniforms,sky=env.sky.uniforms;
-  assert.equal(renderer.toneMapping,THREE.ACESFilmicToneMapping);assert.equal(renderer.toneMappingExposure,1);
+  assert.equal(renderer.toneMapping,THREE.AgXToneMapping);assert.equal(renderer.toneMappingExposure,1.04);
   assert.ok(env.sea.material.toneMapped);
   const shader=env.sea.material.fragmentShader;
   assert.match(shader,/#include <tonemapping_fragment>/);assert.match(shader,/#include <colorspace_fragment>/);
@@ -257,7 +257,8 @@ test('frozen sea compiles out wave work and leaves only one static foam line',()
   assert.ok(derivative>=0&&derivative<surface);
   const beforeDerivative=dynamic.slice(0,derivative);
   assert.equal((beforeDerivative.match(/\{/g)||[]).length-(beforeDerivative.match(/\}/g)||[]).length,1);
-  assert.equal(dynamic.match(/\bsin\(/g).length,5);
+  assert.equal(dynamic.match(/\bgerstner\(q,/g).length,4);
+  assert.match(dynamic,/caustics/);assert.match(dynamic,/uNightLights\[12\]/);
   env.setCycle(2300);
   for(const quality of [{lowPower:true},{reducedMotion:true},{paused:true},{paused:true}]){
     env.setQuality(quality);
@@ -269,7 +270,7 @@ test('frozen sea compiles out wave work and leaves only one static foam line',()
   assert.equal(still.match(/texture2D\(/g).length,1);
   assert.equal(still.match(/mix\(color,uFoam/g).length,1);
   assert.match(still,/mix\(uWetSand,uShallow/);assert.match(still,/mix\(color,uMid/);assert.match(still,/mix\(color,uDeep/);
-  assert.doesNotMatch(still,/\b(sin|normalize|fwidth|uTime|uLightDirection|outward|glint|fresnel|crest1)\b/);
+  assert.doesNotMatch(still,/\b(sin|normalize|fwidth|uTime|uLightDirection|outward|glint|fresnel|crest1|fbm|gerstner|uNightLights|caustics)\b/);
   env.setQuality({});env.setQuality({});
   assert.equal(material.version,initial+2);assert.equal(material.defines.SEA_STATIC,undefined);
   env.setCycle(6400);assert.equal(uniforms.uTime.value,6.4);assert.equal(uniforms.uMotion.value,1);
@@ -410,13 +411,14 @@ test('late-loaded windows, road pools and every port lantern share dusk and nigh
   await models.dispose();assert.equal(released,1);roads.dispose();ports.dispose();assert.equal(scene.children.length,0);
 });
 
-test('both real terrain tiers release original and cloned PBR materials exactly once',async()=>{
-  const originals=new Set(),clones=new Set();let disposed=0;
+test('both real terrain tiers preserve baked textures and release owned resources exactly once',async()=>{
+  const originals=new Map(),clones=new Set(),textures=new Set();
+  const slots=['map','normalMap','roughnessMap','metalnessMap','aoMap'];
   class AssetLoader extends CachedModelLoader{
     async loadAsync(url){
       const bytes=await readFile(new URL('../public'+url,import.meta.url));
       const gltf=await this.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-      gltf.scene.traverse(o=>{if(o.isMesh)originals.add(o.material);});
+      gltf.scene.traverse(o=>{if(o.isMesh)originals.set(o,o.material);});
       return gltf;
     }
   }
@@ -425,22 +427,34 @@ test('both real terrain tiers release original and cloned PBR materials exactly 
     const {scene}=await models.load(base+'catan_terrain_ore_01.glb');
     scene.traverse(o=>{
       if(!o.isMesh)return;
-      assert.ok(o.material.isMeshStandardMaterial&&!originals.has(o.material));
-      clones.add(o.material);close(o.material.roughness,o.name.endsWith('_ground')?.68:.48);
+      const original=originals.get(o),{material}=o;
+      assert.ok(material.isMeshStandardMaterial&&material!==original);
+      clones.add(material);
+      close(material.roughness,1);close(material.metalness,1);close(material.aoMapIntensity,.85);
+      for(const slot of slots){
+        const texture=material[slot];
+        assert.ok(texture?.isTexture);
+        assert.equal(texture,original[slot]);
+        textures.add(texture);
+      }
     });
   }
   assert.equal(clones.size,4);
-  for(const m of [...originals,...clones])m.addEventListener('dispose',()=>disposed++);
-  await models.dispose();await models.dispose();assert.equal(disposed,originals.size+clones.size);
+  assert.equal(textures.size,6);
+  const disposals=new Map([...originals.values(),...clones,...textures].map(resource=>[resource,0]));
+  for(const resource of disposals.keys())resource.addEventListener('dispose',()=>disposals.set(resource,disposals.get(resource)+1));
+  await models.dispose();
+  await models.dispose();
+  for(const count of disposals.values())assert.equal(count,1);
 });
 
-test('the three ACES presets reach the specified sea, atmosphere and light endpoints',()=>{
+test('the three AgX presets reach the specified sea, atmosphere and light endpoints',()=>{
   const scene=new THREE.Scene(),seaMesh=new THREE.Mesh(),renderer={shadowMap:{}};
   const env=createBoardEnvironment({scene,camera:new THREE.PerspectiveCamera(),seaMesh,renderer});
   const presets={
-    day:['1f5a87 2d829e 5ab8b2 b49f72 f2f7f4 fff3da','3c86c4 d3eae9 6f9ea6 fff6e8','fff0d6 dff0ff 6f8470',3.9,1.25],
-    dusk:['21375c 3c5d7e 5f8c96 8c735a f6d7bd ffbe7d','25335c d6825b 46566f ffd9a6','ffb36b 8ea9d8 54505c',2.35,.92],
-    night:['0b1f3b 143459 1f546d 304352 8ab8d0 cfe4ff','051026 1b385e 0c2038 e2efff','aad0ff 5882ba 25384f',1.65,.88],
+    day:['103e80 087ca8 38cbbc dbb36a f2f7f4 fff3da','3c86c4 d3eae9 6f9ea6 fff6e8','ffe2b6 dff0ff 6f8470',4.05,.68],
+    dusk:['21375c 3c5d7e 5f8c96 8c735a f6d7bd ffbe7d','25335c d6825b 46566f ffd9a6','ffb36b 8ea9d8 54505c',2.35,.52],
+    night:['0b1f3b 143459 1f546d 304352 8ab8d0 cfe4ff','051026 1b385e 0c2038 e2efff','aad0ff 5882ba 25384f',1.65,.46],
   };
   const colors=(uniforms,keys)=>keys.map(k=>uniforms[k].value.getHexString()).join(' ');
   for(const [phase,[water,air,lights,sun,fill]] of Object.entries(presets)){

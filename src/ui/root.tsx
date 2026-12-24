@@ -165,7 +165,7 @@ function Interface() {
         `${m.code}:${s.me}`
       )}
       <section id="quality-hint" className="quality-hint" aria-label="画质建议" hidden={!m.qualityHint}>
-        <span role="status">画面卡顿，切换省电？</span>
+        <span role="status">画面卡顿，降低一档？</span>
         <Button action="lowerQuality">降低</Button>
         <Button action="keepQuality">保持</Button>
         <Button action="dismissQualityHint" className="square" aria-label="关闭画质建议"><Icon name="close" /></Button>

@@ -20,26 +20,25 @@ function decorationWeight(resource,{h,s,l},color){
   return slate ? .55 : .32;
 }
 
-// V10 stores linear-space vertex colors: calibrate those actual rendered colors,
-// not the shared material (which would also tint wool, trunks and earth rims).
-// This is a display-only transform; source GLB bytes and geometry are untouched.
+// Align the linear vertex colors on legacy terrain while preserving authored accents.
 export function alignTerrainPalette(scene,resource){
   const key=({forest:'wood',clay:'brick',sheep:'sheep',wheat:'wheat',ore:'ore',desert:'desert'})[resource];
   if(!key||scene.userData.terrainPalette)return;
   const color=new Color(),target=new Color(terrain[key]).getHSL({},SRGBColorSpace),hsl={};
   let count=0,lightness=0,saturation=0;
   scene.traverse(mesh=>{
-    if(!mesh.isMesh||!mesh.name.endsWith('_ground'))return;
+    if(!mesh.isMesh||mesh.material?.map||!mesh.name.endsWith('_ground'))return;
     const {color:colors,position}=mesh.geometry.attributes;if(!colors)return;
     for(let i=0;i<colors.count;i++)if(position.getY(i)>=TERRAIN_SURFACE-1e-5){
       color.fromBufferAttribute(colors,i).getHSL(hsl,SRGBColorSpace);
       lightness+=hsl.l;saturation+=hsl.s;count++;
     }
   });
+  scene.userData.terrainPalette=key;
   if(!count)return;
   lightness/=count;saturation/=count;
   scene.traverse(mesh=>{
-    if(!mesh.isMesh||!/_ground$|_decoration$/.test(mesh.name))return;
+    if(!mesh.isMesh||mesh.material?.map||!/_ground$|_decoration$/.test(mesh.name))return;
     const {color:colors,position}=mesh.geometry.attributes;if(!colors)return;
     const ground=mesh.name.endsWith('_ground');
     if(!ground&&(resource==='sheep'||resource==='desert'))return;
@@ -56,7 +55,6 @@ export function alignTerrainPalette(scene,resource){
     }
     colors.needsUpdate=true;
   });
-  scene.userData.terrainPalette=key;
 }
 // Lift each resource's recognizable silhouette without spreading into the number
 // clearing, road lanes or building sites. Source GLB bytes and the hex footprint
