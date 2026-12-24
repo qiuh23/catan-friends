@@ -177,7 +177,7 @@ async function verify(release) {
   if (domestic === cloudflare) throw Error('Independent backends require independent origins.');
   for (const [origin, backendId] of [[domestic, 'aliyun'], [cloudflare, 'cloudflare']]) {
     let last;
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < 24; attempt++) {
       try {
         const response = await fetch(`${origin}/api/health`, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
         if (!response.ok) throw Error(`Public health returned ${response.status}.`);
@@ -192,9 +192,9 @@ async function verify(release) {
         if (!links.some(url => url.pathname.endsWith('.js'))) throw Error('Public HTML has no application script.');
         for (const url of links) {
           if (url.origin !== origin || !/^\/assets\/[^/?#]+\.(?:js|css)$/.test(url.pathname) || url.search || url.hash) throw Error('Public assets use an unexpected origin or non-build path.');
-          const asset = await fetch(url, { signal: AbortSignal.timeout(15000) });
+          const asset = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
           const mime = asset.headers.get('content-type') ?? '';
-          if (!asset.ok || !(url.pathname.endsWith('.css') ? mime.includes('text/css') : /javascript|ecmascript/.test(mime)) || (await asset.text()).length < 1) throw Error('Public JS/CSS asset is unavailable or has the wrong MIME type.');
+          if (!asset.ok || !(url.pathname.endsWith('.css') ? mime.includes('text/css') : /javascript|ecmascript/.test(mime)) || (await asset.text()).length < 1) throw Error(`Public JS/CSS asset ${url.pathname} on ${backendId} is unavailable or has the wrong MIME type (${asset.status}, ${mime || 'none'}).`);
         }
         const socketURL = new URL('/api/connectivity/ws', origin); socketURL.protocol = 'wss:';
         await new Promise((resolve, reject) => {
@@ -205,7 +205,7 @@ async function verify(release) {
           socket.onerror = () => end(Error('Public WSS failed.')); socket.onclose = () => end(Error('Public WSS closed before marker.'));
         });
         last = null; break;
-      } catch (error) { last = error; await new Promise(resolve => setTimeout(resolve, 2000)); }
+      } catch (error) { last = error; await new Promise(resolve => setTimeout(resolve, 3000)); }
     }
     if (last) throw last;
   }
