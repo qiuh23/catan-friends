@@ -34,11 +34,15 @@ test('legacy preferences migrate on the next choice and automatic fallback stays
   assert.deepEqual(['cinematic','standard','smooth','high','low'].map(stepDownQuality),
     ['standard','smooth','smooth','standard','smooth']);
   const pref=createQualityPreference(s);
-  assert.ok(pref.stepDown());assert.equal(pref.value,'smooth');
-  assert.equal(pref.stepDown(),false);
+  assert.equal(pref.locked,true);
+  assert.equal(pref.stepDown(),false);assert.equal(pref.value,'standard');
+  for(const tier of ['smooth','cinematic','standard']){
+    pref.choose(tier);assert.equal(pref.value,tier);assert.equal(pref.stepDown(),false);
+  }
   assert.equal(createQualityPreference(s).value,'standard');
   const active=createQualityPreference();
   assert.ok(active.stepDown());assert.equal(active.value,'standard');
+  assert.equal(active.locked,false);
   active.keep();assert.equal(active.stepDown(),false);assert.equal(active.value,'standard');
 });
 test('all tiers cap both native DPR and physical pixels, with legacy lowPower forcing smooth',()=>{
@@ -54,8 +58,8 @@ test('all tiers cap both native DPR and physical pixels, with legacy lowPower fo
   }
 });
 function frames(m,{start=3000,duration=7500,step=120,...sample}={}){let hints=0;for(let now=start;now<=start+duration;now+=step)if(m.sample(now,{active:true,targetMs:1000/60,...sample}))hints++;return hints;}
-test('intentional 20/24/30/60Hz animation is never mistaken for slow animation',()=>{
-  for(const hz of [20,24,30,60]){const m=new AnimationStutterMonitor();assert.equal(frames(m,{duration:30000,step:1000/hz,targetMs:1000/hz}),0);}
+test('intentional idle, active, home and direct animation is never mistaken for slow animation',()=>{
+  for(const hz of [6,8,15,18,20,24,30,60]){const m=new AnimationStutterMonitor();assert.equal(frames(m,{duration:30000,step:1000/hz,targetMs:1000/hz}),0);}
 });
 test('three consecutive slow windows suggest; transient spikes and interrupted windows do not',()=>{
   for(const hz of [20,24,30,60])assert.equal(frames(new AnimationStutterMonitor(),{targetMs:1000/hz}),1);
@@ -89,6 +93,7 @@ test('an already open tab respects a choice or shown marker written by another t
   const s=storage(),first=createQualityPreference(s),second=createQualityPreference(s);
   first.markShown();assert.equal(second.canSuggest,false);
   const other=storage(),a=createQualityPreference(other),b=createQualityPreference(other);a.choose('cinematic');assert.equal(b.canSuggest,false);
+  assert.equal(b.locked,true);assert.equal(b.stepDown(),false);
 });
 
 test('changing intended cadence starts fresh evidence rather than joining unrelated windows',()=>{

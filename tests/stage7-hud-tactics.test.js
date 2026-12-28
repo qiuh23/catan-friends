@@ -304,10 +304,10 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
     write:false,jsx:'automatic',loader:{'.css':'empty'},
     plugins:[{name:'projected-hud-fixture',setup(builder) {
       builder.onLoad({filter:/\/src\/main\.js$/},({path})=>({
-        contents:readFileSync(path,'utf8')+'\nexport {board, showActionFeedback, positionActionFeedback, toastQueue}; export {getUICommitCount} from "./ui/root";',
+        contents:readFileSync(path,'utf8')+'\nexport {board, board3dPromise, showActionFeedback, positionActionFeedback, toastQueue}; export {getUICommitCount} from "./ui/root";',
       }));
-      builder.onLoad({filter:/\/src\/board\.js$/},()=>({contents:`
-        export class Board {
+      builder.onLoad({filter:/\/src\/flat-board\.js$/},()=>({contents:`
+        export class FlatBoard {
           set() {}
           setViewportPadding(padding) {this.padding = padding;}
           projectFeedbackTarget() {return this.point;}
@@ -315,13 +315,14 @@ test('invite shares the nickname draft with home, and overflow and notice fallba
           projectPortObstacles() {return this.ports || [];}
           projectLegalObstacles() {return this.sites || [];}
         }
-        export class FlatBoard extends Board {}
       `}));
     }}],
   });
   const module = {exports:{}};
   runInThisContext(`(function(require,module,exports){${result.outputFiles[0].text}\n})`)(createRequire(import.meta.url),module,module.exports);
   const {board,showActionFeedback,positionActionFeedback} = module.exports;
+  assert.ok(board);
+  assert.equal(module.exports.board3dPromise,undefined,'no WebGL means no 3D chunk request');
   const $ = selector => document.querySelector(selector);
   const dispatch = (type,target,properties={}) => {
     const event = new Event(type,{cancelable:true});

@@ -233,6 +233,8 @@ export class DiceTray3D {
     this.group=new THREE.Group();
     this.group.name='DiceTray3D';
     this.group.visible=false;
+    this.scene=scene;
+    this.warmed=false;
     scene.add(this.group);
     this.onWake=onWake;
     this.assets=assets;
@@ -241,6 +243,29 @@ export class DiceTray3D {
     this.values=[];
     this.spin=new THREE.Euler();
     this.worldUpInDie=new THREE.Vector3();
+  }
+
+  *textures(){
+    for(const face of this.faceMaterials||[]){
+      yield face.map;
+      yield face.bumpMap; // also the roughness map
+    }
+    const shadow=this.dice?.[0].shadow.material.map;
+    if(shadow)yield shadow;
+  }
+
+  async warm({renderer,camera}={}){
+    if(this.disposed||this.warmed)return;
+    this.dice??=this.createMeshes();
+    this.group.visible=this.active;
+    this.warmed=true;
+    try{
+      for(const texture of this.textures())renderer?.initTexture?.(texture);
+      if(typeof renderer?.compileAsync==='function')await renderer.compileAsync(this.group,camera,this.scene);
+    }catch(error){
+      this.warmed=false;
+      throw error;
+    }
   }
 
   createMeshes() {
@@ -265,7 +290,7 @@ export class DiceTray3D {
   }
 
   roll(values,{board,camera,target,boardScale=1,now=performance.now(),rollId=0}={}) {
-    if(!Array.isArray(values)||values.length!==2||![values[0],values[1]].every(v=>Number.isInteger(v)&&v>=1&&v<=6)||!board)return false;
+    if(this.disposed||!Array.isArray(values)||values.length!==2||![values[0],values[1]].every(v=>Number.isInteger(v)&&v>=1&&v<=6)||!board)return false;
     const zone=chooseDiceSeaZone(board,camera,target,boardScale),rests=diceRestPoints(zone,boardScale);
     const {dx,dz}=launchOffset(board,zone,rests,boardScale);
     this.clear();
@@ -354,6 +379,8 @@ export class DiceTray3D {
   }
 
   dispose() {
+    if(this.disposed)return;
+    this.disposed=true;
     this.clear();
     this.group.removeFromParent();
     if(!this.dice)return;

@@ -5,7 +5,8 @@ import {PortLandmarks} from './visuals/port-landmarks.js';
 
 import {buildCoastlineGeometry} from './visuals/coastline.js';
 
-export const terrain = {wood:0x477e5f,brick:0xb97854,sheep:0x7d9c4f,wheat:0xb08f31,ore:0x6d8794,desert:0xdfc88d};
+import { terrain } from './terrain-palette.js';
+export { terrain } from './terrain-palette.js';
 
 // Every board owns its pool. Rebuilding a layer releases instances, not shared assets.
 export class BoardAssets {

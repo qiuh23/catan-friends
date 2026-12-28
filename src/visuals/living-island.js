@@ -108,7 +108,7 @@ export class LivingIsland {
     if(this.last===null)this.last=now;
     const dt=now-this.last;
     if(dt>=32){
-      this.time+=Math.min(.1,dt/1000);this.last=now;this.draw();
+      this.time+=Math.min(.25,dt/1000);this.last=now;this.draw();
     }
     return true;
   }

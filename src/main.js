@@ -6,7 +6,7 @@ import { NICKNAMES, randomNickname } from '../shared/site-policy.js';
 import {buildAvailability,buildNames,normalizeTradeDraft,bankDraftFromShortage,bankDraftFromPort,tradeRestriction} from './commerce.js';
 import {installOutsideCostDismissal} from './cost-dismissal.js';
 import {renderUI} from './ui/root';
-import { Board, FlatBoard } from './board.js';
+import { FlatBoard } from './flat-board.js';
 import { Connection } from './connection.js';
 import { newId } from './id.js';
 import { readRoom, readInvitation, invitationURL } from './invitation.js';
@@ -31,7 +31,14 @@ let qualityStorage;try{qualityStorage=localStorage;}catch{}
 const graphicsQuality=createQualityPreference(qualityStorage);
 let qualityHint=false,qualityHintTimer=0;
 const storage={get(key){try{return JSON.parse(localStorage.getItem(`catan:${key}`));}catch{return null;}},set(key,value){try{localStorage.setItem(`catan:${key}`,JSON.stringify(value));}catch{}}};
-let state=null,connection=null,code='',status='idle',creating=false,flat=false,board;
+const rendererQuery=new URLSearchParams(location.search);
+const webglUnavailable=typeof WebGL2RenderingContext==='undefined'&&typeof WebGLRenderingContext==='undefined';
+const startFlat=webglUnavailable||rendererQuery.get('flat')==='1'||rendererQuery.get('renderer')==='2d';
+let state=null,connection=null,code='',status='idle',creating=false,flat=startFlat,board=null;
+let BoardClass,board3dPromise,boardMountGeneration=0;
+function loadBoard3D(){
+  return board3dPromise??=import('./board3d.js').then(m=>(BoardClass=m.Board));
+}
 let soundEnabled = storage.get('sound') !== false;
 const soundPlayer = createSoundPlayer();
 let audioKeys = {}, audioSnapshot = null, turnPulse = false, turnPulseTimer = 0;
@@ -245,21 +252,43 @@ function receiveHandGains(prev,next){
   handGains={id:roll.id,items};
   handGainsTimer=setTimeout(()=>{clearHandGains();renderUI(uiModel());syncViewport();},4200);
 }
-function makeBoard({initialize=true}={}){
+function switchRenderer(useFlat){
+  saveBoardView();clearGameFeel();
+  flat=useFlat;
+  void makeBoard();
+  render();saveBoardView();
+}
+async function makeBoard({initialize=true}={}){
+  const generation=++boardMountGeneration;
+  if(pageAway)return;
   if(initialize&&board&&state?.board)savedBoardViews.set(board instanceof FlatBoard,board.exportView?.());
-  board?.dispose();
+  board?.dispose();board=null;
   cameraMoved=false;modelStatus=null;setPanning(false);
   const container=$('#board');
   container.innerHTML='';
-  try{board=flat?new FlatBoard(container,select,hover):new Board(container,select,hover,{quality:graphicsQuality.value});}
-  catch{
-    flat=true;
-    board=new FlatBoard(container,select,hover);
-    toast('当前设备无法开启 3D，已切换到二维棋盘。');
+  const deferred=!flat&&!BoardClass;
+  let failed=false;
+  if(!flat){
+    try{
+      if(webglUnavailable)throw new Error('WebGL unavailable');
+      if(deferred)await loadBoard3D();
+      if(generation!==boardMountGeneration||pageAway)return;
+      board=new BoardClass(container,select,hover,{quality:graphicsQuality.value});
+    }catch{
+      if(generation!==boardMountGeneration||pageAway)return;
+      flat=true;failed=true;
+      container.innerHTML='';
+    }
   }
+  if(flat)board=new FlatBoard(container,select,hover);
   board.onBlankTap=dismissCost;
   board.onQualitySuggestion=showQualitySuggestion;
   const mounted=board;
+  if(!flat)board.onContextLostFallback=()=>{
+    if(board!==mounted||pageAway)return;
+    switchRenderer(true);
+    toast('3D 画面暂时中断，已切换到二维棋盘。');
+  };
   board.onModelStatus=next=>{
     if(modelStatus?.text===next.text&&modelStatus.canRetry===next.canRetry&&modelStatus.hidden===next.hidden)return;
     const wasVisible=modelStatus&&!modelStatus.hidden;
@@ -291,14 +320,24 @@ function makeBoard({initialize=true}={}){
     chatPreview?.position();
     if(state?.board&&!viewSaveTimer)viewSaveTimer=setTimeout(saveBoardView,120);
   };
-  $('#flat-toggle').textContent=flat?'3D':'2D';
-  $('#flat-toggle').setAttribute('aria-label',flat?'切换三维棋盘':'切换二维棋盘');
-  if(!initialize)return;
+  if(failed){
+    render();
+    toast('当前设备无法开启 3D，已切换到二维棋盘。');
+  }
+  // A synchronous restore is initialized by the snapshot handler's render.
+  // After an import that render has already run, possibly for a newer room.
+  if(!initialize&&!deferred)return;
   syncViewport();
   board.set(sceneState(),mode());
-  if(state?.board&&!board.importView?.(storedBoardView()))board.importView?.(savedBoardViews.get(flat));
+  if(state?.board){
+    const view=storedBoardView();
+    if(!board.importView?.(view))board.importView?.(savedBoardViews.get(flat));
+    else if(deferred)followPaused=Boolean(view.followPaused??view.viewMode==='manual');
+  }
   board.setFeedback?.(actionFeedback,{reducedMotion:reducedMotion()});
+  updateAmbient({skipRender:true});
   positionActionFeedback();
+  if(deferred)saveBoardView();
 }
 function setPanning(active){
   isPanning=active;
@@ -315,6 +354,7 @@ function lowerGraphicsQuality(){
   if(graphicsQuality.stepDown())applyGraphicsQuality();
 }
 function showQualitySuggestion(){
+  if(graphicsQuality.locked)return;
   if(qualityHint||flat||document.hidden||!document.hasFocus()||document.querySelector('dialog[open]')||requiredTask(state)||pendingSubmission)return;
   // Give the player the first decision. Subsequent sustained windows can
   // reduce the session tier without changing the saved device preference.
@@ -333,12 +373,20 @@ function layoutQualityHint(){
   return bottom-top>=300;
 }
 function storedBoardView(){if(!state?.board||!code)return null;try{return JSON.parse(sessionStorage.getItem(`catan:view:${backendId}:${code}:${state.me}:${flat}`)||'null');}catch{return null;}}
-function saveBoardView(){clearTimeout(viewSaveTimer);viewSaveTimer=0;if(!state?.board||!code)return;try{sessionStorage.setItem(`catan:view:${backendId}:${code}:${state.me}:${flat}`,JSON.stringify({...board.exportView?.(),followPaused}));sessionStorage.setItem(`catan:renderer:${backendId}:${code}:${state.me}`,JSON.stringify(flat));}catch{}}
+function saveBoardView(){
+  clearTimeout(viewSaveTimer);viewSaveTimer=0;
+  if(!board||!state?.board||!code)return;
+  try{
+    sessionStorage.setItem(`catan:view:${backendId}:${code}:${state.me}:${flat}`,JSON.stringify({...board.exportView?.(),followPaused}));
+    sessionStorage.setItem(`catan:renderer:${backendId}:${code}:${state.me}`,JSON.stringify(flat));
+  }catch{}
+}
 function restoreBoardView(){
   if(!state?.board)return;
   try{
     const preference=JSON.parse(sessionStorage.getItem(`catan:renderer:${backendId}:${code}:${state.me}`)||'null');
-    if(typeof preference==='boolean'&&preference!==flat){flat=preference;makeBoard({initialize:false});}
+    if(!startFlat&&typeof preference==='boolean'&&preference!==flat){flat=preference;makeBoard({initialize:false});}
+    if(!board)return;
     const view=storedBoardView();
     if(!view)return;
     board.set(state,mode());
@@ -1398,7 +1446,7 @@ document.addEventListener('click',async e=>{
   if(action==='leaveRoom')return openLeaveRoom();
   if(action==='copyRoomCode')return copyRoomValue('复制房间码',displayCode(code),'已复制房间码',b);
   if(action==='invite'&&code)return copyRoomValue('邀请朋友',invitationURL(location.origin,code,backendId),'已复制邀请链接',b);
-  if(b.id==='flat-toggle'||action==='toggleFlat'){saveBoardView();clearGameFeel();flat=!flat;makeBoard();render();saveBoardView();}
+  if(b.id==='flat-toggle'||action==='toggleFlat')switchRenderer(!flat);
 });
 function forgetIdentity(room){storage.set(`token:${room}`,null);if(storage.get('last')?.code===room)storage.set('last',null);}
 function terminal(message){const current=code;resetRoomCues();forgetIdentity(current);terminalMessage=message.message||(message.type==='removed'?'你已被移出房间，原身份已失效。':'房间已关闭，旧链接不能恢复。');connection?.close();clearActionFeedback();toastQueue.clear();connection=null;state=null;code='';status='idle';invite='';replaceViewURL('/');$('#room-dialog').close();confirmation=null;render();refreshRooms();}
@@ -1540,7 +1588,8 @@ const overlayHistory=installDialogDismissal({
 });
 replaceViewURL=overlayHistory.replaceURL;
 syncOverlayHistory=overlayHistory.schedule;
-restoreDrafts();applyDrafts();makeBoard();render();syncViewport();
+restoreDrafts();applyDrafts();render();syncViewport();
+void makeBoard();
 document.addEventListener('input',event=>{
   if(!DOMESTIC&&['nickname','join-nickname'].includes(event.target.id))syncNicknameDraft(event.target.value);
   if(event.target.id==='join-code'){
@@ -1564,7 +1613,12 @@ for(const event of ['click','keydown','pointerup']){
 }
 document.addEventListener('change',event=>{if(event.target.matches('[data-persist]'))saveDrafts();});
 document.fonts.ready.then(syncViewport);
-window.addEventListener('pagehide',()=>{pageAway=true;saveDrafts();saveBoardView();clearGameFeel();clearActionFeedback();toastQueue.clear();clearTimeout(viewSaveTimer);viewSaveTimer=0;updateAmbient();board?.dispose();});
+window.addEventListener('pagehide',()=>{
+  pageAway=true;boardMountGeneration++;
+  saveDrafts();saveBoardView();clearGameFeel();clearActionFeedback();toastQueue.clear();
+  clearTimeout(viewSaveTimer);viewSaveTimer=0;updateAmbient();
+  board?.dispose();board=null;
+});
 window.addEventListener('pageshow',event=>{pageAway=false;if(event.persisted){makeBoard();render();syncViewport();}});
 void bootstrapDeployment();
 window.addEventListener('online',()=>{if(connection&&!connection.stopped&&connection.ws.readyState>1){clearTimeout(connection.reconnectTimer);connection.connect();}});

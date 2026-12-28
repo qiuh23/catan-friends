@@ -56,6 +56,10 @@ for(const quality of ['standard','cinematic'])test(quality+' uses linear HDR, th
   assert.equal(read,composer.renderTarget2);
   const bloom=composer.passes[cinematic?2:1];
   assert.deepEqual([bloom.threshold,bloom.strength,bloom.radius],cinematic?[1.02,.22,.36]:[1.06,.16,.30]);
+  const bloomSize=()=>[bloom.renderTargetBright.width,bloom.renderTargetBright.height];
+  assert.deepEqual(bloomSize(),[203,129]);
+  fx.setSize(1,1);assert.deepEqual(bloomSize(),[1,1]);
+  fx.setSize(811,517);assert.deepEqual(bloomSize(),[203,129]);
   const resources=[composer.renderTarget1,composer.renderTarget2,composer.copyPass.material,
     bloom.materialHighPassFilter,bloom.renderTargetBright,bloom.blendMaterial,composer.passes.at(-1).material];
   if(cinematic){
@@ -66,7 +70,7 @@ for(const quality of ['standard','cinematic'])test(quality+' uses linear HDR, th
     for(const rt of [ao.normalRenderTarget,ao.gtaoRenderTarget,ao.pdRenderTarget])assert.deepEqual([rt.width,rt.height],[300,153]);
     assert.equal(ao.normalRenderTarget.depthTexture,ao.depthTexture);
     assert.deepEqual(['radius','distanceExponent','thickness','scale'].map(k=>ao.gtaoMaterial.uniforms[k].value),[.25,1.8,.72,.95]);
-    assert.equal(ao.gtaoMaterial.defines.SAMPLES,12);assert.equal(ao.blendIntensity,.58);
+    assert.equal(ao.gtaoMaterial.defines.SAMPLES,9);assert.equal(ao.pdMaterial.defines.SAMPLES,8);assert.equal(ao.blendIntensity,.58);
     fx.setSize(1,1);assert.deepEqual([ao.width,ao.height],[1,1]);
     resources.push(fx.grade.material,ao.gtaoMaterial,ao.blendMaterial,ao.normalMaterial,ao.pdMaterial,ao.copyMaterial,
       ao.gtaoNoiseTexture,ao.pdNoiseTexture,ao.normalRenderTarget,ao.gtaoRenderTarget,ao.pdRenderTarget);

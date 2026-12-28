@@ -8,7 +8,7 @@ import {createNightLights,coastalLights} from './visuals/night-lights.js';
 import {createRoadLights} from './visuals/road-lights.js';
 import {portGeometry} from './ports.js';
 import {ROBBER_URL,createRobberHighlight} from './visuals/robber.js';
-import {BoardModels, ARCHITECTURE_URL, PIER_URL, buildingAsset} from './visuals/board-models.js';
+import {BoardModels, ARCHITECTURE_URL, PIER_URL, TERRAIN_URL, buildingAsset} from './visuals/board-models.js';
 import {TERRAIN_SURFACE,terrainFitPoints} from './visuals/terrain-readability.js';
 import {NUMBER_TOKEN_RADIUS,addNumberTokens,orientNumberTokens} from './visuals/number-tokens.js';
 import {ProgressiveTerrain} from './visuals/progressive-terrain.js';
@@ -29,6 +29,10 @@ import {createPivotFrame,applyPivotTransform,roadStretchScale,buildingDropTransf
   ROAD_STRETCH_DURATION,buildingDropDuration,ROBBER_HOP_DURATION,BLOCKED_SHAKE_DURATION} from './visuals/piece-animations.js';
 import { ORBIT_SECONDS, SHOWCASE_SETTLED_SECONDS, showcasePose, showcaseEnvelope } from './home-showcase.js';
 
+export const IDLE_AFTER_MS=15_000;
+// Reserve the endpoints for completely hidden and fully settled buildings.
+const shadowHeight=value=>value===0?0:value===1?16:Math.max(1,Math.min(15,Math.round(value*16)));
+const demoLevel=({city,village})=>city>=.99?2:village>=.99?1:0;
 const cameraViewFields=['enabled','fullWidth','fullHeight','offsetX','offsetY','width','height'];
 const hintHeights=[.90,.92,.86];
 const isPlacement=mode=>mode==='settlement'||mode==='road'||mode==='city';
@@ -58,6 +62,10 @@ export class Board {
   constructor(container,onSelect,onHover,{quality='cinematic'}={}) {
     this.container=container;this.onSelect=onSelect;this.onHover=onHover;
     this.diagnosticsEnabled=resolveDiagnosticsEnabled();
+    this.demoRoadReveals=new Map();this.demoShadowState=null;this.lastDemoSnapshot=null;
+    this.sceneTimer=0;this.sceneIntervalMs=0;this.ambientTimer=0;this.ambientLast=0;
+    this.lastActivityAt=performance.now();this.idleAfterMs=IDLE_AFTER_MS;
+    this.contextLost=false;this.contextLostTimer=0;this.contextLostTimeoutMs=6000;
     this.frame=0;this.visible=true;this.quality=normalizeQuality(quality);this.lowPower=this.quality==='smooth';this.stutter=new AnimationStutterMonitor();this.stutter.suspend(performance.now());
     this.metrics={renders:0,landBuilds:0,pieceBuilds:0,roadBuilds:0,buildingBuilds:0,robberBuilds:0,robberMoves:0,markerBuilds:0,shadowUpdates:0};
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'default'});
@@ -75,9 +83,12 @@ export class Board {
     this.controls=new OrbitControls(this.camera,canvas);
     this.controls.enableDamping=!matchMedia('(prefers-reduced-motion:reduce)').matches;
     this.controls.enablePan=false;this.controls.minPolarAngle=.15;this.controls.maxPolarAngle=1.12;
-    this.controls.addEventListener('change',()=>{if(!this.homeShowcase||!this.ambientEnabled)this.invalidate();});
+    this.controls.addEventListener('change',()=>{
+      if(!this.homeShowcase||!this.ambientEnabled||this.ambientInterrupted)this.invalidate(1000/60);
+    });
     this.controls.addEventListener('start',()=>this.cancelFocus());
     this.seaBase=new THREE.Mesh(this.assets.geometries.sea,this.assets.material('sea'));
+    this.seaBase.userData.gtaoIgnore=true;
     this.seaBase.position.y=-.04;this.scene.add(this.seaBase);
     this.environment=createBoardEnvironment({scene:this.scene,camera:this.camera,renderer:this.renderer,seaMesh:this.seaBase,invalidate:()=>this.invalidate()});
     this.sun=this.environment.lighting.sun;this.sceneClock=new SceneClock();this.homeSceneElapsed=0;
@@ -99,9 +110,12 @@ export class Board {
     this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();this.pointers=new Set();
     this.interaction=boardInteraction(this);
     this.events=new AbortController();const options={signal:this.events.signal};
-    canvas.addEventListener('pointerdown',()=>{if(this.homeShowcase)this.manualInput();else this.cancelFocus();},{...options,capture:true});
+    canvas.addEventListener('webglcontextlost',event=>this.webglcontextlost(event),options);
+    canvas.addEventListener('webglcontextrestored',()=>this.webglcontextrestored(),options);
+    canvas.addEventListener('pointerdown',()=>{if(this.homeShowcase)this.manualInput();else {this.markActivity();this.cancelFocus();}},{...options,capture:true});
     canvas.addEventListener('wheel',()=>{this.interaction.wheel();this.manualInput();},{...options,capture:true,passive:true});
     canvas.addEventListener('keydown',e=>{
+      this.markActivity();
       if(!['+','=','-','0'].includes(e.key))return;e.preventDefault();
       if(e.key==='0'){this.reset();this.onReset?.();}else this.zoomBy(e.key==='-'?.8:1.25);
     },options);
@@ -123,17 +137,20 @@ export class Board {
       const target=this.pick(e,e.pointerType==='touch');this.selectSite(target);if(target)this.onSelect(target);else if(!this.ambiguousPick)this.onBlankTap?.();
     },options);
     canvas.addEventListener('pointermove',e=>{
+      if(this.pointers.has(e.pointerId))this.markActivity();
       if(this.down&&this.pointers.has(e.pointerId)&&!this.pointerManual&&Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>3){this.pointerManual=true;this.selectSite(null);this.interaction.startPointer();this.manualInput();}
       if(e.pointerType==='touch'||this.pointers.size)return;
       const hit=this.hit(e),data=hit?.object.userData,tile=data?.tile;
-      const target=this.pick(e,false,false,hit);this.selectSite(target);canvas.style.cursor=target?'pointer':'grab';
+      const target=this.pick(e,false,false,hit),previous=this.selectedSiteKey;
+      this.selectSite(target);canvas.style.cursor=target?'pointer':'grab';
+      if(this.selectedSiteKey&&previous!==this.selectedSiteKey)this.markActivity();
       this.onHover(data?.port!==undefined?(data.port==='any'?'普通港口 3:1':`${LABELS[data.port]}港口 2:1`)
         :tile===undefined?'':`${LABELS[this.board.tiles[tile].resource]}${this.board.tiles[tile].number?` · ${this.board.tiles[tile].number} 点生产`:' · 不生产资源'}`);
     },options);
     canvas.addEventListener('pointerleave',()=>{if(!this.pointers.size)this.selectSite(null);},options);
     window.addEventListener('blur',()=>this.stutter.suspend(performance.now()),options);
     window.addEventListener('focus',()=>this.stutter.suspend(performance.now()),options);
-    document.addEventListener('visibilitychange',()=>{this.stutter.suspend(performance.now());if(document.hidden){this.clearTransientAnimations();this.update(0);this.environmentLast=0;this.stopFrame();this.stopAmbient();this.stopScene();}else {this.scheduleAmbient();this.syncScene();this.invalidate();}},options);
+    document.addEventListener('visibilitychange',()=>{this.stutter.suspend(performance.now());if(document.hidden){this.clearTransientAnimations();this.update(0);this.environmentLast=0;this.stopFrame();this.stopAmbient();this.stopScene();}else {this.markActivity();this.scheduleAmbient();this.syncScene();this.invalidate();}},options);
     this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(container);
     this.intersection=new IntersectionObserver(entries=>{
       this.stutter.suspend(performance.now());this.visible=entries[0].isIntersecting;if(this.visible){this.scheduleAmbient();this.syncScene();this.invalidate();}else {this.stopFrame();this.stopAmbient();this.stopScene();}
@@ -150,6 +167,69 @@ export class Board {
       this.assets.materials.set(key,new THREE.MeshBasicMaterial({color,opacity,transparent:opacity<1,depthTest:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   }
   stopFrame() {cancelAnimationFrame(this.frame);this.frame=0;this.animationFrameMs=0;this.stutter.suspend(performance.now());}
+  webglcontextlost(event){
+    if(this.disposed)return;
+    event.preventDefault();
+    if(this.contextLost)return;
+    this.contextLost=true;
+    this.cancelDiceWarmup();
+    this.clearTransientAnimations();this.cancelFocus();
+    this.stopFrame();this.stopAmbient();this.stopScene();this.environmentLast=0;
+    this.contextLostTimer=setTimeout(()=>{
+      this.contextLostTimer=0;
+      if(this.contextLost&&!this.disposed)this.onContextLostFallback?.();
+    },this.contextLostTimeoutMs??6000);
+  }
+  webglcontextrestored(){
+    clearTimeout(this.contextLostTimer);this.contextLostTimer=0;
+    if(this.disposed)return;
+    this.contextLost=false;
+    try{this.restoreContext();}
+    catch{this.onContextLostFallback?.();}
+  }
+  restoreContext(){
+    this.environment.restoreContext?.();
+    this.postprocessing?.dispose();this.postprocessing=null;
+    this.appliedQuality=null;this.sharpBandGrade=null;
+    // A GLB can be cached without being attached to the current LOD.
+    const textures=new Set(this.assets.textures.values());
+    for(const texture of this.diceTray.textures())textures.add(texture);
+    const materials=new Set();
+    const collect=({material})=>{
+      if(Array.isArray(material))material.forEach(part=>materials.add(part));
+      else if(material)materials.add(material);
+    };
+    this.scene.traverse(collect);
+    for(const model of this.models.ready.values())model.traverse(collect);
+    for(const material of materials){
+      for(const value of Object.values(material))if(value?.isTexture&&!value.isRenderTargetTexture)textures.add(value);
+    }
+    for(const texture of textures)texture.needsUpdate=true;
+    this.diceTray.warmed=false;
+    this.resize();this.environment.lighting.markDirty();
+    this.scheduleDiceWarmup();this.scheduleAmbient();this.syncScene();this.invalidate();
+  }
+  cancelDiceWarmup(){
+    this.cancelPendingWarmup?.();this.cancelPendingWarmup=null;
+  }
+  scheduleDiceWarmup(){
+    if(this.disposed||this.contextLost||this.homeShowcase||!this.board||this.lowPower||this.reducedMotion||!this.diceTray||this.diceTray.warmed){
+      this.cancelDiceWarmup();return;
+    }
+    if(this.cancelPendingWarmup)return;
+    const warm=()=>{
+      this.cancelPendingWarmup=null;
+      // A failed precompile can still fall back to the regular first draw.
+      this.diceTray.warm({renderer:this.renderer,camera:this.camera}).catch(()=>{});
+    };
+    if(typeof requestIdleCallback==='function'){
+      const id=requestIdleCallback(warm,{timeout:1500});
+      this.cancelPendingWarmup=()=>cancelIdleCallback(id);
+    }else{
+      const id=setTimeout(warm,180);
+      this.cancelPendingWarmup=()=>clearTimeout(id);
+    }
+  }
   setAmbient(enabled,{reducedMotion=false,sceneEnabled=enabled}={}) {
     if(reducedMotion&&!this.reducedMotion)this.clearTransientAnimations();
     this.reducedMotion=reducedMotion;this.syncEnvironmentQuality();if(reducedMotion)this.environment.update(0,true);
@@ -157,12 +237,28 @@ export class Board {
     this.autoOrbitEnabled=Boolean(enabled);
     this.ambientEnabled=Boolean(sceneEnabled)&&this.homeShowcase&&!reducedMotion;
     this.controls.enableDamping=!reducedMotion&&!(this.ambientEnabled&&this.autoOrbitEnabled&&!this.ambientInterrupted);
-    this.syncScene();
+    this.scheduleDiceWarmup();
     if(reducedMotion&&this.demoParts){this.homeTime=SHOWCASE_SETTLED_SECONDS;this.animateDemo(this.homeTime);this.invalidate();}
-    if(!this.ambientEnabled){this.stopAmbient();return;}
-    this.scheduleAmbient();
+    if(this.ambientEnabled)this.scheduleAmbient();
+    else {this.stopAmbient();this.syncScene();}
   }
-  stopScene(){clearTimeout(this.sceneTimer);this.sceneTimer=0;this.homeSceneLast=0;this.livingIsland?.freeze();}
+  markActivity(now=performance.now()){
+    this.lastActivityAt=now;
+    if(this.sceneTimer&&this.sceneIntervalMs>1000/(this.mobile?15:18))this.syncScene({render:false});
+  }
+  schedulerInterval(now=performance.now()){
+    if(this.disposed||this.contextLost||globalThis.document?.hidden||!this.visible)return 0;
+    if(this.environmentPaused&&!this.environment?.getState?.().transitionActive)return 0;
+    if(this.homeShowcase)return this.ambientEnabled?1000/24:0;
+    if(this.reducedMotion||this.lowPower)return 0;
+    const active=now-this.lastActivityAt<(this.idleAfterMs??IDLE_AFTER_MS)||
+      this.pointers?.size||this.focusAnimation||this.hasActiveGameFeel();
+    return 1000/(active?(this.mobile?15:18):(this.mobile?6:8));
+  }
+  stopScene(){
+    clearTimeout(this.sceneTimer);this.sceneTimer=0;this.sceneIntervalMs=0;
+    this.ambientLast=0;this.livingIsland?.freeze();
+  }
   syncEnvironmentQuality(){
     this.environment.setQuality({quality:this.quality,lowPower:this.lowPower,reducedMotion:this.reducedMotion,paused:this.environmentPaused});
   }
@@ -181,22 +277,38 @@ export class Board {
     root.style.setProperty('--scene-warmth',String(quantized));
     root.dataset.sceneAtmosphere=quantized>=.72?'night':quantized>=.25?'dusk':'day';
   }
-  syncScene({render=true}={}){
-    clearTimeout(this.sceneTimer);this.sceneTimer=0;
-    if(this.disposed||!this.latestState||document.hidden||!this.visible){this.stopScene();return;}
-    const now=performance.now(),home=Boolean(this.homeShowcase);
-    const hideSmoke=this.lowPower||this.reducedMotion;
-    const active=!hideSmoke&&!this.environmentPaused&&(!home||this.ambientEnabled);
-    const living=this.livingIsland?.tick(now,{active,hideSmoke});
-    const running=active&&!this.sceneOverride&&(home||this.sceneClock.sample?.running);
-    if(home){if(running&&this.homeSceneLast)this.homeSceneElapsed+=Math.max(0,now-this.homeSceneLast);this.homeSceneLast=running?now:0;}
+  syncScene({render=true,scheduledMs=0}={}){
+    if(this.disposed||this.contextLost||!this.latestState||document.hidden||!this.visible){this.stopScene();return;}
+    const now=performance.now(),interval=this.schedulerInterval(now);
+    const home=this.homeShowcase,hideSmoke=this.lowPower||this.reducedMotion;
+    if(home&&interval&&scheduledMs){
+      const dt=Math.min(.1,(now-this.ambientLast)/1000);
+      this.ambientLast=now;
+      this.homeTime+=dt;
+      if(this.autoOrbitEnabled&&!this.ambientInterrupted){
+        this.homeAngle+=dt*Math.PI*2/ORBIT_SECONDS;
+        const radius=this.camera.position.distanceTo(this.controls.target),polar=.78;
+        this.controls.target.set(0,0,0);
+        this.camera.position.set(Math.sin(this.homeAngle)*Math.sin(polar)*radius,Math.cos(polar)*radius,Math.cos(this.homeAngle)*Math.sin(polar)*radius);
+      }
+      this.animateDemo(this.homeTime);
+      if(!this.sceneOverride)this.homeSceneElapsed+=dt*1000;
+    }
     if(!this.sceneOverride){
       const appearance=this.environment.setCycle(home?this.homeSceneElapsed:this.sceneClock.elapsed(now),home?HOME_DAY_MS:undefined);
       this.syncWarmLights(appearance);
     }
-    const interval=1000/(this.mobile||home?24:30);
-    if(render)this.invalidate(living?interval:0);
-    if(running||living)this.sceneTimer=setTimeout(()=>this.syncScene(),interval);
+    this.livingIsland?.tick(now,{active:Boolean(interval)&&!hideSmoke,hideSmoke});
+    if(render)this.invalidate(scheduledMs||interval);
+    if(!interval){this.stopScene();return;}
+    // A UI refresh must not postpone an already scheduled tick.
+    if(this.sceneTimer&&this.sceneIntervalMs===interval)return;
+    clearTimeout(this.sceneTimer);
+    this.sceneIntervalMs=interval;
+    this.sceneTimer=setTimeout(()=>{
+      this.sceneTimer=0;
+      this.syncScene({scheduledMs:interval});
+    },interval);
   }
   syncLivingIsland(){
     const vertices=this.homeShowcase?this.demoVertices||[]:this.board.vertices;
@@ -204,29 +316,16 @@ export class Board {
     this.livingIsland?.sync(this.terrainPresentation.displayedGroups(),vertices);
   }
   stopAmbient(interrupted=false) {
-    clearTimeout(this.ambientTimer);this.ambientTimer=0;
-    this.ambientLast=0;
+    this.ambientTimer=0;this.ambientLast=0;
     if(interrupted)this.ambientInterrupted=true;
+    if(this.homeShowcase)this.stopScene();
     if(this.renderer?.domElement)this.renderer.domElement.dataset.ambient='stopped';
   }
   scheduleAmbient() {
-    if(this.disposed||!this.homeShowcase||!this.ambientEnabled||this.ambientTimer||document.hidden||!this.visible)return;
+    if(this.disposed||this.contextLost||!this.homeShowcase||!this.ambientEnabled||document.hidden||!this.visible)return;
     this.renderer.domElement.dataset.ambient=this.autoOrbitEnabled&&!this.ambientInterrupted?'running':'stopped';
-    this.ambientLast=performance.now();
-    // One capped clock for the camera and the tiny reusable demonstration.
-    // Hidden pages/modal dialogs schedule nothing and resume without catch-up.
-    this.ambientTimer=setTimeout(()=>{
-      this.ambientTimer=0;
-      const dt=Math.min(.1,(performance.now()-this.ambientLast)/1000);
-      this.homeTime+=dt;
-      if(this.autoOrbitEnabled&&!this.ambientInterrupted){
-      this.homeAngle+=dt*Math.PI*2/ORBIT_SECONDS;
-      const radius=this.camera.position.distanceTo(this.controls.target),polar=.78;
-      this.controls.target.set(0,0,0);
-      this.camera.position.set(Math.sin(this.homeAngle)*Math.sin(polar)*radius,Math.cos(polar)*radius,Math.cos(this.homeAngle)*Math.sin(polar)*radius);
-      }
-      this.animateDemo(this.homeTime);this.invalidate(1000/(this.mobile?20:24));this.scheduleAmbient();
-    },1000/(this.mobile?20:24));
+    if(!this.ambientLast)this.ambientLast=performance.now();
+    this.syncScene({render:false});
   }
   resumeShowcase() {
     if(!this.homeShowcase)return;
@@ -236,29 +335,52 @@ export class Board {
     this.demoParts?.dispose();
     if(this.demoLayer)this.scene.remove(this.demoLayer);
     this.demoLayer=null;this.demoParts=null;this.demoVertices=null;
-    if(this.renderer)this.renderer.domElement.dataset.demo='none';
+    this.demoRoadReveals?.clear();this.demoShadowState=null;this.lastDemoSnapshot=null;
+    if(this.renderer){
+      if(this.diagnosticsEnabled)this.renderer.domElement.dataset.demo='none';
+      else delete this.renderer.domElement.dataset.demo;
+    }
   }
   buildDemo(state) {
-    this.clearDemo();const layer=this.demoLayer=new THREE.Group();
+    this.clearDemo();this.demoRoadReveals??=new Map();
+    const layer=this.demoLayer=new THREE.Group();
     this.roadLights.setBoard(state.board);this.scene.add(layer);
     this.demoParts=createHomePieces(state,{assets:this.assets,models:this.models,layer});
     this.animateDemo(this.reducedMotion?SHOWCASE_SETTLED_SECONDS:this.homeTime||0);
   }
   animateDemo(time) {
     if(!this.demoParts)return;const pose=showcasePose(time,this.latestState.homeDemo);this.demoParts.animate(pose);
-    if(this.livingIsland){
-      const levels=pose.buildings.map(p=>p.city>=.99?2:p.village>=.99?1:0);
-      if(!this.demoVertices||levels.some((level,i)=>level!==this.demoVertices[i].level)){
-        this.demoVertices=levels.map((level,i)=>({...this.board.vertices[this.latestState.homeDemo.buildings[i].vertex],level}));
-        this.syncLivingIsland();
-      }
+    const shadow=this.demoShadowState??={heights:[],roads:[],robber:null};
+    const robber=this.latestState?.robber??null;
+    let changed=shadow.robber!==robber,levelsChanged=false;
+    shadow.robber=robber;
+    for(let i=0;i<pose.buildings.length;i++){
+      const {village,city}=pose.buildings[i],v=shadowHeight(village),c=shadowHeight(city);
+      if(demoLevel(pose.buildings[i])!==this.demoVertices?.[i].level)levelsChanged=true;
+      if(shadow.heights[2*i]!==v||shadow.heights[2*i+1]!==c)changed=true;
+      shadow.heights[2*i]=v;shadow.heights[2*i+1]=c;
     }
-    this.roadLights.setReveal(new Map(this.latestState.homeDemo.roads.map((road,i)=>[road.edge,pose.roads[i]])));
-    this.renderer.domElement.dataset.demo=JSON.stringify({time,pose});this.environment.lighting.markDirty();
+    if(this.livingIsland&&levelsChanged){
+      this.demoVertices=pose.buildings.map((building,i)=>({
+        ...this.board.vertices[this.latestState.homeDemo.buildings[i].vertex],level:demoLevel(building),
+      }));
+      this.syncLivingIsland();
+    }
+    for(let i=0;i<pose.roads.length;i++){
+      const amount=pose.roads[i],visible=amount>.001;
+      this.demoRoadReveals.set(this.latestState.homeDemo.roads[i].edge,amount);
+      if(shadow.roads[i]!==visible)changed=true;
+      shadow.roads[i]=visible;
+    }
+    this.roadLights.setReveal(this.demoRoadReveals);
+    if(changed)this.environment.lighting.markDirty();
+    this.lastDemoSnapshot={time,pose};
+    if(this.diagnosticsEnabled)this.renderer.domElement.dataset.demo=JSON.stringify(this.lastDemoSnapshot);
   }
   invalidate(animationFrameMs=0) {
+    if(this.contextLost||this.disposed)return;
     if(animationFrameMs)this.animationFrameMs=Math.min(this.animationFrameMs||Infinity,animationFrameMs);
-    if(this.disposed||this.frame||document.hidden||!this.visible)return;
+    if(this.frame||document.hidden||!this.visible)return;
     this.frame=requestAnimationFrame(now=>{
       this.frame=0;const scheduledAnimationMs=this.animationFrameMs||0;this.animationFrameMs=0;
       this.flushModels({immediate:false,now});
@@ -291,11 +413,10 @@ export class Board {
       this.metrics.renderMs=Number((performance.now()-renderStart).toFixed(2));
       if(this.diagnosticsEnabled)this.flushDiagnostics();
       if(projectionChanged)this.onProjectionChange?.();
-      const homeAnimating=Boolean(this.homeShowcase&&this.ambientEnabled&&this.demoParts);
       const directAnimation=Boolean((controlsChanged&&this.pointers.size)||this.focusAnimation||environmentActive||fxActive||(this.feedback&&!this.reducedMotion&&feedbackAge<1250));
       const slow=this.stutter.sample(now,{
-        active:!this.lowPower&&!this.reducedMotion&&!this.environmentPaused&&(directAnimation||homeAnimating||scheduledAnimationMs>0),
-        targetMs:directAnimation?1000/60:(scheduledAnimationMs||1000/(this.mobile?20:24)),
+        active:!this.lowPower&&!this.reducedMotion&&!this.environmentPaused&&(directAnimation||scheduledAnimationMs>0),
+        targetMs:directAnimation?1000/60:(scheduledAnimationMs||1000/60),
         foreground:!document.hidden&&document.hasFocus()&&this.visible&&!document.querySelector('dialog[open]'),
         settled:Boolean(this.renderer.domElement.dataset.modelLoad)&&!this.modelsDirty&&!hadReveal&&!terrainAnimating,
       });
@@ -325,13 +446,14 @@ export class Board {
     return THREE.MathUtils.smoothstep(ratio,.83,1);
   }
   canAnimateGameFeel(){
-    return Boolean(this.board&&!this.disposed&&!this.reducedMotion&&!this.lowPower&&!this.homeShowcase&&
+    return Boolean(this.board&&!this.disposed&&!this.contextLost&&!this.reducedMotion&&!this.lowPower&&!this.homeShowcase&&
       !this.environmentPaused&&!globalThis.document?.hidden);
   }
   hasActiveGameFeel(){
     return Boolean(this.diceTray?.active||this.pieceAnimations?.length||this.robberHop||this.blockedShake||this.harvestGlow);
   }
   playDiceRoll(values,{rollId=0}={}){
+    this.markActivity();
     if(!this.canAnimateGameFeel()||!this.diceTray)return false;
     const started=this.diceTray.roll(values,{board:this.board,camera:this.camera,target:this.controls.target,
       boardScale:this.playScale??this.boardScale,rollId});
@@ -339,6 +461,7 @@ export class Board {
     return started;
   }
   animateNewRoad(edgeId){
+    this.markActivity();
     if(!this.canAnimateGameFeel())return false;
     const board=this.board,edge=board.edges[edgeId];
     if(!edge?.owner)return false;
@@ -359,6 +482,7 @@ export class Board {
     });
   }
   animateNewBuilding(vertexId,{isCity=false}={}){
+    this.markActivity();
     if(!this.canAnimateGameFeel())return false;
     const vertex=this.board.vertices[vertexId];
     if(!vertex?.owner)return false;
@@ -411,6 +535,7 @@ export class Board {
     this.pieceAnimations=this.pieceAnimations.filter(animation=>animation.layer!==layer);
   }
   animateRobberHop(fromTileId,toTileId){
+    this.markActivity();
     if(!this.canAnimateGameFeel()||fromTileId===toTileId||this.robberTile!==toTileId)return false;
     const fromTile=this.board.tiles[fromTileId],toTile=this.board.tiles[toTileId];
     if(!fromTile||!toTile)return false;
@@ -422,6 +547,7 @@ export class Board {
     return true;
   }
   animateBlockedTiles(tileIds){
+    this.markActivity();
     if(!this.canAnimateGameFeel()||!Array.isArray(tileIds))return false;
     const tiles=[...new Set(tileIds)].map(id=>this.board.tiles[id]).filter(Boolean);
     if(!tiles.length)return false;
@@ -448,6 +574,7 @@ export class Board {
     this.blockedShake=null;
   }
   animateHarvestTiles(tileIds){
+    this.markActivity();
     if(!this.canAnimateGameFeel()||!Array.isArray(tileIds))return false;
     const tiles=[...new Set(tileIds)].map(id=>this.board.tiles[id]).filter(Boolean);
     if(!tiles.length)return false;
@@ -601,7 +728,13 @@ export class Board {
     dataset.renderStats=JSON.stringify({...stats,gameFeel});
     for(const [key,value] of Object.entries(view))dataset[key]=typeof value==='string'?value:JSON.stringify(value);
   }
-  setDiagnostics(enabled){this.diagnosticsEnabled=Boolean(enabled);if(this.diagnosticsEnabled)this.flushDiagnostics();}
+  setDiagnostics(enabled){
+    this.diagnosticsEnabled=Boolean(enabled);
+    const dataset=this.renderer.domElement.dataset;
+    if(!this.diagnosticsEnabled){delete dataset.demo;return;}
+    this.flushDiagnostics();
+    if(this.homeShowcase)dataset.demo=this.lastDemoSnapshot?JSON.stringify(this.lastDemoSnapshot):'none';
+  }
   desiredTerrainTier(){
     if(this.lowPower||this.mobile||this.homeShowcase||!this.fitDistance||this.viewMode==='overview')return 'lod';
     const ratio=this.camera.position.distanceTo(this.controls.target)/this.fitDistance;
@@ -616,7 +749,7 @@ export class Board {
     if(request&&this.latestState)this.requestModels(this.latestState,this.landKey);
   }
   resize() {
-    if(this.disposed)return;
+    if(this.disposed||this.contextLost)return;
     const mobile=this.mobile=matchMedia('(pointer:coarse)').matches||Math.min(innerWidth,innerHeight)<=600;
     this.syncTerrainTier();
     const w=this.container.clientWidth,h=this.container.clientHeight;if(!w||!h)return;
@@ -656,6 +789,7 @@ export class Board {
     const low=this.quality==='smooth';
     if(low&&!this.lowPower)this.clearTransientAnimations?.();
     this.lowPower=low;
+    this.scheduleDiceWarmup?.();
     this.stutter.suspend(performance.now());this.resize();
   }
   setEnvironment(next={}) {
@@ -711,6 +845,7 @@ export class Board {
     return true;
   }
   reset({defaultOrientation=false}={}) {
+    this.markActivity();
     this.placementOverview=null;this.cancelFocus();this.followBaseline=null;this.viewMode='overview';this.focusEvent='';
     const scale=this.playScale||this.boardScale||1;
     const portrait=(this.container?.clientWidth||this.width)<(this.container?.clientHeight||this.height);
@@ -733,7 +868,7 @@ export class Board {
     const distance=Math.max(this.controls.minDistance,Math.min(this.controls.maxDistance,offset.length()/factor));
     this.camera.position.copy(this.controls.target).add(offset.setLength(distance));this.controls.update();this.invalidate();
   }
-  manualInput(){this.ambientInterrupted=true;if(this.renderer?.domElement)this.renderer.domElement.dataset.ambient='stopped';if(this.controls)this.controls.enableDamping=!this.reducedMotion;this.cancelFocus();this.followBaseline=null;this.viewMode='manual';this.beforePlacementPitch=null;this.placementOverview=null;this.onManual?.();}
+  manualInput(){this.markActivity?.();this.ambientInterrupted=true;if(this.renderer?.domElement)this.renderer.domElement.dataset.ambient='stopped';if(this.controls)this.controls.enableDamping=!this.reducedMotion;this.cancelFocus();this.followBaseline=null;this.viewMode='manual';this.beforePlacementPitch=null;this.placementOverview=null;this.onManual?.();}
   cancelFocus(){if(!this.focusAnimation)return;this.focusAnimation=null;this.invalidate();}
   projectFeedbackTarget(target) {
     const anchor=feedbackAnchor(this.board,target);if(!anchor||this.disposed)return null;
@@ -885,6 +1020,7 @@ export class Board {
     }
   }
   setFeedback(event,{reducedMotion=this.reducedMotion??false}={}) {
+    this.markActivity();
     if(reducedMotion&&!this.reducedMotion)this.clearTransientAnimations();
     const motionChanged=this.reducedMotion!==reducedMotion;
     this.feedback=event;this.reducedMotion=reducedMotion;this.controls.enableDamping=!reducedMotion;
@@ -921,6 +1057,7 @@ export class Board {
     this.renderer.domElement.dataset.feedbackTargets=JSON.stringify(event?.targets||[]);this.invalidate();
   }
   focusFeedback(event,{reducedMotion=false,manual=false}={}) {
+    this.markActivity();
     if(this.disposed||this.pointers.size||reducedMotion&&!manual)return false;
     this.followBaseline??=this.camera.position.distanceTo(this.controls.target);
     const plan=planActionCamera(this.board,event,{position:this.camera.position,target:this.controls.target,fov:this.camera.fov,frame:this.viewportFrame,scale:this.playScale||this.boardScale||1,minDistance:Math.max(this.controls.minDistance,this.followBaseline*.86),maxDistance:this.controls.maxDistance});
@@ -1126,9 +1263,15 @@ export class Board {
   }
   flushModels({immediate=true,now=performance.now()}={}) {
     if(!this.modelsDirty||!this.latestState)return;
+    // A paused renderer can miss the idle window for a tile it never attached.
+    if(this.requiredModelUrls?.some(url=>url.startsWith(TERRAIN_URL)&&!this.models.requests.has(url))){
+      this.requestedModelsKey=null;
+      this.requestModels(this.latestState,this.landKey);
+    }
     this.modelsDirty=false;
     const terrainChanged=this.terrainPresentation.update({immediate,now,reducedMotion:this.reducedMotion||this.environmentPaused});
     this.modelsDirty=this.terrainPresentation.hasPendingSwaps();
+    if(!this.modelsDirty)this.models.evictHighTerrain();
     if(terrainChanged)this.siteHintsDirty=true;
     this.updateModelStatus();
     if(this.buildingModelsDirty){
@@ -1204,6 +1347,7 @@ export class Board {
   }
   set(state,mode) {
     const b=state.board;if(!b||this.disposed)return;
+    const stateChanged=this.latestState!==state;
     const previousMode=this.mode,paused=Boolean(state.room?.paused);
     const sceneChanged=Boolean(state.homeDemo)!==Boolean(this.homeShowcase);
     const key=JSON.stringify([b.tiles.map(t=>[t.id,t.x,t.z,t.resource,t.number]),b.vertices.map(v=>[v.x,v.z]),b.ports]);
@@ -1216,7 +1360,7 @@ export class Board {
     this.sceneClock.receive(state.room?.sceneClock||{elapsedMs:Math.max(0,(state.turnNo||1)-1)*15000,sampledAt:state.turnNo||0,running:false},performance.now());if(this.environmentPaused)this.update(0);
     if(sceneChanged){
       this.stopAmbient();this.ambientEnabled=false;this.ambientInterrupted=false;this.clearDemo();
-      this.homeShowcase=Boolean(state.homeDemo);this.homeTime=0;this.homeSceneElapsed=0;this.homeSceneLast=0;this.sceneOverride=false;this.homeAngle=.25;this.viewMode='overview';
+      this.homeShowcase=Boolean(state.homeDemo);this.homeTime=0;this.homeSceneElapsed=0;this.sceneOverride=false;this.homeAngle=.25;this.viewMode='overview';
       this.homeFitPoints=this.homeShowcase?showcaseEnvelope(b):null;
     }
     let changed=false;
@@ -1292,18 +1436,24 @@ export class Board {
     this.syncTerrainTier({request:false});
     this.requestModels(state,key);
     this.targets=[...this.tiles,...this.portTargets];
+    if(stateChanged||changed)this.markActivity();
+    this.scheduleDiceWarmup();
     this.syncScene();
     if(changed){this.siteHintsDirty=true;this.environment.lighting.markDirty();this.invalidate();}
   }
   dispose() {
-    if(this.disposed)return;this.disposed=true;this.clearTransientAnimations();this.diceTray.dispose();this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
+    if(this.disposed)return;this.disposed=true;
+    clearTimeout(this.contextLostTimer);this.contextLostTimer=0;this.cancelDiceWarmup();
+    this.clearTransientAnimations();this.diceTray.dispose();this.onProjectionChange=null;this.stopFrame();this.stopAmbient();this.stopScene();this.clearDemo();this.events.abort();this.observer.disconnect();this.intersection.disconnect();this.controls.dispose();
     const root=typeof document!=='undefined'?document.documentElement:null;
     if(root?.style){root.style.removeProperty('--scene-warmth');delete root.dataset.sceneAtmosphere;}
     this.loadGeneration=(this.loadGeneration||0)+1;this.livingIsland.dispose();this.terrainPresentation.dispose();this.models.dispose();this.interaction.dispose();
     for(const group of [this.land,this.roadPieces,this.buildingPieces,this.robberPieces,this.markers,this.selectionLayer,this.feedbackLayer,this.blockedFxLayer,this.harvestFxLayer])clearLayer(group);
     this.numberFaces=[];
     this.postprocessing?.dispose();this.postprocessing=this.sharpBandGrade=null;
-    this.roadLights.dispose();this.nightLights.dispose();this.environment.dispose();this.scene.clear();this.assets.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();
+    this.roadLights.dispose();this.nightLights.dispose();this.environment.dispose();this.scene.clear();this.assets.dispose();this.renderer.dispose();
+    if(!this.contextLost)this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
   }
 }
 

@@ -64,7 +64,8 @@ function halfSize(n){return Math.max(1,Math.floor(n*.5));}
 
 function createOcclusion(scene,camera,w,h){
   const ao=new GTAOPass(scene,camera,halfSize(w),halfSize(h));
-  ao.updateGtaoMaterial({radius:.25,distanceExponent:1.8,thickness:.72,scale:.95,samples:12});
+  ao.updateGtaoMaterial({radius:.25,distanceExponent:1.8,thickness:.72,scale:.95,samples:9});
+  ao.updatePdMaterial({samples:8});
   ao.blendIntensity=.58;
   if(camera.isOrthographicCamera){
     ao.gtaoMaterial.fragmentShader=ao.gtaoMaterial.fragmentShader.replace('vec3 viewDir = normalize(-viewPos.xyz);',
@@ -111,8 +112,12 @@ export function createPostprocessing({renderer,scene,camera,quality,width=1,heig
     composer.setPixelRatio(1);
     composer.addPass(new RenderPass(scene,camera));
     if(cinematic)composer.addPass(createOcclusion(scene,camera,width,height));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(width,height),
-      cinematic?.22:.16,cinematic?.36:.30,cinematic?1.02:1.06));
+    // Bloom halves its input again for the first bright and blur targets.
+    const bloom=new UnrealBloomPass(new THREE.Vector2(halfSize(width),halfSize(height)),
+      cinematic?.22:.16,cinematic?.36:.30,cinematic?1.02:1.06);
+    const resizeBloom=bloom.setSize.bind(bloom);
+    bloom.setSize=(w,h)=>resizeBloom(halfSize(w),halfSize(h));
+    composer.addPass(bloom);
     if(cinematic){
       grade=new CinematicGradePass();
       composer.addPass(grade);

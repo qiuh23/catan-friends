@@ -247,6 +247,27 @@ test('world sun, moon, shadows and sea share direction while the camera orbits; 
   env.dispose();assert.equal(freed,2);seaMesh.material.dispose();seaMesh.geometry.dispose();
 });
 
+test('standard sea limits the swell, fine detail and coastal lights without changing cinematic',()=>{
+  const scene=new THREE.Scene(),seaMesh=new THREE.Mesh(),renderer={shadowMap:{}};
+  const env=createBoardEnvironment({scene,camera:new THREE.PerspectiveCamera(),renderer,seaMesh});
+  const {material}=env.sea,variant=()=>shaderVariant(material.fragmentShader,material.defines);
+  const cinematic=variant();
+  assert.match(cinematic,/i<12/);assert.match(cinematic,/lampRange=2\.2/);
+  assert.match(cinematic,/uNightLightCount>0/);assert.match(cinematic,/coast\.r<1\./);
+  env.setQuality({quality:'standard'});
+  const standard=variant();
+  assert.equal(standard.match(/gerstner\(q,/g).length,2);
+  assert.match(standard,/dist<1\.85 && footprint<\.095/);
+  assert.match(standard,/fbm2\(turn/);assert.doesNotMatch(standard,/fbm\(turn/);
+  assert.match(standard,/i<6/);assert.match(standard,/lampRange=1\.8/);
+  env.setQuality({quality:'standard',paused:true});
+  assert.doesNotMatch(variant(),/gerstner|fbm2|lanterns/);
+  env.setQuality({quality:'smooth'});env.lighting.markDirty();
+  assert.equal(renderer.shadowMap.needsUpdate,false);
+  env.setQuality({quality:'cinematic'});assert.equal(variant(),cinematic);
+  env.dispose();seaMesh.geometry.dispose();seaMesh.material.dispose();
+});
+
 test('frozen sea compiles out wave work and leaves only one static foam line',()=>{
   const scene=new THREE.Scene(),seaMesh=new THREE.Mesh();
   const env=createBoardEnvironment({scene,camera:new THREE.PerspectiveCamera(),renderer:{shadowMap:{}},seaMesh});

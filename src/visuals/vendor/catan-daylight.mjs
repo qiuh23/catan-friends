@@ -44,7 +44,7 @@ export function installCatanDaylight(THREE,{scene,renderer,radius=6.6,mobile=fal
   sun.position.copy(current.direction).multiplyScalar(boardRadius*2.5).add(sun.target.position);sun.shadow.radius=current.shadowRadius;
   if(forceShadow||!hasShadowSnapshot||shadows!==lastShadowsEnabled||boardRadius!==lastBoardRadius||
     (shadows&&(Math.abs(current.shadowRadius-lastShadowRadius)>.05||lastShadowDirection.angleTo(current.direction)>=shadowAngleThreshold()))){
-    renderer.shadowMap.needsUpdate=true;
+    renderer.shadowMap.needsUpdate=shadows;
     lastShadowDirection.copy(current.direction);lastShadowRadius=current.shadowRadius;
     lastShadowsEnabled=shadows;lastBoardRadius=boardRadius;hasShadowSnapshot=true;
   }

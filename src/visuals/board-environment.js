@@ -16,9 +16,10 @@ export function createBoardEnvironment({scene,camera,renderer,seaMesh,invalidate
   sea.material.uniforms.uZenith=sky.uniforms.uZenith;
   const previousSea=seaMesh.material;seaMesh.material=sea.material;
   let phase='day',weather='clear',transition=null,disposed=false,cycle=null,night=0,warmth=0,frozen=false;
-  const dome=createSeaSkyPMREM({renderer,scene});
+  let dome=createSeaSkyPMREM({renderer,scene}),appearance;
   let tier='cinematic';
   function apply(state) {
+    appearance=state;
     night=state.night??((state.from==='night'?1:0)*(1-state.mix)+(state.to==='night'?1:0)*state.mix);
     warmth=state.warmth??THREE.MathUtils.lerp(PHASE_WARMTH[state.from],PHASE_WARMTH[state.to],state.mix);
     lighting.setState({...state,weather});sky.setState(state);sea.setState(state);dome.setState(state);
@@ -66,7 +67,8 @@ export function createBoardEnvironment({scene,camera,renderer,seaMesh,invalidate
     setQuality({quality,lowPower=false,reducedMotion=false,paused=false}={}){
       if(disposed)return;
       const next=lowPower?'smooth':normalizeQuality(quality);
-      frozen=Boolean(next==='smooth'||reducedMotion||paused);sea.setFrozen(frozen);
+      frozen=Boolean(next==='smooth'||reducedMotion||paused);
+      sea.setFrozen(frozen);sea.setQuality?.(next);
       if(tier!==next){tier=next;lighting.setQuality({quality:tier});sky.setQuality(tier==='smooth');}
     },
     setBoard(board,scale=1){
@@ -74,6 +76,16 @@ export function createBoardEnvironment({scene,camera,renderer,seaMesh,invalidate
       lighting.setBoardRadius(6.6*scale);sea.setCoastline(board,5.8*scale);
     },
     setRadius(scale){if(disposed)return;lighting.setBoardRadius(6.6*scale);sea.setRadius(5.8*scale);},
+    restoreContext(){
+      if(disposed)return;
+      // The old CubeUV targets (and their cached blend key) belonged to the lost context.
+      dome.dispose();
+      dome=createSeaSkyPMREM({renderer,scene});
+      apply(appearance);
+      const coast=sea.material.uniforms.uCoast.value;
+      if(coast)coast.needsUpdate=true;
+      lighting.markDirty();
+    },
     getState(){return {phase,weather,cycle,night,warmth,transitionActive:Boolean(transition),target:transition?.to??phase};},
     dispose(){if(disposed)return;disposed=true;transition=null;seaMesh.material=previousSea;sea.dispose();dome.dispose();sky.dispose();lighting.dispose();},
   };

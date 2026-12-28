@@ -48,6 +48,13 @@ uniform vec3 uDeep,uMid,uShallow,uWetSand,uFoam,uHorizon,uZenith;
     return vec3(dot(vec3(a.x,b.x,c.x),vec3(.57,.29,.14)),
       .57*a.yz+.43*(b.yz*turn)+.31*(c.yz*turn*turn));
   }
+  #ifdef SEA_STANDARD
+    vec3 fbm2(vec2 p,float t){
+      vec3 a=field(p+vec2(.18,-.24)*t);
+      vec3 b=field(turn*p*2.07+vec2(.41,.15)*t);
+      return vec3(.66*a.x+.34*b.x,.57*a.yz+.43*(b.yz*turn));
+    }
+  #endif
   // Parametric horizontal compression steepens crests without moving the
   // sea's collision plane, where ships, dice and piers meet the water.
   vec2 gerstner(vec2 p,vec2 dir,float k,float phase,float steepness){
@@ -58,7 +65,11 @@ uniform vec3 uDeep,uMid,uShallow,uWetSand,uFoam,uHorizon,uZenith;
     vec2 axis=view.xz/max(length(view.xz),.001);
     vec2 side=vec2(-axis.y,axis.x);
     float light=0.;
-    for(int i=0;i<12;i++){
+    #ifdef SEA_STANDARD
+      for(int i=0;i<6;i++){
+    #else
+      for(int i=0;i<12;i++){
+    #endif
       if(i>=uNightLightCount)break;
       vec4 lamp=uNightLights[i];
       vec2 d=vWorld.xz-lamp.xz;
@@ -97,13 +108,27 @@ void main(){
       color=mix(color,uFoam,foam);
     #else
       float t=uTime;
-      vec3 flow=fbm(p*2.6,t),micro=fbm(turn*p*12.4,t*1.65);
+      vec3 flow=fbm(p*2.6,t);
+      #ifdef SEA_STANDARD
+        vec3 micro=vec3(.5,0.,0.);
+        if(dist<1.85 && footprint<.095){
+          float detail=(1.-smoothstep(1.25,1.85,dist))*(1.-smoothstep(.025,.095,footprint));
+          micro=mix(micro,fbm2(turn*p*12.4,t*1.65),detail);
+        }
+      #else
+        vec3 micro=fbm(turn*p*12.4,t*1.65);
+      #endif
       vec2 q=p+.072*flow.yz;
       vec2 slope=gerstner(q,vec2(.8,.6),4.1,t*1.21,.059)
-                +gerstner(q,vec2(-.28,.96),7.3,t*1.56+1.9,.042)
-                +gerstner(q,vec2(.6,-.8),12.7,t*2.14+flow.x*3.,.029)
-                +gerstner(q,vec2(-.96,-.28),21.3,t*2.73+micro.x,.017);
-      slope+=.052*(micro.yz*turn)*(1.-smoothstep(.025,.10,footprint));
+                +gerstner(q,vec2(-.28,.96),7.3,t*1.56+1.9,.042);
+      #ifdef SEA_STANDARD
+        slope*=1.-.55*smoothstep(1.25,2.,dist);
+        slope+=.052*(micro.yz*turn);
+      #else
+        slope+=gerstner(q,vec2(.6,-.8),12.7,t*2.14+flow.x*3.,.029)
+              +gerstner(q,vec2(-.96,-.28),21.3,t*2.73+micro.x,.017);
+        slope+=.052*(micro.yz*turn)*(1.-smoothstep(.025,.10,footprint));
+      #endif
       vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
       vec3 view=normalize(cameraPosition-vWorld);
       float fresnel=.0204+.9796*pow(1.-clamp(dot(view,n),0.,1.),5.);
@@ -121,7 +146,15 @@ void main(){
       float facing=clamp(dot(n,normalize(view+uLightDirection)),0.,1.);
       float glint=pow(facing,940.)*(.52+1.18*micro.x);
       color+=uSpec*(.105*pow(facing,68.)+glint*mix(.65,1.23,daylight));
-      if(uWarmth>.001)color+=vec3(1.,.45,.10)*lanterns(view,slope,micro.x);
+      #ifdef SEA_STANDARD
+        const float lampRange=1.8;
+      #else
+        const float lampRange=2.2;
+      #endif
+      // The coast SDF saturates at 2.0. Even the pier lamps reach only
+      // .424 + 1.6 - .22 = 1.804 from the beach shelf.
+      if(uWarmth>.001 && uNightLightCount>0 && dist<=lampRange && (uHasCoast<.5 || coast.r<1.))
+        color+=vec3(1.,.45,.10)*lanterns(view,slope,micro.x);
       float shore=dist+.092*(flow.x-.5)+.041*(micro.x-.5);
       float crest1=abs(shore-.105-.038*sin(t*1.22+flow.x*5.));
       float crest2=abs(shore-.265-.062*sin(t*.86+flow.x*4.2));
@@ -154,7 +187,17 @@ export function createCatanSeaMaterial(THREE,{radius=5.8,center=[0,0],phase='day
     blending:THREE.CustomBlending,blendSrc:THREE.SrcAlphaFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor});
   const target=new THREE.Color();
-  let state,disposed=false,coastBoard=null;
+  let state,disposed=false,coastBoard=null,tier='cinematic',frozen=false;
+  function syncVariant(){
+    const standard=tier==='standard',still=frozen||tier==='smooth';
+    if(disposed||Boolean(material.defines.SEA_STANDARD)===standard&&Boolean(material.defines.SEA_STATIC)===still)return;
+    if(standard)material.defines.SEA_STANDARD=1;
+    else delete material.defines.SEA_STANDARD;
+    if(still)material.defines.SEA_STATIC=1;
+    else delete material.defines.SEA_STATIC;
+    uniforms.uMotion.value=still?0:1;
+    material.needsUpdate=true;
+  }
   function setState(next){
     if(disposed)return;
     const {from,to,mix}='phase' in next?{from:next.phase,to:next.phase,mix:1}:next;
@@ -191,14 +234,8 @@ export function createCatanSeaMaterial(THREE,{radius=5.8,center=[0,0],phase='day
     },
     setLightDirection(v){if(!disposed)uniforms.uLightDirection.value.copy(v).normalize();},
     setTime(seconds){if(!disposed&&uniforms.uMotion.value)uniforms.uTime.value=seconds;},
-    setFrozen(frozen){
-      const motion=frozen?0:1;
-      if(disposed||uniforms.uMotion.value===motion)return;
-      uniforms.uMotion.value=motion;
-      if(frozen)material.defines.SEA_STATIC=1;
-      else delete material.defines.SEA_STATIC;
-      material.needsUpdate=true;
-    },
+    setQuality(next){tier=next;syncVariant();},
+    setFrozen(value){frozen=Boolean(value);syncVariant();},
     getState:()=>({...state,disposed}),
     dispose(){if(disposed)return;setCoastline(null);disposed=true;material.dispose();},
   };

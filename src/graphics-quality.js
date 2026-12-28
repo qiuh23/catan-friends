@@ -12,24 +12,32 @@ export function stepDownQuality(value){
 export function createQualityPreference(storage){
   let current='cinematic',shown=false,locked=false,chosen=false;
   try{
-    current=normalizeQuality(storage?.getItem(QUALITY_KEY));
+    const stored=storage?.getItem(QUALITY_KEY);
+    current=normalizeQuality(stored);
+    locked=chosen=validChoice(stored);
     shown=storage?.getItem(QUALITY_HINT_KEY)==='1';
   }catch{}
   return {
     get value(){return current;},
+    get locked(){
+      if(!locked){
+        try{locked=chosen=validChoice(storage?.getItem(QUALITY_KEY));}catch{}
+      }
+      return locked;
+    },
     get canSuggest(){
       if(chosen||shown||current==='smooth')return false;
       try{return !validChoice(storage?.getItem(QUALITY_KEY))&&storage?.getItem(QUALITY_HINT_KEY)!=='1';}
       catch{return true;}
     },
     choose(value){
-      chosen=true;locked=false;current=normalizeQuality(value);
+      chosen=locked=true;current=normalizeQuality(value);
       try{storage?.setItem(QUALITY_KEY,current);}catch{}
       return current;
     },
-    keep(){this.choose(current);locked=true;},
+    keep(){this.choose(current);},
     stepDown(){
-      if(locked||current==='smooth')return false;
+      if(this.locked||current==='smooth')return false;
       current=stepDownQuality(current);
       return true;
     },

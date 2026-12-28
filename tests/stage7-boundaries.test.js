@@ -187,6 +187,7 @@ test('non-blocking startup and one React commit per WebSocket snapshot', async t
   app.id = 'app';
   document.body.append(app);
 
+  mockGlobal(t, 'WebGL2RenderingContext', class {});
   const location = new URL('http://localhost/');
   mockGlobal(t, 'location', location);
   mockGlobal(t, 'history', {replaceState() {}, pushState() {}, back() {}});
@@ -226,14 +227,17 @@ test('non-blocking startup and one React commit per WebSocket snapshot', async t
       setup(builder) {
         builder.onLoad({filter: /\/src\/main\.js$/}, ({path}) => ({
           contents: readFileSync(path, 'utf8') +
-            '\nexport {connect, connection}; export {getUICommitCount} from "./ui/root";',
+            '\nexport {connect, connection, board}; export {getUICommitCount} from "./ui/root";',
         }));
-        builder.onLoad({filter: /\/src\/board\.js$/}, () => ({contents: `
+        builder.onLoad({filter: /\/src\/(board3d|flat-board)\.js$/}, () => ({contents: `
           export class Board {
+            static mounts = 0;
+            constructor() { this.constructor.mounts++; }
+            dispose() { this.disposed = true; }
             set() {}
             setViewportPadding() {}
             projectFeedbackTarget() { return null; }
-            importView(view) { document.getElementById("board").dataset.view = view.kind; return true; }
+            importView(view) { if (!view) return false; document.getElementById("board").dataset.view = view.kind; return true; }
             playDiceRoll(dice) { document.getElementById("board").dataset.rolled = dice.join(","); }
           }
           export class FlatBoard extends Board {}
@@ -245,6 +249,20 @@ test('non-blocking startup and one React commit per WebSocket snapshot', async t
   runInThisContext(`(function(require,module,exports){${result.outputFiles[0].text}\n})`)(createRequire(import.meta.url), module, module.exports);
   const {connect, getUICommitCount} = module.exports;
   assert.ok(document.querySelector('#home-welcome h1'));
+  assert.equal(module.exports.board,null,'the UI is ready before the 3D import resolves');
+  const toggle = () => {
+    const click = new Event('click');
+    Object.defineProperty(click,'target',{value: document.getElementById('flat-toggle')});
+    document.dispatchEvent(click);
+  };
+  toggle();
+  const firstFlat = module.exports.board;
+  assert.ok(firstFlat,'2D mounts synchronously');
+  toggle();
+  assert.equal(firstFlat.disposed,true);
+  assert.equal(module.exports.board,null);
+  window.dispatchEvent(new Event('pagehide'));
+  window.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
   assert.equal(document.getElementById('create-room').disabled, true);
   assert.deepEqual(requests, ['/api/deployment']);
   document.getElementById('create-form').onsubmit({preventDefault() {}});
@@ -254,6 +272,8 @@ test('non-blocking startup and one React commit per WebSocket snapshot', async t
   for (let i = 0; i < 8; i++) await Promise.resolve();
   assert.deepEqual(requests, ['/api/deployment', '/api/rooms']);
   assert.equal(document.getElementById('create-room').disabled, false);
+  assert.ok(module.exports.board,'3D scene initialized asynchronously');
+  assert.equal(module.exports.board.constructor.mounts,1,'stale imports never construct a board');
 
   sessionStorage.setItem('catan:view:local:ABC234:p0:false', JSON.stringify({kind: '3d', followPaused: true}));
   connect('ABC234', 'secret', '玩家');
@@ -286,5 +306,12 @@ test('non-blocking startup and one React commit per WebSocket snapshot', async t
   assert.equal(document.getElementById('stage-dialog').open, false);
   assert.match(document.querySelector('.turn-hub').textContent, /对局已暂停/);
   assert.ok(document.querySelector('.turn-hub [data-action="resumeGame"]'));
+  const lost = module.exports.board;
+  lost.onContextLostFallback();
+  assert.equal(lost.disposed,true);
+  assert.ok(module.exports.board instanceof firstFlat.constructor);
+  const replacement = module.exports.board;
+  lost.onContextLostFallback();
+  assert.equal(module.exports.board,replacement);
   module.exports.connection.close();
 });

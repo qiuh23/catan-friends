@@ -1,0 +1,1 @@
+export const terrain = {wood:0x477e5f,brick:0xb97854,sheep:0x7d9c4f,wheat:0xb08f31,ore:0x6d8794,desert:0xdfc88d};

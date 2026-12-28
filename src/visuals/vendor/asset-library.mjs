@@ -6,8 +6,11 @@ export function createAssetLibrary({ GLTFLoader, baseURL = '/', onError = () => 
   if (typeof GLTFLoader !== 'function') throw new TypeError('GLTFLoader constructor required');
   const loader = new GLTFLoader();
   const cache = new Map();
+  const entries = new Map();
+  const pending = new Set();
   const instances = new Set();
-  const geometries = new Set(), materials = new Set(), textures = new Set();
+  const disposedResources = new WeakSet();
+  const resourceTypes = ['textures', 'materials', 'geometries'];
   let closed = false;
   let disposal = null;
   const resolve = (file) => {
@@ -15,7 +18,7 @@ export function createAssetLibrary({ GLTFLoader, baseURL = '/', onError = () => 
     if (/^(https?:|data:|blob:|\/)/.test(file)) return file;
     return `${baseURL.replace(/\/$/, '')}/${file.replace(/^\//, '')}`;
   };
-  function remember(scene) {
+  function remember(scene, { geometries, materials, textures }) {
     scene.traverse((o) => {
       if (!o.isMesh) return;
       if (o.geometry) geometries.add(o.geometry);
@@ -26,26 +29,57 @@ export function createAssetLibrary({ GLTFLoader, baseURL = '/', onError = () => 
       }
     });
   }
+  function disposeResources(entry) {
+    for (const type of resourceTypes) {
+      for (const resource of entry[type]) {
+        if (disposedResources.has(resource)) continue;
+        if ([...entries.values()].some(other => other[type].has(resource))) continue;
+        disposedResources.add(resource);
+        resource.dispose();
+      }
+      entry[type].clear();
+    }
+  }
+  // Callers release any instances using this URL before evicting it.
+  function evict(file) {
+    const url = resolve(file);
+    const entry = entries.get(url);
+    if (!entry) return false;
+    cache.delete(url);
+    entries.delete(url);
+    entry.evicted = true;
+    disposeResources(entry);
+    return true;
+  }
   function load(file) {
     if (closed) return Promise.reject(new Error('Asset library is disposed'));
     const url = resolve(file);
     if (!cache.has(url)) {
-      const request = loader.loadAsync(url).then((gltf) => {
+      const entry = {
+        promise: null, geometries: new Set(), materials: new Set(), textures: new Set(), evicted: false,
+      };
+      entry.promise = loader.loadAsync(url).then((gltf) => {
         if (!gltf?.scene) throw new Error(`No scene in ${url}`);
-        remember(gltf.scene);
+        try { remember(gltf.scene, entry); }
+        finally { if (entry.evicted) disposeResources(entry); }
         return gltf;
       }).catch((error) => {
-        cache.delete(url); // A later explicit load can retry; no automatic request loop.
+        if (entries.get(url) === entry) evict(url); // A later explicit load can retry.
         try { onError(error, url); } catch { /* Preserve the original load error. */ }
         throw error;
-      });
-      cache.set(url, request);
+      }).finally(() => pending.delete(entry.promise));
+      entries.set(url, entry);
+      cache.set(url, entry.promise);
+      pending.add(entry.promise);
     }
     return cache.get(url);
   }
   async function instantiate(file, { ownerColor, castShadow = true, receiveShadow = true } = {}) {
-    const gltf = await load(file);
+    const url = resolve(file);
+    const request = load(url);
+    const gltf = await request;
     if (closed) throw new Error('Asset library was disposed during load');
+    if (cache.get(url) !== request) throw new Error('Asset was evicted during load');
     const object = gltf.scene.clone(true);
     const owned = new Set();
     const clonedByOriginal = new Map();
@@ -80,7 +114,7 @@ export function createAssetLibrary({ GLTFLoader, baseURL = '/', onError = () => 
         object.removeFromParent();
         for (const material of owned) material.dispose();
         instances.delete(handle);
-        // Shared geometry/material/texture lives until library.dispose().
+        // Shared resources belong to the cached URL.
       },
     };
     instances.add(handle);
@@ -92,15 +126,12 @@ export function createAssetLibrary({ GLTFLoader, baseURL = '/', onError = () => 
     for (const instance of [...instances]) instance.release();
     // A request already in flight cannot be cancelled by GLTFLoader here.
     // Wait for it and dispose its resources rather than leaking them.
-    disposal = Promise.allSettled([...cache.values()]).then(() => {
-      for (const texture of textures) texture.dispose();
-      for (const material of materials) material.dispose();
-      for (const geometry of geometries) geometry.dispose();
-      cache.clear(); textures.clear(); materials.clear(); geometries.clear();
+    disposal = Promise.allSettled([...pending]).then(() => {
+      for (const url of entries.keys()) evict(url);
     });
     return disposal;
   }
-  return { load, instantiate, dispose };
+  return { load, instantiate, evict, dispose };
 }
 
 function isIdentityMatrix(matrix,epsilon=1e-6) {
